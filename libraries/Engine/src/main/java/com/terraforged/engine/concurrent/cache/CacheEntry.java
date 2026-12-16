@@ -32,32 +32,21 @@ import java.util.concurrent.ForkJoinTask;
 import java.util.concurrent.Future;
 import java.util.function.Function;
 
-public class CacheEntry<T> extends LazyCallable<T> implements ExpiringEntry {
-
-    private volatile long timestamp;
+public class CacheEntry<T> extends LazyCallable<T> implements SafeCloseable {
 
     private final Future<T> task;
 
     public CacheEntry(Future<T> task) {
         this.task = task;
-        this.timestamp = System.currentTimeMillis();
     }
 
-    @Override
-    public T get() {
-        // update each time accessed
-        this.timestamp = System.currentTimeMillis();
-        return super.get();
+    public boolean isValue(T expected) {
+        return value == expected;
     }
 
     @Override
     public boolean isDone() {
         return task.isDone();
-    }
-
-    @Override
-    public long getTimestamp() {
-        return timestamp;
     }
 
     @Override

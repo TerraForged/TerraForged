@@ -24,36 +24,18 @@
 
 package com.terraforged.engine.concurrent.cache;
 
-import com.terraforged.engine.concurrent.cache.map.LongMap;
-import com.terraforged.engine.concurrent.cache.map.StampedBoundLongMap;
+import com.terraforged.engine.concurrent.cache.map.GenerationalLongMap;
 
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
-import java.util.function.IntFunction;
 import java.util.function.LongFunction;
-import java.util.function.Predicate;
 
-public class Cache<V extends ExpiringEntry> implements Runnable, Predicate<V> {
-
+public class Cache<V extends SafeCloseable> {
     private final String name;
-    private final LongMap<V> map;
-    private final long lifetimeMS;
+    private final GenerationalLongMap<V> map;
 
-    private volatile long timeout = 0L;
-
-    public Cache(String name, long expireTime, long interval, TimeUnit unit) {
-        this(name, 256, expireTime, interval, unit);
-    }
-
-    public Cache(String name, int capacity, long expireTime, long interval, TimeUnit unit) {
-        this(name, capacity, expireTime, interval, unit, StampedBoundLongMap::new);
-    }
-
-    public Cache(String name, int capacity, long expireTime, long interval, TimeUnit unit, IntFunction<LongMap<V>> mapFunc) {
+    public Cache(String name, int capacity) {
         this.name = name;
-        this.map = mapFunc.apply(capacity);
-        this.lifetimeMS = unit.toMillis(expireTime);
-        CacheManager.get().schedule(this, unit.toMillis(interval));
+        this.map = new GenerationalLongMap<>(capacity);
     }
 
     public String getName() {
@@ -62,6 +44,12 @@ public class Cache<V extends ExpiringEntry> implements Runnable, Predicate<V> {
 
     public void remove(long key) {
         map.remove(key, V::close);
+    }
+
+    public boolean remove(long key, V expected) {
+        if (!map.remove(key, expected)) return false;
+        expected.close();
+        return true;
     }
 
     public V get(long key) {
@@ -74,16 +62,5 @@ public class Cache<V extends ExpiringEntry> implements Runnable, Predicate<V> {
 
     public <T> T map(long key, LongFunction<V> func, Function<V, T> mapper) {
         return map.map(key, func, mapper);
-    }
-
-    @Override
-    public void run() {
-        timeout = System.currentTimeMillis() - lifetimeMS;
-        map.removeIf(this);
-    }
-
-    @Override
-    public boolean test(V v) {
-        return v.getTimestamp() < timeout;
     }
 }

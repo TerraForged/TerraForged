@@ -29,6 +29,7 @@ Critical regression checks are separate from the build pipeline:
 bash checks/storage/run.sh
 bash checks/files/run.sh
 FASTUTIL_JAR=/path/to/minecraft/fastutil.jar bash checks/libraries/run.sh
+FASTUTIL_JAR=/path/to/minecraft/fastutil.jar bash checks/generations/run.sh
 ```
 
 These checks cover pool/cache ownership and binary datapack export. Storage checks use explicit stand-ins for external dependencies and do not validate Minecraft integration. Legacy visual and exploratory tests are excluded from normal builds.

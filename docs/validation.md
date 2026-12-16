@@ -31,7 +31,7 @@ NeoForge validation required registering core codecs through `RegisterEvent` and
 
 Sodium 0.8.15 joined the packaged Fabric server, synchronized registries, loaded chunks and visibly rendered forest, shoreline and water. Client and server shut down cleanly. Rendering used software Mesa llvmpipe, so this is a functional check, not a GPU performance measurement. The fixture used loopback networking and offline authentication; authenticated multiplayer remains unverified.
 
-## Final cache checks
+## Size-bounded cache checks before generation migration
 
 Both final loader builds pass with terrain and cave cache bounds. The final Fabric artifact also passed another fresh-world check: 64 requested chunks loaded and 193 full chunks saved with the TerraForged generator.
 
@@ -51,3 +51,11 @@ The final NeoForge artifact joined its dedicated server with Sodium 0.8.15, sync
 - Dimension-type changes are scoped to TerraForged; the global boat-physics hook is removed.
 
 Boat navigation, authenticated multiplayer, long player sessions and arbitrary modpack combinations are not exhaustively validated. No general speedup or whole-heap reduction is claimed.
+
+## Two-generation cache migration
+
+Both loader builds pass after replacing the terrain, cave, tile and river cache policies with bounded rotating generations. Manual checks pass for rotation, total capacity, canonical-key promotion, concurrent factory sharing, retained values after eviction, and stale tile disposal leaving a replacement untouched. The checks are excluded from normal Gradle build/test tasks. See [cache policy and ownership](performance.md#two-generation-cache-policy) for limits and semantics.
+
+On each loader, four distant 16×16 selections loaded all 1,024 requested chunks, saved successfully and shut down with exit 0. Offline inspection found 1,649 full Overworld chunks per loader with the TerraForged generator, mineshafts, monuments and trial chambers. These functional runs do not measure cache hit rates or speedups. Rotation and bounds are verified by the manual cache checks.
+
+Cache-only artifacts: NeoForge SHA-256 `bb52b312103605e655fcc5747cd5c1a88de8ce1ee4dbf649a76e3a1a781ead2a`; Fabric `ae262e052deb2357c512a3f4ab5269cc3b037e69b64b1fbf21f90010eb5c5ecb`. Inspection also exposed a separate pre-existing cave-biome filtering defect, present in the previous size-bounded world as well; the cache runs do not establish correctness of that biome selection.

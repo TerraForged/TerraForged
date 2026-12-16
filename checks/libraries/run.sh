@@ -8,3 +8,5 @@ trap 'rm -rf "$check_dir"' EXIT
 noise_classes="libraries/Noise2D/build/classes/java/main:libraries/Cereal/build/classes/java/main"
 "${JAVA_HOME:+$JAVA_HOME/bin/}javac" -cp "$noise_classes" -d "$check_dir" libraries/Noise2D/src/main/java/com/terraforged/noise/modifier/Cache.java checks/libraries/NoiseCheck.java
 "${JAVA_HOME:+$JAVA_HOME/bin/}java" -cp "$check_dir:$noise_classes" NoiseCheck
+"${JAVA_HOME:+$JAVA_HOME/bin/}javac" -cp "$FASTUTIL_JAR" -d "$check_dir" libraries/Engine/src/main/java/com/terraforged/engine/concurrent/cache/map/{LongMap,GenerationalLongMap}.java libraries/Engine/src/main/java/com/terraforged/engine/concurrent/cache/{Cache,SafeCloseable}.java checks/libraries/GenerationCheck.java
+"${JAVA_HOME:+$JAVA_HOME/bin/}java" -cp "$check_dir:$FASTUTIL_JAR" GenerationCheck

@@ -24,9 +24,9 @@
 
 package com.terraforged.mod.worldgen.cave;
 
-import com.google.common.cache.CacheBuilder;
 import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.util.storage.ObjectPool;
+import com.terraforged.mod.util.storage.TwoGenerationCache;
 import com.terraforged.mod.worldgen.Generator;
 import com.terraforged.mod.worldgen.asset.NoiseCave;
 import com.terraforged.noise.Module;
@@ -37,7 +37,6 @@ import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.chunk.ChunkAccess;
 
 import java.util.Arrays;
-import java.util.Map;
 
 public class NoiseCaveGenerator {
     protected static final int POOL_SIZE = 32;
@@ -49,11 +48,7 @@ public class NoiseCaveGenerator {
     protected final Module uniqueCaveNoise;
     protected final Module caveBreachNoise;
     protected final ObjectPool<CarverChunk> pool;
-    protected final Map<ChunkPos, CarverChunk> cache = CacheBuilder.newBuilder()
-            .initialCapacity(128)
-            .maximumSize(1024)
-            .<ChunkPos, CarverChunk>build()
-            .asMap();
+    protected final TwoGenerationCache<ChunkPos, CarverChunk> cache = new TwoGenerationCache<>(1024);
 
     public NoiseCaveGenerator(RegistryAccess access) {
         this.uniqueCaveNoise = createUniqueNoise(500, DENSITY);

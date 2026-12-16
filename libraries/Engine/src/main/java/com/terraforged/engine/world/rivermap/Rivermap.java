@@ -25,20 +25,19 @@
 package com.terraforged.engine.world.rivermap;
 
 import com.terraforged.engine.cell.Cell;
-import com.terraforged.engine.concurrent.cache.ExpiringEntry;
+import com.terraforged.engine.concurrent.cache.SafeCloseable;
 import com.terraforged.engine.world.heightmap.Heightmap;
 import com.terraforged.engine.world.rivermap.gen.GenWarp;
 import com.terraforged.engine.world.rivermap.river.Network;
 import com.terraforged.noise.domain.Domain;
 
-public class Rivermap implements ExpiringEntry {
+public class Rivermap implements SafeCloseable {
 
     private final int x;
     private final int z;
     private final Domain lakeWarp;
     private final Domain riverWarp;
     private final Network[] networks;
-    private final long timestamp = System.currentTimeMillis();
 
     public Rivermap(int x, int z, Network[] networks, GenWarp warp) {
         this.x = x;
@@ -63,9 +62,7 @@ public class Rivermap implements ExpiringEntry {
     }
 
     @Override
-    public long getTimestamp() {
-        return timestamp;
-    }
+    public void close() {}
 
     public int getX() {
         return x;

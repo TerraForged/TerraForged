@@ -37,6 +37,16 @@ The script prints the JVM command line and starts a bounded recording. It does n
 
 Inspect allocation samples by class and stack, GC pause events, thread parking and CPU samples in JDK Mission Control. Prioritize terrain arrays, erosion buffers, cache entries and future/task objects. JFR allocation sampling is approximate: do not present sampled object totals as exact bytes per chunk. Use the same recording configuration for all comparisons. Optional `jcmd SERVER_PID GC.class_histogram` can pause the server and trigger collection; run it only after timing, and label it separately.
 
+## Two-generation cache policy
+
+Terrain futures (2,048 entries), cave contexts (1,024), legacy Engine tiles (256) and rivers (256) now use bounded rotating generations backed by Minecraft’s FastUtil. Each capacity is the combined limit across two equal generations. New entries enter young; old hits promote the stored entry; inserting into a full young generation discards old and rotates the maps. Young hits do not maintain access order, so this is approximate generational LRU. Idle caches retain at most their bound until reuse or collection; no clock or scheduled expiry is involved.
+
+The Engine tile cache previously expired after 60 seconds and the river cache after five minutes. River capacity is now explicit; its former initial map size was not a limit. Expiry timestamps and the scheduler that retained cache instances have been removed. Eviction drops references without recycling objects still held by callers. Existing small, fixed-size lossy noise caches retain their specialized policy. Tile disposal now removes only the matching cached entry, preventing an evicted tile from closing a newer replacement with the same region key.
+
+Critical manual checks cover bounds, rotation, promotion, concurrent creation, failure handling and retained values. Object-key promotion preserves the canonical stored key when lookup uses a mutable reusable key. Run `checks/generations/run.sh` and `checks/libraries/run.sh` with `JAVA_HOME` and `FASTUTIL_JAR` set; neither is attached to the build pipeline.
+
+The measurements below predate this migration and describe the previous size-bounded policy. They do not establish throughput or allocation gains for the two-generation implementation.
+
 ## Current ownership constraints
 
 Concurrent caches expose values without leases. Eviction does not establish that readers have finished, and future completion does not establish that dependent consumers have finished. Terrain arrays, river pieces and continent cells therefore cannot safely return to pools on eviction. Any future recycling optimization must first demonstrate exclusive ownership or implement leases, and must be checked under concurrent generation before benchmarking.

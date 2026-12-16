@@ -26,15 +26,13 @@ package com.terraforged.engine.world.rivermap;
 
 import com.terraforged.engine.cell.Cell;
 import com.terraforged.engine.concurrent.cache.Cache;
-import com.terraforged.engine.concurrent.cache.map.StampedLongMap;
 import com.terraforged.engine.util.pos.PosUtil;
 
-import java.util.concurrent.TimeUnit;
 
 public class RiverCache {
 
     protected final RiverGenerator generator;
-    protected final Cache<Rivermap> cache = new Cache<>("RiverCache", 32, 5, 1, TimeUnit.MINUTES, StampedLongMap::new);
+    protected final Cache<Rivermap> cache = new Cache<>("RiverCache", 256);
 
     public RiverCache(RiverGenerator generator) {
         this.generator = generator;

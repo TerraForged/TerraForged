@@ -25,17 +25,12 @@
 package com.terraforged.engine.concurrent.thread;
 
 import java.lang.ref.WeakReference;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
 
 public class ThreadPools {
 
     public static final ThreadPool NONE = new EmptyThreadPool();
 
     private static final Object lock = new Object();
-    private static final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(new SimpleThreadFactory("TF-Scheduler"));
 
     private static WeakReference<ThreadPool> instance = new WeakReference<>(null);
 
@@ -71,14 +66,6 @@ public class ThreadPools {
         return Math.max(2, Runtime.getRuntime().availableProcessors());
     }
 
-    public static void scheduleDelayed(Runnable runnable, long delayMS) {
-        scheduler.schedule(runnable, delayMS, TimeUnit.MILLISECONDS);
-    }
-
-    public static ScheduledFuture<?> scheduleRepeat(Runnable runnable, long intervalMS) {
-        return scheduler.scheduleAtFixedRate(runnable, intervalMS, intervalMS, TimeUnit.MILLISECONDS);
-    }
-
     public static void markShutdown(ThreadPool threadPool) {
         synchronized (lock) {
             if (threadPool == instance.get()) {
@@ -88,8 +75,6 @@ public class ThreadPools {
     }
 
     public static void shutdownAll() {
-        scheduler.shutdownNow();
-
         synchronized (lock) {
             ThreadPool pool = instance.get();
             if (pool != null) {

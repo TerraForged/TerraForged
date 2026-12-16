@@ -32,7 +32,6 @@ import com.terraforged.engine.tile.Tile;
 import com.terraforged.engine.tile.api.TileFactory;
 import com.terraforged.engine.tile.api.TileProvider;
 
-import java.util.concurrent.TimeUnit;
 
 public class TileCache implements TileProvider {
 
@@ -47,13 +46,16 @@ public class TileCache implements TileProvider {
         this.canQueue = threadPool.size() > QUEUING_MIN_POOL_SIZE;
         this.generator = generator;
         this.threadPool = threadPool;
-        this.cache = new Cache<>("TileCache", 256, 60, 20, TimeUnit.SECONDS);
+        this.cache = new Cache<>("TileCache", 256);
         generator.setListener(this);
     }
 
     @Override
     public void onDispose(Tile tile) {
-        cache.remove(tile.getRegionId());
+        long key = tile.getRegionId();
+        var entry = cache.get(key);
+        if (entry != null && entry.isValue(tile) && cache.remove(key, entry)) return;
+        tile.close();
     }
 
     @Override
