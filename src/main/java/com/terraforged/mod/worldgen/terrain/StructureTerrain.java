@@ -42,7 +42,14 @@ import java.util.function.Predicate;
 
 public class StructureTerrain {
     private static final int RADIUS = 20;
-    private static final Comparator<StructurePiece> PIECE_SORTER = Comparator.comparing(o -> o.getBoundingBox().minY());
+    private static final Comparator<StructurePiece> PIECE_SORTER = Comparator
+            .comparingInt((StructurePiece piece) -> piece.getBoundingBox().minY())
+            .thenComparingInt(piece -> piece.getBoundingBox().minX())
+            .thenComparingInt(piece -> piece.getBoundingBox().minZ())
+            .thenComparingInt(piece -> piece.getBoundingBox().maxY())
+            .thenComparingInt(piece -> piece.getBoundingBox().maxX())
+            .thenComparingInt(piece -> piece.getBoundingBox().maxZ())
+            .thenComparingInt(StructureTerrain::getPieceY);
 
     private static final Predicate<Structure> TERRAIN_MODIFIED = f -> f.terrainAdaptation() == TerrainAdjustment.BEARD_BOX || f.terrainAdaptation() == TerrainAdjustment.BEARD_THIN;
 
@@ -75,7 +82,7 @@ public class StructureTerrain {
         this.pieceIterator = rigids.iterator();
     }
 
-    public void modify(int x, int z, ChunkAccess chunk, TerrainData terrainData) {
+    public void modify(int x, int z, ChunkAccess chunk) {
         int y = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
 
         float maxY = y;
@@ -102,12 +109,8 @@ public class StructureTerrain {
             }
         }
 
-        boolean raised = raiseTerrain(x, y, z, maxY, chunk);
-        boolean carved = carveTerrain(x, maxPosY, z, chunk, highest);
-
-        if (raised || carved) {
-            terrainData.getHeight().set(x, z, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z));
-        }
+        raiseTerrain(x, y, z, maxY, chunk);
+        carveTerrain(x, maxPosY, z, chunk, highest);
 
         reset();
     }

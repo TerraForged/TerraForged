@@ -45,7 +45,7 @@ public class NoiseCaveCarver {
                              Generator generator,
                              NoiseCave config,
                              boolean carve) {
-        var pos = new BlockPos.MutableBlockPos();
+        var pos = carve ? new BlockPos.MutableBlockPos() : null;
 
         int minY = generator.getMinY();
         int startX = chunk.getPos().getMinBlockX();
@@ -57,7 +57,7 @@ public class NoiseCaveCarver {
             int x = startX + dx;
             int z = startZ + dz;
 
-            int surface = getSurface(seed, x, z, chunk, generator, carver);
+            float mask = carver.getCarvingMask(seed, x, z);
             int y = config.getHeight(seed, x, z);
 
             float value = carver.modifier.getValue(seed, x, z);
@@ -65,16 +65,22 @@ public class NoiseCaveCarver {
             if (cavern == 0) continue;
 
             int floor = config.getFloorDepth(seed, x, z, cavern);
+            int plannedSurface = getSurface(carver.terrainData.getHeight(x, z), generator.getSeaLevel(), mask);
+            int plannedTop = MathUtil.clamp(y + cavern, minY, plannedSurface);
+            int plannedBottom = MathUtil.clamp(y - floor, minY, plannedSurface);
+            if (plannedTop - plannedBottom >= 2) {
+                carver.recordBiome(config, carver.getBiome(x, z, config, generator));
+            }
+
+            if (!carve) continue;
+
+            int surface = getSurface(chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z) - 1, generator.getSeaLevel(), mask);
             int top = MathUtil.clamp(y + cavern, minY, surface);
             int bottom = MathUtil.clamp(y - floor, minY, surface);
-
             if (top - bottom < 2) continue;
 
             var biome = carver.getBiome(x, z, config, generator);
-
-            if (carve) {
-                carve(chunk, biome, dx, dz, bottom, top, surface, pos);
-            }
+            carve(chunk, biome, dx, dz, bottom, top, surface, pos);
         }
     }
 
@@ -104,10 +110,8 @@ public class NoiseCaveCarver {
         }
     }
 
-    private static int getSurface(int seed, int x, int z, ChunkAccess chunk, Generator generator, CarverChunk carverChunk) {
-        float mask = carverChunk.getCarvingMask(seed, x, z);
-        int surface = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z) - 1;
-        if (surface > generator.getSeaLevel() || surface < generator.getSeaLevel() - 16) {
+    private static int getSurface(int surface, int seaLevel, float mask) {
+        if (surface > seaLevel || surface < seaLevel - 16) {
             surface += 9;
         }
         return surface - NoiseUtil.floor(16 * mask);

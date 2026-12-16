@@ -60,6 +60,7 @@ public class RiverCarver {
     }
 
     public void carve(int seed, float x, float y, NoiseSample sample, CarverSample carverSample) {
+        sample.riverNoise = 1F;
         float erosion = erosionNoise.getValue(seed, x, y);
         float baseModifier = getBaseModifier(sample);
 

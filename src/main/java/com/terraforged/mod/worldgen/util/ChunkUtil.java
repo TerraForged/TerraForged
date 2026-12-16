@@ -113,14 +113,14 @@ public class ChunkUtil {
         }
     }
 
-    public static void buildStructureTerrain(ChunkAccess chunk, TerrainData terrainData, StructureManager structureFeatures) {
+    public static void buildStructureTerrain(ChunkAccess chunk, StructureManager structureFeatures) {
         int x = chunk.getPos().getMinBlockX();
         int z = chunk.getPos().getMinBlockZ();
         var operation = new StructureTerrain(chunk, structureFeatures);
 
         for (int dz = 0; dz < 16; dz++) {
             for (int dx = 0; dx < 16; dx++) {
-                operation.modify(x + dx, z + dz, chunk, terrainData);
+                operation.modify(x + dx, z + dz, chunk);
             }
         }
     }

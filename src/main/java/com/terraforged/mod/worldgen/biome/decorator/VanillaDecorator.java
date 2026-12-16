@@ -114,6 +114,10 @@ public class VanillaDecorator {
             map.computeIfAbsent(value.step(), s -> new ArrayList<>()).add(registry.getHolderOrThrow(key));
         }
 
+        for (var structures : map.values()) {
+            structures.sort(Comparator.comparing(holder -> holder.unwrapKey().orElseThrow().location()));
+        }
+
         for (var stage : FeatureDecorator.STAGES) {
             if (!map.containsKey(stage)) {
                 map.put(stage, Collections.emptyList());

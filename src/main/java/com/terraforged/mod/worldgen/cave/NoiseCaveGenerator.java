@@ -96,9 +96,6 @@ public class NoiseCaveGenerator {
         var carver = cache.remove(chunk.getPos());
         if (carver != null) return carver;
 
-        // Chunk may have been saved in an incomplete state so need run the carve step
-        // again to populate the CarverChunk (flag set false to skip setting blocks).
-
         carver = pool.take().reset();
 
         carver.mask = caveBreachNoise;

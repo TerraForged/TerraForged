@@ -75,3 +75,21 @@ The final code change fixes the biome-list capacity condition to avoid copying a
 Both final loader builds passed. Fresh smoke worlds on each loader confirmed 64 requested chunks, saved 193 full chunks with `terraforged:generator` and seed `846731092`, and shut down with exit 0. No speed or whole-server GC improvement is claimed from these functional checks. Independent baseline runs exposed [generation determinism concerns](generation-determinism.md), so full-world exact equivalence is not claimed.
 
 Final NeoForge SHA-256: `5e2f920bdf073e3b388209b2be1ad5ff2a1ed57eabe6088ff1f9863fb2cdad53`. Final Fabric SHA-256: `f3121f9f7e774e59198fb73d38de19a8cc62f9456e821b3e258e516a08c738e8`.
+
+## Cave metadata and generation determinism fixes
+
+Both loader builds passed with the cave planner, river accumulator reset, immutable published terrain data, stable structure ordering and vegetation seed reservation fixes. The manual production-class river regression passes 32 cases and fails against the pinned pre-fix implementation.
+
+On NeoForge, seed `846731092`, the final CARVERS matrix used `(2051,2056)`, `(2051,2057)`, `(2063,2056)` and village-start chunk `(-65,-270)`. Forward generation, saved partial-chunk reload and reverse generation produced identical block states, quart biomes and ordered cave metadata. Fresh runs had nonempty cached metadata covering GLOBAL and UNIQUE caves. Real two-generation eviction, retained metadata, clearing terrain caches and temporary heightmap perturbation did not change the result. Each run also passed 256 direct cave-configuration/quart-coordinate cache assertions, including negative coordinates.
+
+The final end-to-end cache-state test generated the same 65 targets through CARVERS before FEATURES in two fresh worlds. Both verified 65 cached targets, including 29 nonempty metadata lists. WARM retained 105 cave-cache entries; COLD cleared cave and terrain caches and verified zero cave entries before any FEATURES request. All 65 completed FEATURES block hashes, biome hashes and reconstructed metadata matched exactly. Requests were identical in this pair, isolating cache state from the separate feature-order behavior.
+
+Before the final vegetation seed correction, two identical-order TerraForged FEATURES runs also matched all 65 block, biome and metadata snapshots. Opposite-order TerraForged and Minecraft-noise-generator controls had feature-block differences but identical biomes; [the determinism record](generation-determinism.md#decoration-boundary) distinguishes those limits from cache correctness. These diagnostics run before FULL ticking and are excluded from normal builds and distribution jars.
+
+With the final vegetation seed fix, direct identical-order FEATURES generation also matched pre-CARVERS WARM preparation across all 65 chunks; WARM in turn matched COLD exactly. Opposite-order FEATURES still differed in 59 block hashes and 5,961 block cells, while all biome hashes and cave metadata matched. The separate control with TerraForged absent differed in 64 block hashes and 6,904 cells, again with identical biomes. Strict decoration-order independence is therefore not claimed by this fix.
+
+Evidence is retained under `/workspace/scratch/determinism-position-final/`, `/workspace/scratch/determinism-features-cache-state/`, `/workspace/scratch/determinism-position-features/`, and `/workspace/scratch/determinism-vanilla-clean/results/`. `/workspace/scratch/determinism-validation-summary.json` consolidates the results. The manual diagnostics are absent from both distribution jars.
+
+Final Fabric startup and save/reload each confirmed all 64 requested chunks, saved 193 full chunks with `terraforged:generator` and seed `846731092`, and exited cleanly. Reload preserved all biome cells. Twenty-six block cells in four chunks changed only through scheduled fluid/bubble-column updates; no terrain-material transitions were found. FULL-world ticking is not part of the exact pre-tick stage comparison.
+
+Final determinism artifacts: NeoForge SHA-256 `4efe19e94f7326a2378749e778712323509aa03ae10c0bfe24cded100e9b2621`; Fabric `768754be31e075532beb176b05076686542512443c5359bd289559a94a41efaa`. All validation servers stopped, and temporary CPU/watchdog changes in the shared fixture were restored.

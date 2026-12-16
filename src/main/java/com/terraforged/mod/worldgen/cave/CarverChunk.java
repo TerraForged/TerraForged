@@ -37,6 +37,7 @@ import java.util.Map;
 
 public class CarverChunk {
     private Holder<Biome> cached;
+    private NoiseCave cachedConfig;
     private int cachedX, cachedZ;
 
     private int biomeListIndex = -1;
@@ -56,6 +57,7 @@ public class CarverChunk {
 
     public CarverChunk reset() {
         cached = null;
+        cachedConfig = null;
         terrainData = null;
         mask = null;
         modifier = null;
@@ -71,13 +73,22 @@ public class CarverChunk {
     public Holder<Biome> getBiome(int x, int z, NoiseCave config, Generator generator) {
         int biomeX = x >> 2;
         int biomeZ = z >> 2;
-        if (cached == null || biomeX != cachedX || biomeZ != cachedZ) {
-            cached = generator.getBiomeSource().getUnderGroundBiome(config.getSeed(), x, z, config.getType());
+        if (cached == null || config != cachedConfig || biomeX != cachedX || biomeZ != cachedZ) {
+            cached = generator.getBiomeSource().getUnderGroundBiome(config.getSeed(), biomeX << 2, biomeZ << 2, config.getType());
+            cachedConfig = config;
             cachedX = biomeX;
             cachedZ = biomeZ;
-            biomes.computeIfAbsent(config, c -> nextList()).add(cached);
         }
         return cached;
+    }
+
+    public void recordBiome(NoiseCave config, Holder<Biome> biome) {
+        var list = biomes.get(config);
+        if (list == null) {
+            list = nextList();
+            biomes.put(config, list);
+        }
+        list.add(biome);
     }
 
     public float getCarvingMask(int seed, int x, int z) {

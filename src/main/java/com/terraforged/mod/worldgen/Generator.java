@@ -158,7 +158,7 @@ public class Generator extends ChunkGenerator implements IGenerator {
         return terrainCache.combineAsync(ThreadPool.EXECUTOR, Seeds.get(state), chunkAccess, (chunk, terrainData) -> {
             ChunkUtil.fillChunk(getSeaLevel(), chunk, terrainData, ChunkUtil.FILLER, localResource.get());
             ChunkUtil.primeHeightmaps(getSeaLevel(), chunk, terrainData, ChunkUtil.FILLER);
-            ChunkUtil.buildStructureTerrain(chunk, terrainData, structureManager);
+            ChunkUtil.buildStructureTerrain(chunk, structureManager);
             return chunk;
         });
     }

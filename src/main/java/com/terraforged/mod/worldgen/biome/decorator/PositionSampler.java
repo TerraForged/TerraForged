@@ -116,9 +116,8 @@ public class PositionSampler {
 
         for (var other : vegetation.features.other()) {
             random.setFeatureSeed(seed, offset, VegetationFeatures.STAGE);
-            if (other.placeWithBiomeCheck(level, generator, random, origin)) {
-                offset++;
-            }
+            other.placeWithBiomeCheck(level, generator, random, origin);
+            offset++;
         }
     }
 
@@ -184,25 +183,24 @@ public class PositionSampler {
         int chunkZ = z >> 4;
         if (chunkX != context.chunk.getPos().x || chunkZ != context.chunk.getPos().z) return offset;
 
+        int nextOffset = offset + context.features.trees().length + context.features.grass().length;
         int y = context.chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
-        if (y <= context.generator.getSeaLevel()) return offset;
+        if (y <= context.generator.getSeaLevel()) return nextOffset;
 
         context.pos.set(x, y, z);
 
         for (var feature : context.features.trees()) {
             context.random.setFeatureSeed(seed, offset, VegetationFeatures.STAGE);
 
-            if (feature.placeWithBiomeCheck(context.region, context.generator, context.random, context.pos)) {
-                offset++;
-            }
+            feature.placeWithBiomeCheck(context.region, context.generator, context.random, context.pos);
+            offset++;
         }
 
         for (var feature : context.features.grass()) {
             context.random.setFeatureSeed(seed, offset, VegetationFeatures.STAGE);
 
-            if (feature.placeWithBiomeCheck(context.region, context.generator, context.random, context.pos)) {
-                offset++;
-            }
+            feature.placeWithBiomeCheck(context.region, context.generator, context.random, context.pos);
+            offset++;
         }
 
         return offset;
@@ -211,24 +209,24 @@ public class PositionSampler {
     private static int placeAt(long seed, int offset, int hash, int x, int z, SamplerContext context) {
         if (!isFeatureChunk(x, z, context)) return offset;
 
+        int nextOffset = offset + context.features.trees().length;
         int y = context.chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
-        if (y <= context.generator.getSeaLevel()) return offset;
+        if (y <= context.generator.getSeaLevel()) return nextOffset;
 
         context.pos.set(x, y, z);
 
         var biome = context.region.getBiome(context.pos);
-        if (biome.value() != context.biome) return offset;
+        if (biome.value() != context.biome) return nextOffset;
 
         float viability = context.viability.get(x & 15, z & 15);
         float noise = (1 - context.vegetation.density()) * MathUtil.rand(hash);
-        if (viability < noise) return offset;
+        if (viability < noise) return nextOffset;
 
         for (var feature : context.features.trees()) {
             context.random.setFeatureSeed(seed, offset, VegetationFeatures.STAGE);
 
-            if (feature.placeWithBiomeCheck(context.region, context.generator, context.random, context.pos)) {
-                offset++;
-            }
+            feature.placeWithBiomeCheck(context.region, context.generator, context.random, context.pos);
+            offset++;
         }
 
         return offset;
@@ -250,9 +248,8 @@ public class PositionSampler {
         for (int i = 0; i < passes; i++) {
             for (var feature : context.features.grass()) {
                 random.setFeatureSeed(seed, offset + i, VegetationFeatures.STAGE);
-                if (feature.placeWithBiomeCheck(region, generator, random, pos)) {
-                    offset++;
-                }
+                feature.placeWithBiomeCheck(region, generator, random, pos);
+                offset++;
             }
         }
 
