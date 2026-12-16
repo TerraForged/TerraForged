@@ -39,7 +39,6 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
 
-import java.util.List;
 import java.util.Set;
 
 public class Source extends BiomeSource {
@@ -47,16 +46,18 @@ public class Source extends BiomeSource {
     public static final Climate.Sampler NOOP_CLIMATE_SAMPLER = Climate.empty();
 
     protected int seed;
+    protected final INoiseGenerator noise;
     protected final RegistryAccess registries;
     protected final Set<Holder<Biome>> possibleBiomes;
-    protected final BiomeSampler biomeSampler;
-    protected final BiomeMapManager biomeMapManager;
-    protected final CaveBiomeSampler caveBiomeSampler;
+    protected BiomeSampler biomeSampler;
+    protected BiomeMapManager biomeMapManager;
+    protected CaveBiomeSampler caveBiomeSampler;
     protected final LongCache<Holder<Biome>> cache = LossyCache.concurrent(2048, i -> (Holder<Biome>[]) new Holder[i]);
 
     public Source(INoiseGenerator noise, RegistryAccess access) {
         super();
         this.registries = access;
+        this.noise = noise;
         this.biomeMapManager = new BiomeMapManager(access);
         this.possibleBiomes = new ObjectLinkedOpenHashSet<>(biomeMapManager.getOverworldBiomes());
         this.biomeSampler = new BiomeSampler(noise, biomeMapManager);
@@ -65,16 +66,13 @@ public class Source extends BiomeSource {
 
     public void withSeed(long seed) {
         this.seed = (int) seed;
+        this.biomeMapManager = new BiomeMapManager(registries);
+        this.possibleBiomes.clear();
+        this.possibleBiomes.addAll(biomeMapManager.getOverworldBiomes());
+        this.biomeSampler = new BiomeSampler(noise, biomeMapManager);
+        this.caveBiomeSampler = new CaveBiomeSampler(800, biomeMapManager);
     }
 
-    /**
-     * Note: We provide the super-class an empty list to avoid the biome feature
-     * order dependency exceptions (wtf mojang). We do not use the featuresByStep
-     * list so order does not matter to us (thank god! Biome mods are going to
-     * get this very wrong).
-     * <p>
-     * We instead maintain our own set with the actual biomes and override here :)
-     */
     @Override
     public Set<Holder<Biome>> possibleBiomes() {
         return possibleBiomes;

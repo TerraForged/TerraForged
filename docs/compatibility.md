@@ -39,3 +39,20 @@ Run separately from ordinary builds, for each loader:
 | TerraBlender | 3.0.1.11, beta | Forge | Required Biomes O' Plenty dependency; upstream lists this version as beta |
 
 The downloader was run successfully and verified all five hashes. No server or client compatibility outcome follows from successful downloads. Use separate fresh run directories for baseline, Terralith, Lithium, and Biomes O' Plenty plus TerraBlender. Install Terralith under the world's `datapacks`, loader-specific jars under `mods`, and retain the TerraForged preset when creating the world. Verify the selected preset after datapacks load, since another pack may replace world presets. Run each setup with the same seed and save logs; do not combine all fixtures for the initial check.
+
+## Executed server checks
+
+Minecraft 1.20.1, seed `846731092`, Java 17, Fabric Loader 0.16.10 with Fabric API 0.92.2, and Forge 47.3.0. These are bounded smoke checks, not full modpack certification. Fabric tests used development launches; the Forge biome-mod test used packaged jars. Authentication-key fetches failed in this environment, but server generation and local console/RCON checks completed.
+
+| Setup | Observed result |
+| --- | --- |
+| Fabric baseline | 673 full chunks saved; birch forest, ocean, river and cave palettes; mineshaft start. Plains and village locate succeed. Clean save, restart and shutdown. Saved generator verified `terraforged:generator`. |
+| Fabric + Lithium 0.11.4 | Startup, fresh generation, 64 positive loaded-chunk checks, save and cleanup passed. Plains and village locate matched baseline coordinates. |
+| Fabric + Terralith 2.5.4 alone | Terralith replaces the Overworld dimension; saved generator was `minecraft:noise`, despite selecting the TerraForged preset. This is not a TerraForged generation pass. |
+| Fabric + Terralith 2.5.4 + optional overlay | Saved generator verified `terraforged:generator`; 673 full chunks, actual `terralith:white_cliffs` biome palette and `terralith:rubble_forest` structure start, plus mineshaft and trail ruins. All 64 requested chunks loaded; lavender forest and village locate succeeded; save and shutdown passed. |
+| Packaged Forge + Biomes O' Plenty 18.0.0.592 + TerraBlender 3.0.1.11 | 601 full chunks; actual lavender, redwood, Mediterranean and woodland biome palettes; mineshaft and trail ruins. A first attempt using production dependency jars in the named development environment failed in TerraBlender's mixin mapping; the packaged installation passed. |
+| Sodium 0.5.13 + Fabric client | Joined the final packaged Fabric server as a local offline fixture; login and registry synchronization succeeded, Sodium chunk worker started, and birch forest, shoreline and water rendered visibly. Mesa llvmpipe software rendering; no GPU performance claim. |
+
+Use the opt-in [Terralith overlay](../compat/terralith/README.md) to retain TerraForged terrain. It must have higher pack priority than Terralith and is intended only for new TerraForged worlds. The default mod does not override other worlds' dimension definitions.
+
+A baseline reload changed 19 raw chunk hashes, so hash equality was not claimed. A subsequent full before/after region snapshot comparison decoded individual blocks and biomes across 673 common full chunks: zero biome sections changed; 20 chunks had only flowing water/lava replacing air or grass, plus one grass block becoming dirt. Those changes match fluid simulation and grass decay during server ticks, rather than a biome remapping on reload. The repository helper `tools/compare-worlds.py` independently reproduced zero biome-cell transitions across the same 673 common full chunks. This bounded observation does not establish universal world determinism.

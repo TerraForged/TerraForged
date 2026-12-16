@@ -44,14 +44,18 @@ loom {
 			setConfigName("Fabric Client")
 			ideConfigGenerated(true)
 			runDir("run")
-			vmArgs "-Ddev"
+			if (providers.gradleProperty("terraforgedDev").getOrElse("true").toBoolean()) {
+				vmArgs "-Ddev"
+			}
 		}
 		server {
 			server()
 			setConfigName("Fabric Server")
 			ideConfigGenerated(true)
 			runDir("run")
-			vmArgs "-Ddev"
+			if (providers.gradleProperty("terraforgedDev").getOrElse("true").toBoolean()) {
+				vmArgs "-Ddev"
+			}
 		}
 	}
 }

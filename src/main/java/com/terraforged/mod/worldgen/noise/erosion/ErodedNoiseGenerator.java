@@ -100,20 +100,16 @@ public class ErodedNoiseGenerator implements INoiseGenerator {
 
     @Override
     public void generate(int seed, int chunkX, int chunkZ, Consumer<NoiseData> consumer) {
-        try {
-            var resource = localResource.get();
+        var resource = localResource.get();
 
-            collectNeighbours(seed, chunkX, chunkZ, resource);
-            generateCenterChunk(seed, chunkX, chunkZ, resource);
-            awaitNeighbours(resource);
+        collectNeighbours(seed, chunkX, chunkZ, resource);
+        generateCenterChunk(seed, chunkX, chunkZ, resource);
+        awaitNeighbours(resource);
 
-            generateErosion(seed, chunkX, chunkZ, resource);
-            generateRivers(seed, chunkX, chunkZ, resource);
+        generateErosion(seed, chunkX, chunkZ, resource);
+        generateRivers(seed, chunkX, chunkZ, resource);
 
-            consumer.accept(resource.chunk);
-        } catch (Throwable t) {
-            t.printStackTrace();
-        }
+        consumer.accept(resource.chunk);
     }
 
     protected void collectNeighbours(int seed, int chunkX, int chunkZ, NoiseResource resource) {

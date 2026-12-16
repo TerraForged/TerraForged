@@ -84,3 +84,22 @@ with urllib.request.urlopen(url) as response:
 ```
 
 Omit the categories facet for overall version counts. Substitute each version and loader for the comparison table. Replace `project_type:mod` with `project_type:modpack` for pack counts. Use `limit=5` and `index=downloads` for the cited popular-pack coverage sample. Counts are live and will change.
+
+## Follow-up: NeoForge versus Forge
+
+A focused repeat query on the same research date clarifies the migration between ecosystems:
+
+| Minecraft | Loader | Mod projects | Modpack projects |
+| --- | --- | ---: | ---: |
+| 1.20.1 | Forge | 26,402 | 3,081 |
+| 1.20.1 | NeoForge | 5,433 | 266 |
+| 1.20.1 | Fabric | 18,581 | 4,318 |
+| 1.21.1 | Forge | 5,935 | 26 |
+| 1.21.1 | NeoForge | 23,565 | 2,360 |
+| 1.21.1 | Fabric | 21,117 | 3,153 |
+
+The same project-level facet limitations apply. Small changes from the earlier table reflect live catalog updates. Nevertheless, both mod and modpack coverage show a strong version-dependent split: Forge leads NeoForge on 1.20.1, while NeoForge leads Forge on 1.21.1. Therefore, the claim that NeoForge is the better direction for newer mods is consistent with this evidence. It does not imply that replacing Forge with NeoForge on 1.20.1 reaches more existing packs.
+
+NeoForge's [legacy artifact metadata](https://maven.neoforged.net/releases/net/neoforged/forge/maven-metadata.xml) ends at `1.20.1-47.1.106`, with `lastUpdated` of 28 May 2024. Its artifact name is still `net.neoforged:forge`. By contrast, [modern NeoForge metadata](https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml) includes the 1.21.1 series through `21.1.268` and was updated 15 December 2026. This establishes that 1.20.1 is an old branch, not the current NeoForge development line; it is not by itself a formal end-of-support announcement. Official website support pages returned HTTP 403, so formal support policy was not independently confirmed.
+
+Maintenance recommendation: retain **Forge + Fabric on 1.20.1** if maximum existing catalog coverage remains the priority. Prefer **NeoForge + Fabric on 1.21.1** if the priority is a maintained base for newer mod interoperability and future ports. The latter gives up a small amount of total catalog breadth (34,597 versus 36,070 mod projects in the initial comparison) while aligning with the stronger contemporary NeoForge ecosystem. These are separate Minecraft port targets; switching the 1.20.1 dependency label alone would not deliver the 1.21.1 ecosystem.

@@ -24,6 +24,7 @@
 
 package com.terraforged.mod.worldgen.terrain;
 
+import com.google.common.cache.CacheBuilder;
 import com.terraforged.mod.worldgen.noise.INoiseGenerator;
 import com.terraforged.mod.worldgen.noise.NoiseSample;
 import com.terraforged.mod.worldgen.util.ThreadPool;
@@ -33,14 +34,17 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 public class TerrainCache {
     private final TerrainGenerator generator;
-    private final Map<CacheKey, CacheValue> cache = new ConcurrentHashMap<>(512);
+    private final Map<CacheKey, CacheValue> cache = CacheBuilder.newBuilder()
+            .initialCapacity(512)
+            .maximumSize(2048)
+            .<CacheKey, CacheValue>build()
+            .asMap();
 
     private final ThreadLocal<CacheKey> localKey = ThreadLocal.withInitial(CacheKey::new);
 

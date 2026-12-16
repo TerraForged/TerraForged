@@ -54,7 +54,9 @@ minecraft {
             property "forge.logging.markers", "REGISTRIES"
             property "forge.logging.console.level", "debug"
             arg "-mixin.config=terraforged.mixins.json"
-            jvmArgs "-Ddev"
+            if (providers.gradleProperty("terraforgedDev").getOrElse("true").toBoolean()) {
+                jvmArgs "-Ddev"
+            }
             mods {
                 terraforged {
                     source sourceSets.main
@@ -70,7 +72,9 @@ minecraft {
             property "forge.logging.markers", "REGISTRIES"
             property "forge.logging.console.level", "debug"
             arg "-mixin.config=terraforged.mixins.json"
-            jvmArgs "-Ddev"
+            if (providers.gradleProperty("terraforgedDev").getOrElse("true").toBoolean()) {
+                jvmArgs "-Ddev"
+            }
             mods {
                 terraforged {
                     source sourceSets.main

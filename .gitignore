@@ -31,3 +31,5 @@ generated/.cache
 .idea/
 .gradle/
 .cache/
+__pycache__/
+*.pyc

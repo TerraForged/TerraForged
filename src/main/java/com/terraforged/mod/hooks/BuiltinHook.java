@@ -26,16 +26,20 @@ package com.terraforged.mod.hooks;
 
 import com.terraforged.mod.CommonAPI;
 import com.terraforged.mod.registry.DataRegistry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.RegistryDataLoader;
+
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.resources.RegistryDataLoader;
 
 public class BuiltinHook {
     public static List<RegistryDataLoader.RegistryData<?>> extend(List<RegistryDataLoader.RegistryData<?>> input) {
-        if (input != RegistryDataLoader.WORLDGEN_REGISTRIES) return input;
+        if (input.stream().noneMatch(data -> data.key().equals(Registries.WORLD_PRESET))) return input;
         var result = new ArrayList<RegistryDataLoader.RegistryData<?>>();
         for (var registry : CommonAPI.get().getRegistryManager().getInjectedRegistries()) {
-            result.add(data(registry));
+            if (input.stream().noneMatch(data -> data.key().equals(registry.key().get()))) {
+                result.add(data(registry));
+            }
         }
         result.addAll(input);
         return result;
