@@ -42,7 +42,7 @@ public class RegistryAccessUtil {
         var copy = new MappedRegistry<>(input.key(), input.registryLifecycle(), false);
         for (var value : input) {
             var key = input.getResourceKey(value).orElseThrow();
-            var lifecycle = input.lifecycle(value);
+            var lifecycle = input.registrationInfo(key).orElseThrow();
             copy.register(key, value, lifecycle);
         }
         return copy;
@@ -51,7 +51,7 @@ public class RegistryAccessUtil {
     public static <T> void copy(Registry<T> registry, RegistryAccess holder) {
         var dest = (WritableRegistry<T>) holder.registryOrThrow(registry.key());
         for (var entry : registry.entrySet()) {
-            dest.register(entry.getKey(), entry.getValue(), registry.lifecycle(entry.getValue()));
+            dest.register(entry.getKey(), entry.getValue(), registry.registrationInfo(entry.getKey()).orElseThrow());
         }
     }
 

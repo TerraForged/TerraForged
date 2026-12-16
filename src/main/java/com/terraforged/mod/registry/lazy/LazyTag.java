@@ -25,14 +25,13 @@
 package com.terraforged.mod.registry.lazy;
 
 import com.terraforged.mod.TerraForged;
+import java.util.function.Supplier;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.biome.Biome;
-
-import java.util.function.Supplier;
 
 public class LazyTag<T> extends LazyValue<TagKey<T>> {
     protected final Supplier<ResourceKey<? extends Registry<T>>> registry;

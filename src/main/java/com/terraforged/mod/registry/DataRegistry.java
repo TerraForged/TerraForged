@@ -28,14 +28,14 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.Lifecycle;
 import com.terraforged.mod.hooks.RegistryAccessUtil;
 import com.terraforged.mod.registry.key.RegistryKey;
-import net.minecraft.core.MappedRegistry;
-import net.minecraft.resources.ResourceKey;
-import org.jetbrains.annotations.NotNull;
-
 import java.util.Iterator;
 import java.util.Map;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
+import net.minecraft.core.MappedRegistry;
+import net.minecraft.core.RegistrationInfo;
+import net.minecraft.resources.ResourceKey;
+import org.jetbrains.annotations.NotNull;
 
 public class DataRegistry<T> implements Iterable<Map.Entry<ResourceKey<T>, T>> {
     protected final MappedRegistry<T> registry;
@@ -57,7 +57,7 @@ public class DataRegistry<T> implements Iterable<Map.Entry<ResourceKey<T>, T>> {
     }
 
     public void register(ResourceKey<T> key, T value) {
-        registry.register(key, value, Lifecycle.stable());
+        registry.register(key, value, RegistrationInfo.BUILT_IN);
     }
 
     @NotNull

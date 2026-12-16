@@ -1,108 +1,52 @@
-buildscript {
-    repositories {
-        maven { url "https://repo.spongepowered.org/maven" }
-        maven { url = "https://maven.minecraftforge.net" }
-        mavenCentral()
-    }
-    dependencies {
-        classpath group: "org.spongepowered", name: "mixingradle", version: "0.7.38"
-        classpath group: "net.minecraftforge.gradle", name: "ForgeGradle", version: "6.0.36"
-    }
+plugins {
+    id "java"
+    id "net.neoforged.moddev" version "2.0.150"
 }
-
-apply plugin: "net.minecraftforge.gradle"
-apply plugin: "org.spongepowered.mixin"
-apply plugin: "java"
 
 apply from: file("common.gradle")
 
 sourceSets {
-    main.java { srcDirs += "Forge/main/java" }
-    main.resources { srcDirs += "Forge/main/resources" }
-}
-
-repositories {
-    maven { url "https://repo.spongepowered.org/maven" }
-
-    flatDir { dirs "lib" }
-}
-
-dependencies {
-    annotationProcessor "org.spongepowered:mixin:0.8.5:processor"
-    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
-}
-
-jar {
-    finalizedBy("reobfJar")
-    manifest { attributes(["MixinConfigs": "terraforged.mixins.json"]) }
-}
-
-mixin {
-    add sourceSets.main, "terraforged.mixins.refmap.json"
+    main.java { srcDirs += "NeoForge/main/java" }
+    main.resources { srcDirs += "NeoForge/main/resources" }
 }
 
 evaluationDependsOn(":Engine")
 evaluationDependsOn(":Noise2D")
 evaluationDependsOn(":Cereal")
 
-minecraft {
-    accessTransformer = file("Forge/main/resources/META-INF/accesstransformer.cfg")
-    mappings channel: "official", version: minecraft_version
+neoForge {
+    version = neoforge_version
+    accessTransformers.from(file("NeoForge/main/resources/META-INF/accesstransformer.cfg"))
     runs {
         client {
-            workingDirectory project.file("run")
-            property "forge.logging.markers", "REGISTRIES"
-            property "forge.logging.console.level", "debug"
-            arg "-mixin.config=terraforged.mixins.json"
-            if (providers.gradleProperty("terraforgedDev").getOrElse("true").toBoolean()) {
-                jvmArgs "-Ddev"
-            }
-            mods {
-                terraforged {
-                    source sourceSets.main
-                    source project(":Engine").sourceSets.main
-                    source project(":Noise2D").sourceSets.main
-                    source project(":Cereal").sourceSets.main
-                }
-            }
+            client()
         }
-
         server {
-            workingDirectory project.file("run")
-            property "forge.logging.markers", "REGISTRIES"
-            property "forge.logging.console.level", "debug"
-            arg "-mixin.config=terraforged.mixins.json"
-            if (providers.gradleProperty("terraforgedDev").getOrElse("true").toBoolean()) {
-                jvmArgs "-Ddev"
-            }
-            mods {
-                terraforged {
-                    source sourceSets.main
-                    source project(":Engine").sourceSets.main
-                    source project(":Noise2D").sourceSets.main
-                    source project(":Cereal").sourceSets.main
-                }
-            }
+            server()
+            programArgument "nogui"
         }
-
         data {
-            workingDirectory project.file("run")
-            property "forge.logging.markers", "REGISTRIES"
-            property "forge.logging.console.level", "debug"
-            args "--mod", "terraforged", "--server", "--output", file(providers.gradleProperty("dataOutput").getOrElse("generated"))
-            arg "-mixin.config=terraforged.mixins.json"
-            jvmArgs "-Ddatagen"
-            mods {
-                terraforged {
-                    source sourceSets.main
-                    source project(":Engine").sourceSets.main
-                    source project(":Noise2D").sourceSets.main
-                    source project(":Cereal").sourceSets.main
-                }
+            data()
+            programArguments.addAll "--mod", "terraforged", "--server", "--output", file(providers.gradleProperty("dataOutput").getOrElse("generated")).absolutePath
+            jvmArgument "-Ddatagen"
+        }
+        configureEach {
+            gameDirectory = file("run/neoforge-1.21.1")
+            if (providers.gradleProperty("terraforgedDev").getOrElse("true").toBoolean()) {
+                jvmArgument "-Ddev"
             }
         }
     }
+    mods {
+        terraforged {
+            sourceSet sourceSets.main
+            sourceSet project(":Engine").sourceSets.main
+            sourceSet project(":Noise2D").sourceSets.main
+            sourceSet project(":Cereal").sourceSets.main
+        }
+    }
 }
+
 tasks.register("buildFabric", Exec) {
     commandLine "bash", rootProject.file("gradlew"), "-p", "Fabric", "build"
 }
@@ -112,9 +56,15 @@ tasks.register("buildAll") {
 }
 
 base {
-    archivesName = "${archives_base_name}-forge-${minecraft_version}"
+    archivesName = "${archives_base_name}-neoforge-${minecraft_version}"
 }
 
 jar {
-    archiveBaseName = "${archives_base_name}-forge-${minecraft_version}"
+    archiveBaseName = "${archives_base_name}-neoforge-${minecraft_version}"
+}
+
+processResources {
+    filesMatching("terraforged.mixins.json") {
+        filter { line -> line.contains('"refmap"') ? null : line }
+    }
 }

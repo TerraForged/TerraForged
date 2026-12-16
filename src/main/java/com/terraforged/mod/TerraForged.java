@@ -40,7 +40,7 @@ import java.util.function.Supplier;
 public abstract class TerraForged implements CommonAPI {
 	public static final String MODID = "terraforged";
 	public static final String TITLE = "TerraForged";
-	public static final String DATAPACK_VERSION = "v0.4-1.20.1";
+	public static final String DATAPACK_VERSION = "v0.4-1.21.1";
 	public static final Logger LOG = LogManager.getLogger(TITLE);
 
 	public static final ResourceLocation WORLD_PRESET = location("normal");
@@ -74,9 +74,9 @@ public abstract class TerraForged implements CommonAPI {
 	}
 
 	public static ResourceLocation location(String name) {
-		if (name.contains(":")) return new ResourceLocation(name);
+		if (name.contains(":")) return ResourceLocation.parse(name);
 
-		return new ResourceLocation(MODID, name);
+		return ResourceLocation.fromNamespaceAndPath(MODID, name);
 	}
 
 	public static <T> RegistryKey<T> registry(String name) {

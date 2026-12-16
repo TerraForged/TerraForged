@@ -27,12 +27,11 @@ package com.terraforged.mod.registry;
 import com.mojang.serialization.Codec;
 import com.terraforged.mod.registry.key.RegistryKey;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import net.minecraft.resources.ResourceKey;
-
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import net.minecraft.resources.ResourceKey;
 
 public class RegistryManager {
     public static final RegistryManager DEFAULT = new RegistryManager();

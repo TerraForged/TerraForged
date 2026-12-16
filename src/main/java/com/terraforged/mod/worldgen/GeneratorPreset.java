@@ -68,8 +68,8 @@ public class GeneratorPreset {
     }
 
     public static boolean isTerraForgedWorld(WorldGenSettings settings) {
-        var stem = settings.dimensions().dimensions().getOrThrow(LevelStem.OVERWORLD);
-        return getGenerator(stem.generator()) != null;
+        var stem = settings.dimensions().dimensions().get(LevelStem.OVERWORLD);
+        return stem != null && getGenerator(stem.generator()) != null;
     }
 
     public static boolean isTerraForgedWorld(ServerLevel level) {

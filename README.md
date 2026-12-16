@@ -1,25 +1,25 @@
 # TerraForged
 
-TerraForged is a terrain generation mod for Minecraft Java Edition. This branch targets Minecraft **1.20.1** on **Forge** and **Fabric**. Both loader builds, dedicated-server generation and save/reload are verified, with bounded checks for Lithium, Biomes O’ Plenty and Terralith. See the [validation record](docs/validation.md) before using it in an existing world.
+TerraForged is a terrain generation mod for Minecraft Java Edition. This branch targets Minecraft **1.21.1** on **NeoForge** and **Fabric**. Both loader builds, dedicated-server generation, save/reload and Sodium client rendering have passed the scoped checks. See the [validation record](docs/validation.md) before using it in an existing world.
 
 The repository contains the mod and its owned Engine, Noise2D and Cereal libraries. Library sources build locally; their origins and licenses are recorded in [libraries/README.md](libraries/README.md).
 
 ## Build and run
 
-Use JDK 17 and the checked-in Gradle wrapper. The first build downloads Minecraft, mappings and loader tooling.
+Use JDK 21 and the checked-in Gradle wrapper. The first build downloads Minecraft, mappings and loader tooling.
 
 | Task | Command |
 | --- | --- |
-| Forge build | `bash gradlew build` |
+| NeoForge build | `bash gradlew build` |
 | Fabric build | `bash gradlew -p Fabric build` |
 | Both loaders | `bash gradlew buildAll` |
-| Manual Forge data generation | `bash gradlew runData -PdataOutput=/absolute/output/path` |
-| Forge client | `bash gradlew runClient` |
-| Forge server | `bash gradlew runServer` |
+| Manual NeoForge data generation | `bash gradlew runData -PdataOutput=/absolute/output/path` |
+| NeoForge client | `bash gradlew runClient` |
+| NeoForge server | `bash gradlew runServer` |
 | Fabric client | `bash gradlew -p Fabric runClient` |
 | Fabric server | `bash gradlew -p Fabric runServer` |
 
-Forge artifacts are written to `build/libs`; Fabric artifacts are written to `Fabric/build/libs`. Install the artifact matching your loader. Fabric also requires Fabric API (validated with 0.92.2+1.20.1). Development servers use each build's `run` directory. For a new dedicated-server world, set `level-type=terraforged:normal` in `server.properties`; in the client, select the TerraForged world preset. Accept Minecraft's EULA before starting a server.
+NeoForge artifacts are written to `build/libs`; Fabric artifacts are written to `Fabric/build/libs`. Install the artifact matching your loader. Fabric also requires Fabric API (validated with 0.116.19+1.21.1). Development runs use `run/neoforge-1.21.1` and `Fabric/run/1.21.1`. For a new dedicated-server world, set `level-type=terraforged:normal` in `server.properties`; in the client, select the TerraForged world preset. Accept Minecraft's EULA before starting a server.
 
 ## Manual checks
 

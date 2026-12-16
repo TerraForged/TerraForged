@@ -56,6 +56,9 @@ public class CarverChunk {
 
     public CarverChunk reset() {
         cached = null;
+        terrainData = null;
+        mask = null;
+        modifier = null;
         biomes.clear();
         biomeListIndex = -1;
         return this;

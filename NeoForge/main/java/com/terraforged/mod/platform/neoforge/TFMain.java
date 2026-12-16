@@ -22,35 +22,47 @@
  * SOFTWARE.
  */
 
-package com.terraforged.mod.platform.forge;
+package com.terraforged.mod.platform.neoforge;
 
 import net.minecraft.world.level.biome.Biome;
 import com.terraforged.mod.CommonAPI;
 import com.terraforged.mod.Environment;
 import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.command.TFCommands;
-import com.terraforged.mod.lifecycle.CommonSetup;
+import com.terraforged.mod.worldgen.Generator;
+import com.terraforged.mod.worldgen.biome.Source;
+import com.terraforged.mod.worldgen.datapack.DataPackExporter;
+import net.minecraft.core.registries.Registries;
+import net.neoforged.neoforge.registries.RegisterEvent;
 import net.minecraft.server.packs.PackResources;
-import net.minecraftforge.resource.ResourcePackLoader;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import net.minecraftforge.fml.loading.FMLLoader;
+import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.repository.PackSource;
+import net.minecraft.network.chat.Component;
+import java.util.Optional;
+import net.neoforged.neoforge.resource.ResourcePackLoader;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.loading.FMLLoader;
 
 import java.nio.file.Path;
 import java.util.function.Consumer;
 
 @Mod(TerraForged.MODID)
 public class TFMain extends TerraForged implements CommonAPI {
-    public TFMain() {
+    static IEventBus EVENT_BUS;
+
+    public TFMain(IEventBus eventBus) {
         super(TFMain::getRootPath);
 
-        FMLJavaModLoadingContext.get().getModEventBus().addListener(this::onInit);
+        EVENT_BUS = eventBus;
+        eventBus.addListener(this::onInit);
+        eventBus.addListener(this::onRegister);
 
-        MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
+        NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
 
         if (Environment.DATA_GEN) {
             TFData.STAGE.run();
@@ -62,7 +74,14 @@ public class TFMain extends TerraForged implements CommonAPI {
     }
 
     void onInit(FMLCommonSetupEvent event) {
-        event.enqueueWork(CommonSetup.STAGE::run);
+        if (!Environment.DATA_GEN) {
+            event.enqueueWork(DataPackExporter::extractDefaultPack);
+        }
+    }
+
+    void onRegister(RegisterEvent event) {
+        event.register(Registries.BIOME_SOURCE, TerraForged.location("climate"), () -> Source.CODEC);
+        event.register(Registries.CHUNK_GENERATOR, TerraForged.location("generator"), () -> Generator.CODEC);
     }
 
     void onRegisterCommands(RegisterCommandsEvent event) {
@@ -72,7 +91,9 @@ public class TFMain extends TerraForged implements CommonAPI {
     @Override
     public void collectDataPacks(Consumer<PackResources> consumer) {
         for (var file : ModList.get().getModFiles()) {
-            consumer.accept(ResourcePackLoader.createPackForMod(file));
+            var name = file.getFile().getFileName();
+            var location = new PackLocationInfo(name, Component.literal(name), PackSource.DEFAULT, Optional.empty());
+            consumer.accept(ResourcePackLoader.createPackForMod(file).openPrimary(location));
         }
     }
 
@@ -82,6 +103,6 @@ public class TFMain extends TerraForged implements CommonAPI {
     }
 
     private static Path getRootPath() {
-        return ModList.get().getModContainerById(MODID).orElseThrow().getModInfo().getOwningFile().getFile().getFilePath();
+        return ModList.get().getModContainerById(MODID).orElseThrow().getModInfo().getOwningFile().getFile().getSecureJar().getRootPath();
     }
 }

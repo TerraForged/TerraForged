@@ -35,10 +35,14 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.PathPackResources;
 
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 public class TFMain extends TerraForged implements ModInitializer, CommandRegistrationCallback {
@@ -61,7 +65,8 @@ public class TFMain extends TerraForged implements ModInitializer, CommandRegist
     public void collectDataPacks(Consumer<PackResources> consumer) {
         for (var mod : FabricLoader.getInstance().getAllMods()) {
             for (var root : mod.getRootPaths()) {
-                consumer.accept(new PathPackResources(mod.getMetadata().getId(), root, false));
+                var location = new PackLocationInfo(mod.getMetadata().getId(), Component.literal(mod.getMetadata().getName()), PackSource.DEFAULT, Optional.empty());
+                consumer.accept(new PathPackResources(location, root));
             }
         }
     }

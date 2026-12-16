@@ -34,6 +34,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.tags.TagKey;
 import net.minecraft.tags.TagManager;
 import net.minecraft.util.profiling.InactiveProfiler;
+import net.minecraft.world.level.validation.DirectoryValidator;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,7 +46,7 @@ public class TagLoader {
     private static final Executor DIRECT_EXECUTOR = Runnable::run;
     public static void bindTags(RegistryAccess access) {
         var sources = new ArrayList<PackResources>();
-        sources.add(new ServerPacksSource().getVanillaPack());
+        sources.add(new ServerPacksSource(new DirectoryValidator(path -> false)).getVanillaPack());
         CommonAPI.get().collectDataPacks(sources::add);
 
         try (var resourceManager = new MultiPackResourceManager(PackType.SERVER_DATA, sources)) {

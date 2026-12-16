@@ -1,5 +1,5 @@
 modLoader="javafml"
-loaderVersion="[47,)"
+loaderVersion="[4,)"
 license="MIT"
 
 [[mods]]
@@ -14,15 +14,18 @@ issueTrackerURL="https://github.com/TerraForged/tracker/issues"
 description="A terrain generator!"
 
 [[dependencies.terraforged]]
-    modId="forge"
-    mandatory=true
-    versionRange="[47,)"
+    modId="neoforge"
+    type="required"
+    versionRange="[21.1.268,)"
     ordering="NONE"
     side="BOTH"
 
 [[dependencies.terraforged]]
     modId="minecraft"
-    mandatory=true
-    versionRange="[1.20.1,1.20.2)"
+    type="required"
+    versionRange="[1.21.1,1.21.2)"
     ordering="NONE"
     side="BOTH"
+
+[[mixins]]
+config="terraforged.mixins.json"

@@ -43,7 +43,7 @@ loom {
 			client()
 			setConfigName("Fabric Client")
 			ideConfigGenerated(true)
-			runDir("run")
+			runDir("run/1.21.1")
 			if (providers.gradleProperty("terraforgedDev").getOrElse("true").toBoolean()) {
 				vmArgs "-Ddev"
 			}
@@ -52,7 +52,7 @@ loom {
 			server()
 			setConfigName("Fabric Server")
 			ideConfigGenerated(true)
-			runDir("run")
+			runDir("run/1.21.1")
 			if (providers.gradleProperty("terraforgedDev").getOrElse("true").toBoolean()) {
 				vmArgs "-Ddev"
 			}
@@ -61,7 +61,7 @@ loom {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 17
+	it.options.release = 21
 }
 subprojects {
     layout.buildDirectory = rootProject.layout.buildDirectory.dir("libraries/${project.name}")

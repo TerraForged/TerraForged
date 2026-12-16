@@ -24,7 +24,8 @@
 
 package com.terraforged.mod.worldgen.biome;
 
-import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
+import com.terraforged.mod.data.codec.WorldGenCodec;
 import com.terraforged.engine.util.pos.PosUtil;
 import com.terraforged.mod.util.storage.LongCache;
 import com.terraforged.mod.util.storage.LossyCache;
@@ -42,7 +43,7 @@ import net.minecraft.world.level.biome.Climate;
 import java.util.Set;
 
 public class Source extends BiomeSource {
-    public static final Codec<Source> CODEC = new SourceCodec();
+    public static final MapCodec<Source> CODEC = WorldGenCodec.CODEC.xmap(access -> new Source(null, access), Source::getRegistries);
     public static final Climate.Sampler NOOP_CLIMATE_SAMPLER = Climate.empty();
 
     protected int seed;
@@ -84,7 +85,7 @@ public class Source extends BiomeSource {
     }
 
     @Override
-    protected Codec<? extends BiomeSource> codec() {
+    protected MapCodec<? extends BiomeSource> codec() {
         return CODEC;
     }
 

@@ -11,23 +11,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        loader: [forge, fabric]
+        loader: [neoforge, fabric]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build Forge
-        if: matrix.loader == 'forge'
+      - name: Build NeoForge
+        if: matrix.loader == 'neoforge'
         run: bash gradlew build --no-daemon
       - name: Build Fabric
         if: matrix.loader == 'fabric'
         run: bash gradlew -p Fabric build --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: TerraForged-${{ matrix.loader }}
+          name: TerraNeoForged-${{ matrix.loader }}
           path: |
             build/libs/*.jar
             Fabric/build/libs/*.jar

@@ -3,11 +3,11 @@ plugins { id "java-library" }
 group = "com.terraforged"
 version = "0.4.0"
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 repositories { mavenCentral() }
 dependencies {
     api project(":Noise2D")
-    compileOnly "it.unimi.dsi:fastutil:8.5.9"
+    compileOnly "it.unimi.dsi:fastutil:8.5.12"
 }
 
 sourceSets.test.java.setSrcDirs([])

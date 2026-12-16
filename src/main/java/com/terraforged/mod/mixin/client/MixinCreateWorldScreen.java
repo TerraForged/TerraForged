@@ -27,9 +27,9 @@ package com.terraforged.mod.mixin.client;
 import com.terraforged.mod.hooks.DatapackHook;
 import java.nio.file.Path;
 import java.util.function.Consumer;
+import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.world.level.WorldDataConfiguration;
-import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -39,7 +39,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(CreateWorldScreen.class)
-
 public abstract class MixinCreateWorldScreen {
     @Unique
     private boolean terraforged$initialized;

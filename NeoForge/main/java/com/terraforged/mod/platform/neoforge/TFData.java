@@ -22,22 +22,39 @@
  * SOFTWARE.
  */
 
-package com.terraforged.mod.platform.forge;
+package com.terraforged.mod.platform.neoforge;
 
-import com.terraforged.mod.lifecycle.ClientSetup;
+import com.terraforged.mod.CommonAPI;
+import com.terraforged.mod.TerraForged;
+import com.terraforged.mod.data.gen.TerraForgedDataProvider;
+import com.terraforged.mod.lifecycle.DataGenSetup;
 import com.terraforged.mod.lifecycle.Stage;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.neoforged.neoforge.data.event.GatherDataEvent;
+import net.neoforged.neoforge.registries.DeferredRegister;
 
-public class TFClient extends Stage {
-    public static final TFClient STAGE = new TFClient();
+public class TFData extends Stage {
+    public static final TFData STAGE = new TFData();
 
     @Override
     protected void doInit() {
-        FMLJavaModLoadingContext.get().getModEventBus().addListener(this::onClientInit);
+        var eventBus = TFMain.EVENT_BUS;
+        eventBus.addListener(this::onGenerateData);
+
+        var register = DeferredRegister.create(Registries.BIOME, TerraForged.MODID);
+        register.register(eventBus);
+
+        DataGenSetup.STAGE.run();
+
+        for (var entry : CommonAPI.get().getRegistryManager().getRegistry(TerraForged.BIOMES)) {
+            register.register(entry.getKey().location().getPath(), entry::getValue);
+        }
     }
 
-    void onClientInit(FMLClientSetupEvent event) {
-        event.enqueueWork(ClientSetup.STAGE::run);
+    void onGenerateData(GatherDataEvent event) {
+        var path = event.getGenerator().getPackOutput().getOutputFolder().resolve("resources/default");
+
+        event.getGenerator().addProvider(true, new TerraForgedDataProvider(path));
     }
 }

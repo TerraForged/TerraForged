@@ -30,19 +30,25 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.RegistryOps;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(RegistryOps.class)
-
 public class MixinRegistryAccess implements RegistryContext {
+    @Shadow
+    @Final
+    private RegistryOps.RegistryInfoLookup lookupProvider;
+
     @Unique
     private RegistryAccess terraforged$registries;
 
     public RegistryAccess terraforged$getRegistries() {
-        return terraforged$registries;
+        if (terraforged$registries != null) return terraforged$registries;
+        return lookupProvider instanceof RegistryContext context ? context.terraforged$getRegistries() : null;
     }
 
     public void terraforged$setRegistries(RegistryAccess access) {
@@ -60,5 +66,9 @@ public class MixinRegistryAccess implements RegistryContext {
         if (provider instanceof RegistryAccess access) {
             ((RegistryContext) cir.getReturnValue()).terraforged$setRegistries(access);
         }
+    }
+    @Inject(method = "withParent", at = @At("RETURN"))
+    private <T> void copyContext(DynamicOps<T> parent, CallbackInfoReturnable<RegistryOps<T>> cir) {
+        ((RegistryContext) cir.getReturnValue()).terraforged$setRegistries(terraforged$getRegistries());
     }
 }

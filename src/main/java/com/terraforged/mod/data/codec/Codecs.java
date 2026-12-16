@@ -37,7 +37,7 @@ import java.util.function.UnaryOperator;
 
 public class Codecs {
     public static <A> MapCodec<A> opt(String name, A defaultValue, Codec<A> codec) {
-        return Codec.optionalField(name, codec).xmap(o -> o.orElse(defaultValue), a -> Optional.ofNullable(a));
+        return codec.optionalFieldOf(name).xmap(o -> o.orElse(defaultValue), a -> Optional.ofNullable(a));
     }
 
     public static <V> JsonElement encode(V v, Codec<V> codec) {

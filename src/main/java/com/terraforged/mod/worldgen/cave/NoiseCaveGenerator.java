@@ -24,6 +24,7 @@
 
 package com.terraforged.mod.worldgen.cave;
 
+import com.google.common.cache.CacheBuilder;
 import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.util.storage.ObjectPool;
 import com.terraforged.mod.worldgen.Generator;
@@ -37,7 +38,6 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 
 import java.util.Arrays;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class NoiseCaveGenerator {
     protected static final int POOL_SIZE = 32;
@@ -49,7 +49,11 @@ public class NoiseCaveGenerator {
     protected final Module uniqueCaveNoise;
     protected final Module caveBreachNoise;
     protected final ObjectPool<CarverChunk> pool;
-    protected final Map<ChunkPos, CarverChunk> cache = new ConcurrentHashMap<>();
+    protected final Map<ChunkPos, CarverChunk> cache = CacheBuilder.newBuilder()
+            .initialCapacity(128)
+            .maximumSize(1024)
+            .<ChunkPos, CarverChunk>build()
+            .asMap();
 
     public NoiseCaveGenerator(RegistryAccess access) {
         this.uniqueCaveNoise = createUniqueNoise(500, DENSITY);
@@ -80,11 +84,13 @@ public class NoiseCaveGenerator {
     public void decorate(int seed, ChunkAccess chunk, WorldGenLevel region, Generator generator) {
         var carver = getPostCarveChunk(seed, chunk, generator);
 
-        for (var config : caves) {
-            NoiseCaveDecorator.decorate(chunk, carver, region, generator, config);
+        try {
+            for (var config : caves) {
+                NoiseCaveDecorator.decorate(chunk, carver, region, generator, config);
+            }
+        } finally {
+            pool.restore(carver.reset());
         }
-
-        pool.restore(carver);
     }
 
     private CarverChunk getPreCarveChunk(ChunkAccess chunk) {

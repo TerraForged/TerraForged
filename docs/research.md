@@ -1,6 +1,8 @@
 # Minecraft and loader target research
 
-Research date: 16 December 2026. Target: **Minecraft 1.20.1, Forge and Fabric**.
+Research date: 16 December 2026. Approved target: **Minecraft 1.21.1, NeoForge and Fabric**.
+
+The initial catalog-based recommendation was 1.20.1 with Forge and Fabric. After reviewing the maintenance and ecosystem migration evidence below, the user selected 1.21.1 with NeoForge and Fabric. The earlier counts and recommendation are retained as the research record; they do not describe the active build target.
 
 ## Evidence and limitations
 
@@ -103,3 +105,10 @@ The same project-level facet limitations apply. Small changes from the earlier t
 NeoForge's [legacy artifact metadata](https://maven.neoforged.net/releases/net/neoforged/forge/maven-metadata.xml) ends at `1.20.1-47.1.106`, with `lastUpdated` of 28 May 2024. Its artifact name is still `net.neoforged:forge`. By contrast, [modern NeoForge metadata](https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml) includes the 1.21.1 series through `21.1.268` and was updated 15 December 2026. This establishes that 1.20.1 is an old branch, not the current NeoForge development line; it is not by itself a formal end-of-support announcement. Official website support pages returned HTTP 403, so formal support policy was not independently confirmed.
 
 Maintenance recommendation: retain **Forge + Fabric on 1.20.1** if maximum existing catalog coverage remains the priority. Prefer **NeoForge + Fabric on 1.21.1** if the priority is a maintained base for newer mod interoperability and future ports. The latter gives up a small amount of total catalog breadth (34,597 versus 36,070 mod projects in the initial comparison) while aligning with the stronger contemporary NeoForge ecosystem. These are separate Minecraft port targets; switching the 1.20.1 dependency label alone would not deliver the 1.21.1 ecosystem.
+
+
+## Approved target and compatibility fixtures
+
+The implementation now targets 1.21.1 with NeoForge 21.1.268 and Fabric. `tools/compatibility-artifacts.json` pins Modrinth version IDs, SHA-512 hashes, source URLs, licenses, API dependencies, and dependencies read from the downloaded jars. The manual fetch script verifies every hash. Fixture availability and declared dependency compatibility do not establish runtime compatibility.
+
+Selected fixtures: Terralith 2.5.8 (datapack), Lithium 0.15.4 (Fabric), Sodium 0.8.15 (Fabric client), Biomes O’ Plenty 21.1.0.14, TerraBlender 4.1.0.8, and GlitchCore 2.1.0.2 (NeoForge). Biomes O’ Plenty requires NeoForge >=21.1, GlitchCore >=2.1.0.0, and TerraBlender >=4.1.0.0; all selected pins satisfy those declared ranges. TerraBlender requires NeoForge >=20.4 and GlitchCore requires >=21.1. Lithium requires Fabric Loader >=0.15.1; Sodium requires >=0.16.0 and bundles its declared Fabric API modules. Sodium is client-only and must be exercised in a graphical client.

@@ -25,8 +25,11 @@
 package com.terraforged.mod.mixin.common;
 
 import com.terraforged.mod.worldgen.datapack.DataPackExporter;
+import java.util.Optional;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.PackSelectionConfig;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
 import net.minecraft.server.packs.repository.*;
@@ -36,15 +39,15 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(BuiltInPackSource.class)
-
 public class MixinPackRepository {
     @Inject(method = "loadPacks", at = @At("RETURN"))
     private void addDefaultPack(Consumer<Pack> consumer, CallbackInfo ci) {
         if (!((Object) this instanceof ServerPacksSource)) return;
         var path = DataPackExporter.getDefaultsPath();
         var root = path.getLeft().resolve(path.getRight());
-        var pack = Pack.readMetaAndCreate("terraforged:default", Component.literal("TerraForged"), true,
-                id -> new PathPackResources(id, root, true), PackType.SERVER_DATA, Pack.Position.BOTTOM, PackSource.BUILT_IN);
+        var location = new PackLocationInfo("terraforged:default", Component.literal("TerraForged"), PackSource.BUILT_IN, Optional.empty());
+        var selection = new PackSelectionConfig(true, Pack.Position.BOTTOM, false);
+        var pack = Pack.readMetaAndCreate(location, new PathPackResources.PathResourcesSupplier(root), PackType.SERVER_DATA, selection);
         if (pack != null) consumer.accept(pack);
     }
 }

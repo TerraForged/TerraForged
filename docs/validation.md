@@ -1,62 +1,53 @@
-# Validation record
+# Minecraft 1.21.1 validation
 
-Target: Minecraft 1.20.1, JDK 17, Forge and Fabric. This record separates completed checks from remaining runtime work.
+Target: NeoForge 21.1.268 and Fabric, JDK 21. Both builds and the scoped runtime checks below pass. The [1.20.1 checkpoint record](validation-1.20.1.md) documents completed checks before retargeting; those results do not establish 1.21.1 compatibility.
+
+Manual checks remain independent of normal builds. Checks cover both loader builds, actual registry/data loading, new-world generation, save/reload, client joining/rendering and the pinned compatibility fixtures.
 
 ## Completed checks
 
-- Engine, Noise2D and Cereal compile locally on both loader builds.
-- Full Forge and Fabric builds succeed, including reobfuscation/remapping and embedded Engine, Noise2D, Cereal, licenses and mixin metadata.
-- Forge data generation passes after refreshing the extracted pack and correcting terrain resource paths: 60 valid JSON files exported through actual Minecraft registry loading.
-- With the user's EULA approval, Forge and Fabric dedicated servers generate TerraForged worlds, save and reload successfully. The saved generator is verified as `terraforged:generator`.
-- Fabric client with Sodium 0.5.13 joins the packaged Fabric server and visibly renders TerraForged terrain on the Cloud display, with production TerraForged flags.
-- Manual storage checks cover pool reuse, bounded pool capacity, concurrent checkout ownership, cache eviction after generation failure, seed isolation, and small caches with high concurrency.
-- Manual library checks cover Noise2D seed-sensitive caching and Engine striped-cache capacity, replacement and removal callbacks, using actual FastUtil.
-- Existing Noise2D serialization tests pass through the optional `manualTest` task.
-- Binary datapack ZIP export/extraction round-trip preserves all byte values and propagates nested I/O failures.
-- Generated resource JSON parses and bundled biome placed-feature references exist in Minecraft 1.20.1.
+- Java 21 manual pool/cache checks pass, including concurrent ownership and capacity.
+- Binary datapack round-trip and I/O error propagation checks pass on Java 21.
+- Engine cache capacity/removal and Noise2D seed-isolation checks pass using Minecraft’s FastUtil 8.5.12.
+- All 63 bundled resource JSON files parse; referenced vanilla placed features exist in the official 1.21.1 jar. Actual registry decode and isolated data generation pass: 60 JSON exports, with no missing registry/tag diagnostics.
 
-Manual commands, after building the libraries:
+## Fabric baseline
 
-```sh
-bash checks/storage/run.sh
-bash checks/files/run.sh
-FASTUTIL_JAR=/path/to/minecraft/fastutil.jar bash checks/libraries/run.sh
-bash gradlew -p Fabric :Noise2D:manualTest
-bash gradlew runData -PdataOutput=/absolute/output/path
-```
+Packaged Fabric Loader 0.20.1, Fabric API 0.116.19+1.21.1 and Java 21 generated a fresh TerraForged world with seed `846731092`. All 64 requested distant chunks passed positive loaded checks; offline inspection found 193 full chunks, actual biome palettes and a trial-chamber structure start, and confirmed the saved generator as `terraforged:generator`.
 
-Use `JAVA_HOME` to select JDK 17. These checks are not dependencies of normal builds. The storage harness explicitly stubs external utility dependencies; it does not replace real-loader verification.
+Clean save, restart and shutdown passed. Plains locate was unchanged. An offline comparison decoded all blocks and biomes across 193 common full chunks and found no changes in this bounded reload check. This does not establish universal world determinism.
 
-## Correctness and allocation changes
+The data generator writes to an isolated output directory. Curated bundled terrain/cave assets remain preserved: regenerating them would introduce 15 semantic differences, including noise bias changes. Migration of existing TerraForged worlds from earlier Minecraft releases is not validated.
 
-`ObjectPool.take` now returns the checked-out object. Previously it discarded it and allocated a replacement. Overflow restores no longer permanently corrupt the capacity counter.
+## NeoForge baseline
 
-Concurrent caches previously recycled mutable cells, rivers and erosion arrays while callers could retain references. Terrain cache eviction similarly recycled entries and terrain data still held by futures. Those unsafe recycling paths and their eager pools were removed. Cache hits retain reusable lookup keys, and discarded preallocation no longer consumes startup heap. Cache misses now allocate safely; a future pooling design needs explicit ownership or leases before reintroducing reuse.
+Packaged NeoForge 21.1.268 generated the same seed with 193 full Overworld chunks and 81 full chunks each in the Nether and End. All requested Overworld chunks and 25 requested chunks in each other dimension were present. Plains, village and stronghold locate succeeded; plains and stronghold locations remained stable after clean save/reload. A trial chamber and Nether fossils were generated.
 
-Erosion generation no longer catches and suppresses every `Throwable`. Failures now complete terrain futures exceptionally instead of returning uninitialized or partially populated terrain as successful output. This is a source-confirmed corruption path; deliberate failure injection was not performed.
+All 193 Overworld and 81 End section hashes were unchanged across reload. Five Nether hashes changed; their individual block transitions were not investigated, so hash equality is not claimed there.
 
-Mod and Noise2D caches include seed in their lookup identity. Engine cache striping and small-capacity handling are corrected. These are correctness improvements, not measured claims about whole-world throughput or GC reduction.
+NeoForge validation required registering core codecs through `RegisterEvent` and retaining registry context through its conditional-ops copy constructor. Development resource discovery now uses the combined mod resource root. Data generation includes mod data packs when constructing registry lookups, preventing missing mod-defined tag entries.
 
-## Runtime validation
+## Fabric client
 
-Executed checks used Minecraft 1.20.1, seed `846731092`, JDK 17, Forge 47.3.0 and Fabric Loader 0.16.10 with Fabric API 0.92.2. Local servers bound to loopback and used offline authentication. External authentication-key requests failed, so these runs do not test authenticated multiplayer.
+Sodium 0.8.15 joined the packaged Fabric server, synchronized registries, loaded chunks and visibly rendered forest, shoreline and water. Client and server shut down cleanly. Rendering used software Mesa llvmpipe, so this is a functional check, not a GPU performance measurement. The fixture used loopback networking and offline authentication; authenticated multiplayer remains unverified.
 
-| Setup | Evidence |
-| --- | --- |
-| Forge baseline | 579 full Overworld chunks, 25 Nether chunks and 25 End chunks saved. Overworld palettes include birch forest, old-growth birch forest, meadow, rivers, oceans and TerraForged caves. A village and mineshaft were generated. Save/reload passed; stronghold locate remained at `[-560, 1600]`. |
-| Fabric baseline | 673 full chunks saved with biome and structure data. Plains and village locate, clean save, restart and shutdown passed. |
-| Fabric + Lithium 0.11.4 | Fresh generation and 64 positive loaded-chunk checks passed; biome and village locate matched baseline coordinates. |
-| Packaged Forge + Biomes O' Plenty 18.0.0.592 + TerraBlender 3.0.1.11 | 601 full chunks saved with actual lavender field, redwood forest, Mediterranean forest and woodland biome palettes. Mineshaft and trail-ruins starts were present. |
-| Fabric + Terralith 2.5.4 + optional overlay | 673 full chunks saved with the TerraForged generator, a Terralith white-cliffs biome palette and rubble-forest structure start. Terralith alone overrides the dimension with `minecraft:noise`; it is not a TerraForged generation pass. |
+## Final cache checks
 
-Runtime testing exposed and fixed two initialization defects. Loader integrations replace the world-generation registry list, so custom registry injection now detects registry keys and avoids duplicates instead of comparing list identity. Biome tags load after preset decoding, so TerraForged rebuilds its biome maps and possible-biome set during generator state initialization. Before that correction, biome and structure locates failed despite successful chunk generation; afterward they returned valid locations and generated structures.
+Both final loader builds pass with terrain and cave cache bounds. The final Fabric artifact also passed another fresh-world check: 64 requested chunks loaded and 193 full chunks saved with the TerraForged generator.
 
-The Fabric reload comparison examined 673 common full chunks. No biome sections changed. Block differences were limited to fluid simulation and grass decay; this is a bounded observation, not a universal determinism guarantee. `tools/inspect-world.py` provides manual offline chunk, palette, structure and hash inspection.
+The [1.21.1 performance record](performance.md) contains 19-area before/after cave-cache workloads, JFR GC events, qualified thread-allocation counters and retained-object histograms. The fixed run retained 1,043 carver contexts including the pool, versus 1,235 before; it did not demonstrate whole-heap or general throughput savings. Saved carving-stage chunks resumed to full chunks after a fresh-process restart.
 
-The Fabric development client with Sodium 0.5.13 joined the final packaged Fabric server using the local offline fixture `TFCompatibility`. Login, registry synchronization and client world loading passed; a screenshot confirms rendered birch forest, shoreline and water. Both sides used production TerraForged flags. The client used Mesa llvmpipe software rendering, so this establishes functional rendering rather than GPU performance. Authenticated joining, boat navigation and broad modpack compatibility remain unverified. The [performance record](performance.md) includes paired Forge workload timings, JFR GC events and retained-heap measurements. The 2,048-entry terrain cache limit plateaued below the maximum across 19 distant selections; this does not establish a general speed improvement or bound all terrain-related references.
+## NeoForge client
 
-Use the [manual compatibility matrix](compatibility.md) for the pinned third-party fixtures. Record loader, seed, dimension, coordinates, elapsed time, heap limits and GC/JFR output when comparing generation. Keep profiling and extended generation checks manual.
+The final NeoForge artifact joined its dedicated server with Sodium 0.8.15, synchronized registries, and visibly rendered forest and river terrain. The client closed normally and the server saved and stopped cleanly. Software Mesa rendering and offline loopback authentication impose the same scope limits as the Fabric client check. External authentication/skin services and audio hardware were unavailable in the fixture.
 
-The bundled datapack now uses Minecraft 1.20.1 schemas and a versioned extraction directory. Terrain resource directories now match the `terrain_noise` and `terrain_type` registry keys; the legacy nested paths were not loaded by those registries. Its dimension type is `terraforged:overworld`; it no longer replaces `minecraft:overworld`. This branch does not automatically migrate existing 1.19 worlds.
+## Correctness changes retained in this target
 
-The data-generation check writes to a separate directory. It does not overwrite curated bundled assets: existing mega-cave bias values differ from current code-generated defaults.
+- Pool checkout returns the pooled object and maintains bounded concurrent capacity. Unsafe recycling of cache values still owned by readers is removed.
+- Seed-sensitive mod/Noise2D cache keys and Engine striped-cache capacity/removal semantics are corrected.
+- Terrain and cave metadata caches are bounded; completed cave contexts release terrain references before pooling.
+- Generation errors propagate instead of returning incomplete terrain as successful output. Binary datapack copies preserve bytes and propagate I/O failures.
+- Biome maps initialize after tags bind, structures no longer depend on a biome having features in the same stage, and third-party placement modifiers are preserved.
+- Dimension-type changes are scoped to TerraForged; the global boat-physics hook is removed.
+
+Boat navigation, authenticated multiplayer, long player sessions and arbitrary modpack combinations are not exhaustively validated. No general speedup or whole-heap reduction is claimed.

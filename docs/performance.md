@@ -2,7 +2,7 @@
 
 These checks are intentionally excluded from Gradle build/test tasks. No throughput or allocation improvement has yet been measured. Pool and cache fixes address demonstrated correctness defects; disabling unsafe recycling can increase allocations on cache misses.
 
-Use Java 17 and one dedicated server at a time. Use identical heap sizes, processor limits, seed, world preset, mods, view distance and simulation distance for every comparison. Record the commit, loader versions, CPU, memory, JVM command line and server properties alongside results. Test clean disposable worlds, never existing player saves.
+Use Java 21 and one dedicated server at a time. Use identical heap sizes, processor limits, seed, world preset, mods, view distance and simulation distance for every comparison. Record the commit, loader versions, CPU, memory, JVM command line and server properties alongside results. Test clean disposable worlds, never existing player saves.
 
 ## Production settings
 
@@ -25,14 +25,14 @@ Chunky is an optional manual workload driver, not a production dependency. Recor
 Find the actual server process with `jcmd -l`; do not select the Gradle daemon. From the repository root:
 
 ```sh
-JAVA_HOME=/path/to/jdk17 bash tools/profile-server.sh SERVER_PID /absolute/path/terraforged.jfr
+JAVA_HOME=/path/to/jdk21 bash tools/profile-server.sh SERVER_PID /absolute/path/terraforged.jfr
 ```
 
 The script prints the JVM command line and starts a bounded recording. It does not drive chunks, stop the server, or alter a world. Stop recording after the workload:
 
 ```sh
-/path/to/jdk17/bin/jcmd SERVER_PID JFR.stop name=terraforged
-/path/to/jdk17/bin/jfr summary /absolute/path/terraforged.jfr
+/path/to/jdk21/bin/jcmd SERVER_PID JFR.stop name=terraforged
+/path/to/jdk21/bin/jfr summary /absolute/path/terraforged.jfr
 ```
 
 Inspect allocation samples by class and stack, GC pause events, thread parking and CPU samples in JDK Mission Control. Prioritize terrain arrays, erosion buffers, cache entries and future/task objects. JFR allocation sampling is approximate: do not present sampled object totals as exact bytes per chunk. Use the same recording configuration for all comparisons. Optional `jcmd SERVER_PID GC.class_histogram` can pause the server and trigger collection; run it only after timing, and label it separately.
@@ -43,7 +43,7 @@ Concurrent caches expose values without leases. Eviction does not establish that
 
 ## Dependency-free RCON workload
 
-`tools/check-world.py` uses Python's standard library and vanilla commands. Enable RCON on a disposable server and supply its password through `RCON_PASSWORD` (never commit it). Use port 25595 for the prepared Forge server and 25596 for Fabric. Run an 8×8 or 16×16 square at distant chunk coordinates; the world must have no existing forced chunks.
+`tools/check-world.py` uses Python's standard library and vanilla commands. Enable RCON on a disposable server and supply its password through `RCON_PASSWORD` (never commit it). Use port 25595 for the prepared NeoForge server and 25596 for Fabric. Run an 8×8 or 16×16 square at distant chunk coordinates; the world must have no existing forced chunks.
 
 ```sh
 python3 tools/check-world.py --port 25595 --chunk-x 512 --chunk-z 512 --side 8
@@ -57,57 +57,84 @@ After stopping a disposable server, run `python tools/inspect-world.py /path/to/
 
 For an encoding-independent comparison, run `python tools/compare-worlds.py /path/to/before/region /path/to/after/region`. It decodes blocks and biomes for common full chunks and reports exact transitions. Compare stopped snapshots; it rejects missing inputs and a comparison with no common full chunks.
 
-## Measured unbounded-cache baseline, 16 December 2026
+## Historical measurements
 
-Packaged Forge 47.3.0 on Minecraft 1.20.1, Java 17, `-Xms512M -Xmx2G -XX:ActiveProcessorCount=2`, with TerraForged development flags absent. This run includes the port and earlier correctness fixes but precedes the terrain-cache size bound; it is not a comparison against the historical mod. Seed `846731092`, view distance 4 and simulation distance 4 were held constant. One warmup area at chunk coordinates (256,256) preceded three fresh 8×8 selections. Each selection positively confirmed 64 loaded chunks. The helper includes polling overhead in elapsed time.
+The [1.20.1 performance record](performance-1.20.1.md) documents the cache leak and verified 2,048-entry bound, with workload timings, JFR and retained-heap measurements. Those measurements are not a 1.21.1 benchmark. The ownership fixes and cache bound are retained in the new port.
 
-| Phase / chunk origin | Elapsed seconds | Chunks/second | Recorded GC events | Sum of GC pauses ms | Longest GC pause ms |
+## Minecraft 1.21.1 baseline before the cave-cache bound
+
+This current-target run used NeoForge 21.1.268, Java 21, seed `846731092`, view/simulation distance 4, and `-Xms512M -Xmx2G -XX:ActiveProcessorCount=2`. The fresh world was prepared and saved, then the server restarted before warmup; no diagnostic agent was attached to the profiling process. The profiled jar SHA-256 was `5df0f01be1c8dbad6ed1c8f2911903b303105ea13eb466f3c1227eb91ebcd624`. It includes the terrain-cache bound but precedes the cave-cache bound. Different Minecraft, loader and JVM versions make comparison with the earlier 1.20.1 numbers unsuitable as a performance claim.
+
+Warmup and selections followed the same 8×8 RCON protocol. All 19 measured selections (1,216 requested chunks) and 64 warmup chunks passed loading, saving and ticket cleanup. Dependency halos are additional generated chunks.
+
+| Phase | Elapsed seconds | Chunks/second | GC events | Sum of pauses ms | Longest pause ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 / (512,512) | 13.183 | 4.855 | 3 | 141.536 | 72.693 |
-| 2 / (768,768) | 8.908 | 7.185 | 6 | 294.278 | 66.334 |
-| 3 / (1024,1024) | 9.343 | 6.850 | 8 | 285.993 | 47.870 |
+| 1 | 9.316 | 6.870 | 5 | 178.261 | 47.644 |
+| 2 | 8.269 | 7.740 | 8 | 171.507 | 35.507 |
+| 3 | 10.177 | 6.289 | 9 | 277.683 | 57.095 |
 
-GC figures come from `jdk.GarbageCollection` events inside each phase recording. Recordings also cover command/save overhead around the timed workload. Histogram-triggered full collections occurred after recordings stopped and are excluded. All recorded events were G1 young collections; one phase-3 event was GCLocker initiated. This single sequential run has warmup and terrain variation and does not establish a throughput improvement.
+Only phase 1–3 JFR events are used for this GC table; diagnostic collections between phases and in the extended recording are excluded.
 
-Live histograms were taken after each workload, save/unforce, and 15 seconds of idle time. The histogram command requests collection and is outside timed generation.
+Thread-allocation counters provide a qualified alternative to allocation-sample weights. Matching the first and last `jdk.ThreadAllocationStatistics` event by Java thread ID gives the following observed sums; threads without both observations are excluded. These counters include the whole server, JFR and command/save overhead across the recording window. They do not identify TerraForged's allocation share, exact workload-only bytes or exact bytes per generated chunk.
 
-| Snapshot | Retained CacheValue count | Retained TerrainData count | All live object bytes |
+| Phase | Threads with paired counters | Counter window seconds | Observed allocated-byte delta |
 | --- | ---: | ---: | ---: |
-| After warmup | 344 | 352 | 360,783,048 |
-| After phase 1 | 472 | 480 | 372,767,168 |
-| After phase 2 | 600 | 608 | 379,546,704 |
-| After phase 3 | 728 | 737 | 387,418,152 |
+| 1 | 52 | 10.269 | 1,567,783,920 |
+| 2 | 52 | 8.763 | 2,380,627,016 |
+| 3 | 53 | 10.841 | 3,898,167,552 |
 
-The cache retains another 128 entries per distant selection. The source confirms that references/biomes create entries while only decoration drops them, leaving partially generated dependency halos in an unbounded map. TerrainData has four 256-element float arrays and one 256-element reference array: roughly 5 KiB of array payload per entry under compressed references, plus headers and holders. Whole-heap growth is not attributable solely to this cache. A 2,048-entry bound has been implemented for subsequent validation; this table does not validate that bound.
+| Snapshot | Terrain cache entries | CarverChunk objects | TerrainData objects | All live object bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Warmup | 128 | 96 | 146 | 252,281,096 |
+| Phase 3 | 512 | 275 | 534 | 406,773,872 |
+| Phase 7 | 1,024 | 515 | 1,046 | 495,309,784 |
+| Phase 11 | 1,536 | 757 | 1,560 | 492,585,520 |
+| Phase 15 | 2,017 | 995 | 2,051 | 465,189,376 |
+| Phase 19 | 2,028 | 1,235 | 2,300 | 473,970,640 |
+| Final idle | 2,028 | 1,235 | 2,300 | 445,700,800 |
 
-JFR allocation weights are not exact allocation counts. Phase 1 contained only 20 float-array samples, with five carrying weights near 0.7–1.1 GB. Starting recordings on already-running workers can bias attribution of preceding unsampled bytes. Consequently these samples do not establish gigabytes of erosion-array allocations or justify unsafe recycling. Use continuous recordings and thread-allocation deltas for any subsequent allocation-rate claim.
+The terrain cache plateaus, but cave contexts continue growing by roughly 60 per area. Source inspection found a separate unbounded `NoiseCaveGenerator.cache`: carving stores a `CarverChunk` with a `TerrainData` reference, and only later decoration removes it. Partial-status dependency halos may never decorate. Additionally, pooled carvers retained their last terrain reference. This establishes another retention path; it does not prove that every TerrainData object outside the main cache belongs to that path.
 
-Raw local evidence: `/workspace/scratch/profiles/forge-unbounded-repeat/` contains `command.txt`, `warmup.json`, `results.json`, `heap-0.txt` through `heap-3.txt`, and `phase-1.jfr` through `phase-3.jfr`. Derived `gc-1.json` through `gc-3.json` were produced with `jfr print --json --events jdk.GarbageCollection`. These workspace artifacts are not checked into Git and may not survive workspace deletion. JFR includes JVM/environment metadata; review it before external sharing.
+The followup fix caps the cave cache at 1,024 entries and clears terrain/mask/modifier references on exclusive post-decoration pool return. Eviction does not return objects to the pool. The existing cache-miss reconstruction uses `carve=false`, collecting decoration metadata without changing blocks or biome containers. The followup measurements and partial-status restart check below validate this change within their stated scope.
 
-## Measured bounded-cache followup
+Raw evidence: `/workspace/scratch/profiles/neoforge-1.21.1-bounded/`. Files include `results.json`, `command.txt`, `heap-*.txt`, `phase-*.jfr`, and derived `metrics-1.json` through `metrics-3.json` containing GC and thread-allocation events. No general throughput improvement is inferred from this single run.
 
-The same packaged Forge settings, seed and first three selections were repeated with the 2,048-entry cache bound. The profiled Forge jar had SHA-256 `526eaae7db1712f92a75bf8dd1b77c01bdad910bd0e74f587ef8fde3ef5f5da8`. This artifact predates the subsequent erosion error-propagation cleanup; the measurements must not be presented as a profile of a later final artifact.
+## Minecraft 1.21.1 followup with both cache bounds
 
-| Phase / chunk origin | Elapsed seconds | Chunks/second | Recorded GC events | Sum of GC pauses ms | Longest GC pause ms |
+The same NeoForge/Java/settings protocol was repeated with artifact SHA-256 `167419393efc8f64e898b2f9f37a0d26ccb2770f5ed5f367cf141a88a3385e37`. A separate fresh world was prepared, saved and restarted before warmup, matching the preceding baseline. No other server JVM or diagnostic agent participated. All 19 measured areas plus warmup passed the RCON checks.
+
+| Phase | Elapsed seconds | Chunks/second | GC events | Sum of pauses ms | Longest pause ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 / (512,512) | 11.851 | 5.401 | 4 | 167.570 | 85.635 |
-| 2 / (768,768) | 7.028 | 9.106 | 5 | 212.945 | 59.217 |
-| 3 / (1024,1024) | 8.576 | 7.462 | 8 | 278.089 | 54.340 |
+| 1 | 9.031 | 7.086 | 6 | 169.181 | 40.117 |
+| 2 | 8.098 | 7.903 | 8 | 186.763 | 30.356 |
+| 3 | 11.450 | 5.589 | 8 | 273.053 | 71.566 |
 
-These are observations from one paired sequence, not evidence of a general speed improvement. In particular, the cache had not reached its bound during these first three phases. The GC figures use only the first three recordings, which exclude histogram-triggered collection.
-
-Sixteen more distant selections followed, for 19 measured selections plus warmup. All 1,216 requested measured chunks and 64 warmup chunks passed positive loaded checks, save and forced-ticket cleanup. Actual generation also includes dependency halos, so those counts are not total chunks generated. After clean shutdown, offline inspection found 3,409 full Overworld chunks and confirmed seed `846731092` with `terraforged:generator`.
-
-| Snapshot | Retained CacheValue count | Retained TerrainData count | All live object bytes |
+| Phase | Threads with paired allocation counters | Counter window seconds | Observed allocated-byte delta |
 | --- | ---: | ---: | ---: |
-| After warmup | 344 | 352 | 351,866,056 |
-| After phase 3 | 728 | 736 | 371,451,632 |
-| After phase 7 | 1,240 | 1,249 | 401,325,528 |
-| After phase 11 | 1,752 | 1,762 | 416,630,880 |
-| After phase 15 | 2,033 | 2,153 | 412,075,152 |
-| After phase 19 | 2,028 | 2,393 | 423,558,320 |
-| After final 15-second idle | 2,028 | 2,393 | 400,162,168 |
+| 1 | 53 | 9.582 | 1,343,858,576 |
+| 2 | 53 | 8.768 | 2,445,089,912 |
+| 3 | 54 | 12.283 | 3,912,174,816 |
 
-Cache entries plateau below 2,048 while additional areas are generated. The slight difference from the maximum is expected with concurrent eviction and explicit removal. This validates the cache-entry bound for this workload. TerrainData objects exceed cache entries after eviction because other consumers can retain them; the final count is 365 greater than the entry count. These measurements therefore do not prove that all terrain-related memory is bounded or identify the remaining holders. A heap dominator analysis is required before attributing those references to a leak rather than loaded chunks or ongoing consumers. Evicted data is deliberately not recycled while such references may remain.
+The same whole-server counter-window caveats apply. GC and allocation statistics here use only the first three recordings, excluding later diagnostic histogram collections. These single paired runs do not establish a general throughput, pause-time or allocation-rate improvement. Phase 3 was slower in this followup, and cache bounds had not yet been reached during the first three phases.
 
-Raw evidence is in `/workspace/scratch/profiles/forge-bounded/`, including `results.json`, `command.txt`, the individual `heap-*.txt` snapshots and `heap-final.txt`, and JFR recordings. The extended recording includes diagnostic histogram collections and must not be combined with the first three recordings for the GC comparison above. Derived `gc-1.json` through `gc-3.json` contain the events used for that table.
+| Snapshot | Terrain cache entries | CarverChunk objects | TerrainData objects | All live object bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Warmup | 128 | 95 | 138 | 245,412,904 |
+| Phase 3 | 512 | 275 | 530 | 401,254,496 |
+| Phase 7 | 1,024 | 515 | 1,044 | 469,205,392 |
+| Phase 11 | 1,536 | 755 | 1,556 | 538,441,016 |
+| Phase 15 | 2,016 | 993 | 2,049 | 509,158,424 |
+| Phase 19 | 2,025 | 1,043 | 2,111 | 605,165,392 |
+| Final idle | 2,025 | 1,043 | 2,111 | 572,280,392 |
+
+At the final snapshot, the earlier run retained 1,235 carver contexts versus 1,043 here, and 2,300 terrain objects versus 2,111 here. CarverChunk counts include the pool and in-flight objects, not only cached entries; 1,043 is therefore consistent with a 1,024-entry cache plus the bounded pool. The growth slows as that bound is reached. This supports the intended cache-retention behavior for the tested workload, rather than an exact cap on all live instances.
+
+Whole live heap was higher in the followup despite fewer carver and terrain objects. Chunk unloading, other server state and timing affect that measurement, so neither whole-heap savings nor regressions can be causally assigned to this change from these snapshots. The remaining terrain references are not exhaustively attributed. Partial-status chunk recovery after cache loss is validated separately; this profiling sequence alone does not establish that behavior.
+
+Raw evidence: `/workspace/scratch/profiles/neoforge-1.21.1-carver-bounded/`, with the same results, histograms, recordings and derived `metrics-1.json` through `metrics-3.json` structure as the baseline.
+
+The dominant final-histogram increases were Minecraft palette, section and associated lock objects (about 97 MB), plus about 18 MB of `long[]` arrays whose contents were not attributed. Chunk-holder counts rose from 4,247 to 6,495. This supports differing retained chunk state rather than growth in the bounded TerraForged caches. Fixed wall-clock idle periods do not synchronize Minecraft’s chunk unloading.
+
+## Partial-chunk recovery
+
+After the fixed workload, a clean shutdown confirmed chunks `(252,256)` and `(256,252)` were saved at `minecraft:carvers`. A fresh process then loaded an 8×8 area covering them. All 64 loaded checks passed, and after save/shutdown both chunks were `minecraft:full`. The restart removes the in-memory carver cache and exercises its reconstruction path. This validates recovery after cache loss; it is not a separate forced live-eviction test. Evidence: `/workspace/scratch/carver-resume-before.jsonl`, `carver-resume-after.jsonl` and `carver-resume-loaded.json`.

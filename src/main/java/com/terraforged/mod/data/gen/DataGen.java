@@ -53,6 +53,7 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -140,7 +141,7 @@ public class DataGen {
 
                 export(dir, registry.key(), entry.getKey().location(), json);
             } catch (Throwable t) {
-                new EncodingException(entry.getKey(), t).printStackTrace();
+                throw new EncodingException(entry.getKey(), t);
             }
         }
     }
@@ -164,15 +165,14 @@ public class DataGen {
             try {
                 Files.createDirectories(parent);
             } catch (IOException e) {
-                e.printStackTrace();
-                return;
+                throw new UncheckedIOException(e);
             }
         }
 
         try (var out = Files.newBufferedWriter(path)) {
             JsonFormatter.format(json, out);
         } catch (IOException e) {
-            e.printStackTrace();
+            throw new UncheckedIOException(e);
         }
     }
 
