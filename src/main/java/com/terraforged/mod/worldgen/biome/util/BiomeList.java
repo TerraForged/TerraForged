@@ -69,7 +69,7 @@ public class BiomeList {
     private void grow(int size) {
         if (biomes == null) {
             biomes = new Holder[size];
-        } else if (biomes.length <= size) {
+        } else if (biomes.length < size) {
             biomes = Arrays.copyOf(biomes, size);
         }
     }

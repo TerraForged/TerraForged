@@ -67,3 +67,11 @@ The old unique-cave sampler had its underground category filter disabled and sam
 Both final loader builds passed. Fresh worlds with seed `846731092` repeated the four 16×16 selections at chunk origins 512, 2048, 4096 and 8192. Each loader confirmed all 1,024 requested chunks, saved 1,649 full chunks with `terraforged:generator`, and stopped cleanly. Decoded full-chunk biome data contained zero Nether/End cells and, on each loader, 2,647 dripstone-cave cells and 1,632 deep-dark cells. The presence of these underground biomes confirms the tag was active rather than relying exclusively on fallback.
 
 Final artifacts: NeoForge SHA-256 `86c92c22c91ea6e08cdb5dafc8662f7a12999948341204cf234c01f34011c975`; Fabric `af60548c2f156406b2e14ad3606fe7e253ba0106fa9e59902d2789adc1357566`. No new throughput or allocation claim follows from these functional checks.
+
+## Performance investigation and final allocation fix
+
+The final code change fixes the biome-list capacity condition to avoid copying an array that already has exactly enough capacity. Slower experimental erosion, copy and callback changes were reverted; see [profiling results](performance.md#generation-optimization-pass-after-rotating-caches). No new automatic tests or benchmark tasks were added.
+
+Both final loader builds passed. Fresh smoke worlds on each loader confirmed 64 requested chunks, saved 193 full chunks with `terraforged:generator` and seed `846731092`, and shut down with exit 0. No speed or whole-server GC improvement is claimed from these functional checks. Independent baseline runs exposed [generation determinism concerns](generation-determinism.md), so full-world exact equivalence is not claimed.
+
+Final NeoForge SHA-256: `5e2f920bdf073e3b388209b2be1ad5ff2a1ed57eabe6088ff1f9863fb2cdad53`. Final Fabric SHA-256: `f3121f9f7e774e59198fb73d38de19a8cc62f9456e821b3e258e516a08c738e8`.

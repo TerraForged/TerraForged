@@ -148,3 +148,45 @@ The dominant final-histogram increases were Minecraft palette, section and assoc
 ## Partial-chunk recovery
 
 After the fixed workload, a clean shutdown confirmed chunks `(252,256)` and `(256,252)` were saved at `minecraft:carvers`. A fresh process then loaded an 8×8 area covering them. All 64 loaded checks passed, and after save/shutdown both chunks were `minecraft:full`. The restart removes the in-memory carver cache and exercises its reconstruction path. This validates recovery after cache loss; it is not a separate forced live-eviction test. Evidence: `/workspace/scratch/carver-resume-before.jsonl`, `carver-resume-after.jsonl` and `carver-resume-loaded.json`.
+
+## Generation optimization pass after rotating caches
+
+The baseline is `fe92b72`, using NeoForge 21.1.268, Java 21, seed `846731092`, a fresh saved/restarted world, two active processors and a 2 GB maximum heap. Runs used an 8×8 warmup and three distant 8×8 measured selections. Histograms ran after timing; only one server or benchmark ran at a time. CPU sampling attributed 1,193 of 2,505 execution samples (47.6%) to `ErosionFilter.applyDrop` as the first TerraForged frame.
+
+The only retained code change corrects `BiomeList.grow` so it does not copy an array whose capacity already equals the requested size. This removes a redundant allocation on reuse. No generation-speed or whole-server GC improvement is established by this pass.
+
+### Rejected experiments
+
+An initial height-only interpolation/brush-lookup rewrite passed 45 exact-float-bit comparisons but was slower in three separately warmed JVMs. Old/new medians were 152.738/158.112 ms, 160.663/163.696 ms and 155.407/158.131 ms per 64 synthetic maps. Each process used 100 warmup rounds, alternating execution order and 11 measured rounds with smooth and noisy inputs. The arithmetic rewrite was reverted.
+
+A broader server candidate shared immutable interior brush weights, copied heightmaps by row, cleared retained neighbor futures, reused river/biome lookup callbacks and fixed biome-list capacity. Alternating baseline/candidate/baseline/candidate runs consistently favored the baseline. A smaller candidate kept only weight sharing and the biome-list fix; it was also slower for this workload. All changes except the biome-list condition were reverted. These grouped experiments do not identify the individual causes of the regressions.
+
+| Run | Phase 1 seconds | Phase 2 seconds | Phase 3 seconds | Total seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline A1 | 8.730 | 8.238 | 10.425 | 27.392 |
+| Broad candidate B1 | 9.649 | 9.286 | 10.189 | 29.123 |
+| Baseline A2 | 8.524 | 8.275 | 10.282 | 27.081 |
+| Broad candidate B2 | 9.886 | 9.266 | 10.059 | 29.211 |
+| Weight sharing + capacity fix C | 9.822 | 9.540 | 9.385 | 28.748 |
+
+Totals use unrounded measurements. B averaged approximately 7.1% slower than A; C was 5–6% slower than the two baselines. The repeated baseline was rebuilt from exact commit `fe92b72` in an isolated archive directory. ZIP timestamps differed, so its artifact was not byte-identical to the unavailable original jar.
+
+The rejected weight-sharing implementation reduced default 48×48 filters from 2,304 distinct weight arrays to 1,248, saving 612,480 float-payload bytes plus 1,056 array headers per filter. Despite this structural memory saving and exact erosion output, its full-server result did not justify retaining it. Erosion arithmetic and brush allocation remain unchanged in the final code.
+
+Manual experimental checks and raw kernel results are preserved locally under `/workspace/scratch/erosion-benchmark/`; they were not added to the build pipeline. Server evidence is under `/workspace/scratch/profiles/neoforge-generations-{baseline,optimized,control,optimized-repeat,sharing}/`.
+
+### Allocation and correctness limits
+
+| Run | GC events | Total pauses ms | Longest pause ms | Paired thread allocation delta GB |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline A1 | 18 | 548.8 | 55.9 | 8.056 |
+| Broad candidate B1 | 30 | 727.4 | 54.1 | 8.595 |
+| Baseline A2 | 22 | 702.9 | 73.2 | 9.011 |
+| Broad candidate B2 | 24 | 680.8 | 48.2 | 7.751 |
+| Weight sharing C | 25 | 675.3 | 58.5 | 8.935 |
+
+GC metrics sum the three timed recordings. Allocation deltas sum JFR thread counters for threads with paired samples; they cover differing recording windows and omit unpaired threads. They are whole-server observations, not exact TerraForged allocation totals or bytes per chunk. Neither the broader nor smaller candidate established a GC benefit.
+
+JFR allocation weights were strongly skewed: the terrain-data site had only 14 events, and the biome callback only two. An individual erosion-array sample carried over 1 GB of weight. These identify sites to inspect, not exact bytes or a trustworthy ranking of allocation volume. Surface-generation allocation also includes vanilla Minecraft work below TerraForged frames. The discarded callback-reuse experiment did not establish a whole-server GC saving.
+
+Independent same-code baseline runs were not byte-for-byte world equivalents: 625 common full chunks included 306 changed chunks, 51 changed biome cells and 89,736 block-cell transitions. Differences included ores, snow and cave decoration. Baseline versus B1 had 287 changed chunks and 35 changed biome cells, so that comparison cannot establish an optimization-caused difference or full-world equivalence. The 45 exact erosion comparisons were the narrower verified invariant for the discarded experiments. Different generated decorations can also change the amount of work, so the server timings do not isolate individual operations or support a universal slowdown claim. They were sufficient to reject the candidates conservatively. Full-world generation-order determinism requires a [separate investigation](generation-determinism.md).
