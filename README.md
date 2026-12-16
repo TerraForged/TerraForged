@@ -35,3 +35,5 @@ FASTUTIL_JAR=/path/to/minecraft/fastutil.jar bash checks/generations/run.sh
 These checks cover pool/cache ownership and binary datapack export. Storage checks use explicit stand-ins for external dependencies and do not validate Minecraft integration. Legacy visual and exploratory tests are excluded from normal builds.
 
 See [target research](docs/research.md) for the version and loader decision and its evidence limitations, and [compatibility review](docs/compatibility.md) for findings and the manual mod matrix. See the [manual performance guide](docs/performance.md) for profiling and saved-world inspection tools. Extended modpack coverage and client/server behavior still require broader validation.
+
+River-generation alternatives and bounded infinite-world planning are discussed in [the river design review](docs/river-design.md).
