@@ -31,6 +31,9 @@ import com.terraforged.mod.worldgen.cave.CaveType;
 import com.terraforged.noise.util.Noise;
 import com.terraforged.noise.util.NoiseUtil;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.biome.Biome;
 
 import java.util.Arrays;
@@ -39,6 +42,7 @@ import java.util.Map;
 
 public class CaveBiomeSampler {
     public static final int OFFSET = 124897;
+    private static final TagKey<Biome> UNDERGROUND = TagKey.create(Registries.BIOME, ResourceLocation.fromNamespaceAndPath("c", "is_underground"));
 
     protected final int scale;
     protected final float frequency;
@@ -55,11 +59,11 @@ public class CaveBiomeSampler {
 
         Holder<Biome>[] special = biomeMapManager.getBiomes()
                 .holders()
-//                .filter(b -> Biome.getBiomeCategory(b) == Biome.BiomeCategory.UNDERGROUND) TODO
+                .filter(b -> b.is(UNDERGROUND))
                 .toArray(Holder[]::new);
 
         this.typeMap.put(CaveType.GLOBAL, create(global));
-        this.typeMap.put(CaveType.UNIQUE, create(special));
+        this.typeMap.put(CaveType.UNIQUE, create(special.length == 0 ? global : special));
     }
 
     public CaveBiomeSampler(CaveBiomeSampler other) {

@@ -59,3 +59,11 @@ Both loader builds pass after replacing the terrain, cave, tile and river cache 
 On each loader, four distant 16×16 selections loaded all 1,024 requested chunks, saved successfully and shut down with exit 0. Offline inspection found 1,649 full Overworld chunks per loader with the TerraForged generator, mineshafts, monuments and trial chambers. These functional runs do not measure cache hit rates or speedups. Rotation and bounds are verified by the manual cache checks.
 
 Cache-only artifacts: NeoForge SHA-256 `bb52b312103605e655fcc5747cd5c1a88de8ce1ee4dbf649a76e3a1a781ead2a`; Fabric `ae262e052deb2357c512a3f4ab5269cc3b037e69b64b1fbf21f90010eb5c5ecb`. Inspection also exposed a separate pre-existing cave-biome filtering defect, present in the previous size-bounded world as well; the cache runs do not establish correctness of that biome selection.
+
+## Underground biome filtering
+
+The old unique-cave sampler had its underground category filter disabled and sampled all registered biomes. Decoding stored biome cells confirmed Nether/End biomes in both the previous size-bounded world and the cache-migration world; these were not merely unused palette entries. Selection now uses the `c:is_underground` tag supplied by both loader ecosystems, preserving tagged mod biomes, with TerraForged’s cave biome as the empty-tag fallback. The sampler is rebuilt after tags bind. This correction changes biome selection in newly generated caves; it does not rewrite saved chunks.
+
+Both final loader builds passed. Fresh worlds with seed `846731092` repeated the four 16×16 selections at chunk origins 512, 2048, 4096 and 8192. Each loader confirmed all 1,024 requested chunks, saved 1,649 full chunks with `terraforged:generator`, and stopped cleanly. Decoded full-chunk biome data contained zero Nether/End cells and, on each loader, 2,647 dripstone-cave cells and 1,632 deep-dark cells. The presence of these underground biomes confirms the tag was active rather than relying exclusively on fallback.
+
+Final artifacts: NeoForge SHA-256 `86c92c22c91ea6e08cdb5dafc8662f7a12999948341204cf234c01f34011c975`; Fabric `af60548c2f156406b2e14ad3606fe7e253ba0106fa9e59902d2789adc1357566`. No new throughput or allocation claim follows from these functional checks.
