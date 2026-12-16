@@ -1,0 +1,16 @@
+plugins { id "java-library" }
+
+group = "com.terraforged"
+version = "0.4.0"
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+repositories { mavenCentral() }
+dependencies {
+
+}
+
+sourceSets.test.java.setSrcDirs([])
+
+jar {
+    from("LICENSE") { into "META-INF/licenses/Cereal" }
+}

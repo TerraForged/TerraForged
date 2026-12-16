@@ -24,30 +24,23 @@
 
 package com.terraforged.mod.worldgen.terrain;
 
-import com.terraforged.mod.util.storage.ObjectPool;
 import com.terraforged.mod.worldgen.noise.INoiseGenerator;
 
 public class TerrainGenerator {
     protected final TerrainLevels levels;
     protected final INoiseGenerator noiseGenerator;
-    protected final ObjectPool<TerrainData> terrainDataPool;
 
     public TerrainGenerator(TerrainLevels levels, INoiseGenerator noiseGenerator) {
         this.levels = levels;
         this.noiseGenerator = noiseGenerator;
-        this.terrainDataPool = new ObjectPool<>(() -> new TerrainData(this.levels));
     }
 
     public INoiseGenerator getNoiseGenerator() {
         return noiseGenerator;
     }
 
-    public void restore(TerrainData terrainData) {
-        terrainDataPool.restore(terrainData);
-    }
-
     public TerrainData generate(int seed, int chunkX, int chunkZ) {
-        var terrainData = terrainDataPool.take();
+        var terrainData = new TerrainData(levels);
         noiseGenerator.generate(seed, chunkX, chunkZ, terrainData);
         return terrainData;
     }

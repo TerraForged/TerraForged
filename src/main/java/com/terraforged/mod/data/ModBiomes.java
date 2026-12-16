@@ -27,13 +27,15 @@ package com.terraforged.mod.data;
 import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.registry.key.EntryKey;
 import com.terraforged.mod.worldgen.biome.biomes.ModBiome;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.data.worldgen.placement.CavePlacements;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeGenerationSettings;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.levelgen.GenerationStep;
-
 import static com.terraforged.mod.TerraForged.BIOMES;
+
 
 public interface ModBiomes {
     EntryKey<Biome> CAVE = TerraForged.BIOMES.entryKey("cave");
@@ -41,7 +43,8 @@ public interface ModBiomes {
 
     static void register() {
         TerraForged.register(BIOMES, "cave", ModBiome.create(Biomes.DRIPSTONE_CAVES, builder -> {
-            var genSettings = new BiomeGenerationSettings.Builder();
+            var lookup = VanillaRegistries.createLookup();
+            var genSettings = new BiomeGenerationSettings.Builder(lookup.lookupOrThrow(Registries.PLACED_FEATURE), lookup.lookupOrThrow(Registries.CONFIGURED_CARVER));
             genSettings.addFeature(GenerationStep.Decoration.LOCAL_MODIFICATIONS, CavePlacements.LARGE_DRIPSTONE);
             genSettings.addFeature(GenerationStep.Decoration.UNDERGROUND_DECORATION, CavePlacements.POINTED_DRIPSTONE);
             genSettings.build();

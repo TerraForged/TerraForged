@@ -56,7 +56,7 @@ public class TerrainLevels {
     public final NoiseLevels noiseLevels;
 
     public TerrainLevels() {
-        this.minY = -Defaults.MIN_Y;
+        this.minY = Defaults.MIN_Y;
         this.maxY = Defaults.MAX_Y;
         this.baseHeight = Defaults.MAX_BASE_HEIGHT;
         this.seaFloor = Defaults.SEA_FLOOR;

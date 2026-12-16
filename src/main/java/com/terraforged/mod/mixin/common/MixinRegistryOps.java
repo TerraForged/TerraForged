@@ -24,31 +24,60 @@
 
 package com.terraforged.mod.mixin.common;
 
-import com.mojang.serialization.DynamicOps;
+import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.Decoder;
+import com.mojang.serialization.Lifecycle;
+import com.terraforged.mod.CommonAPI;
 import com.terraforged.mod.hooks.BuiltinHook;
+import com.terraforged.mod.hooks.RegistryLookupContext;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.WritableRegistry;
+import net.minecraft.resources.RegistryDataLoader;
 import net.minecraft.resources.RegistryOps;
-import net.minecraft.resources.RegistryResourceAccess;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Desc;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(RegistryOps.class)
+@Mixin(RegistryDataLoader.class)
+
 public class MixinRegistryOps {
-    @Inject(
-            at = @At("RETURN"),
-            target = @Desc(
-                    value = "createAndLoad",
-                    ret = RegistryOps.class,
-                    args= {DynamicOps.class, RegistryAccess.Writable.class, RegistryResourceAccess.class}
-            )
-    )
-    private static <T> void onCreateAndLoad(DynamicOps<T> ops,
-                                            RegistryAccess.Writable writable,
-                                            RegistryResourceAccess resource,
-                                            CallbackInfoReturnable<RegistryOps<T>> cir) {
-        BuiltinHook.load(writable, cir.getReturnValue());
+    @ModifyVariable(method = "load", at = @At("HEAD"), argsOnly = true)
+    private static List<RegistryDataLoader.RegistryData<?>> extendRegistries(List<RegistryDataLoader.RegistryData<?>> registries) {
+        return BuiltinHook.extend(registries);
     }
+    @Inject(method = "createContext", at = @At("RETURN"), cancellable = true)
+    private static void captureContext(RegistryAccess base, List<? extends Pair<? extends WritableRegistry<?>, ?>> registries, CallbackInfoReturnable<RegistryOps.RegistryInfoLookup> cir) {
+        var access = new RegistryAccess.ImmutableRegistryAccess(Stream.concat(base.registries().map(RegistryAccess.RegistryEntry::value), registries.stream().map(Pair::getFirst)).toList());
+        cir.setReturnValue(new RegistryLookupContext(cir.getReturnValue(), access));
+    }
+
+    @Inject(method = "loadRegistryContents", at = @At("HEAD"))
+    private static <E> void loadDefaults(RegistryOps.RegistryInfoLookup lookup, ResourceManager resources, ResourceKey<? extends Registry<E>> key, WritableRegistry<E> destination, Decoder<E> decoder, Map<ResourceKey<?>, Exception> errors, CallbackInfo ci) {
+        for (var registry : CommonAPI.get().getRegistryManager().getRegistries()) {
+            if (!registry.key().get().equals(key)) continue;
+            for (var entry : registry) {
+                var id = entry.getKey().location();
+                var path = new ResourceLocation(id.getNamespace(), key.location().getPath() + "/" + id.getPath() + ".json");
+                if (resources.getResource(path).isEmpty()) {
+                    registerDefault(destination, entry);
+                }
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <E> void registerDefault(WritableRegistry<E> destination, Map.Entry<?, ?> entry) {
+        destination.register((ResourceKey<E>) entry.getKey(), (E) entry.getValue(), Lifecycle.stable());
+    }
+
 }

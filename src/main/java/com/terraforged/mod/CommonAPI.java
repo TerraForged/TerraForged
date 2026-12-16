@@ -24,14 +24,17 @@
 
 package com.terraforged.mod;
 
+import net.minecraft.world.level.biome.Biome;
 import com.terraforged.mod.registry.RegistryManager;
 import com.terraforged.mod.util.ApiHolder;
 import com.terraforged.mod.worldgen.biome.util.matcher.BiomeMatcher;
 import com.terraforged.mod.worldgen.biome.util.matcher.BiomeTagMatcher;
 import net.minecraft.tags.BiomeTags;
+import net.minecraft.server.packs.PackResources;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.function.Consumer;
 
 public interface CommonAPI {
     ApiHolder<CommonAPI> HOLDER = new ApiHolder<>(new CommonAPI() {});
@@ -46,6 +49,13 @@ public interface CommonAPI {
 
     default BiomeMatcher getOverworldMatcher() {
         return new BiomeTagMatcher.Overworld(BiomeTags.IS_OVERWORLD);
+    }
+
+    default void collectDataPacks(Consumer<PackResources> consumer) {
+    }
+
+    default float getDownfall(Biome biome) {
+        throw new IllegalStateException("Platform is not initialized");
     }
 
     static CommonAPI get() {

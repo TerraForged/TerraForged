@@ -25,6 +25,7 @@
 package com.terraforged.mod.worldgen.biome.decorator;
 
 import com.terraforged.mod.worldgen.Generator;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.core.*;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.StructureManager;
@@ -54,11 +55,11 @@ public class VanillaDecorator {
         for (int stage = from; stage <= to; stage++) {
             var structures = decorator.getStageStructures(stage);
             var features = decorator.getStageFeatures(stage, biome.value());
-            if (features == null) continue;
-
             placeStructures(seed, stage, chunk, level, generator, random, structureManager, structures);
 
-            placeFeatures(seed, structures.size(), stage, origin, level, generator, random, features);
+            if (features != null) {
+                placeFeatures(seed, structures.size(), stage, origin, level, generator, random, features);
+            }
         }
     }
 
@@ -105,7 +106,7 @@ public class VanillaDecorator {
 
     public static Map<GenerationStep.Decoration, List<Holder<Structure>>> buildStructureMap(RegistryAccess access) {
         final var map = new EnumMap<GenerationStep.Decoration, List<Holder<Structure>>>(GenerationStep.Decoration.class);
-        final var registry = access.registryOrThrow(Registry.STRUCTURE_REGISTRY);
+        final var registry = access.registryOrThrow(Registries.STRUCTURE);
 
         for (var entry : registry.entrySet()) {
             var key = entry.getKey();

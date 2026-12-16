@@ -1,4 +1,4 @@
-project.ext.minecraft_version = "1.19"
+project.ext.minecraft_version = "1.20.1"
 project.ext.mod_version = "0.4.0"
 project.ext.mod_classifier = "-alpha-1"
 project.ext.mod_group = "com.terraforged"
@@ -10,7 +10,7 @@ version = mod_version + mod_classifier
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 sourceSets {
-    main.resources { srcDirs += "/generated/resources" }
+    main.resources { srcDirs += rootProject.file(project.name == "TerraForged-Fabric" ? "../generated/resources" : "generated/resources") }
 }
 
 configurations {
@@ -18,25 +18,24 @@ configurations {
     implementation.extendsFrom library
 }
 
-repositories {
-    maven { url "https://io.terraforged.com/maven/" }
-}
-
 dependencies {
-    library "com.terraforged:Engine:0.3.0"
-}
-
-task libraries(type: Copy) {
-    from { configurations.library.collect { it.isDirectory() ? it : zipTree(it) } }
-    into("build/classes/java/main")
-    duplicatesStrategy = "EXCLUDE"
-}
-
-classes {
-    dependsOn(libraries)
+    library project(":Engine")
+    library project(":Noise2D")
+    library project(":Cereal")
 }
 
 jar {
-    archivesBaseName = "${archives_base_name}-${minecraft_version}"
+    dependsOn configurations.library
+    from { configurations.library.collect { it.isDirectory() ? it : zipTree(it) } }
+    duplicatesStrategy = "EXCLUDE"
 }
 
+jar {
+    archiveBaseName = "${archives_base_name}-${minecraft_version}"
+}
+
+sourceSets.test.java.setSrcDirs([])
+
+jar {
+    from(rootProject.file(project.name == "TerraForged-Fabric" ? "../LICENSE" : "LICENSE")) { into "META-INF/licenses/TerraForged" }
+}

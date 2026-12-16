@@ -25,10 +25,10 @@
 package com.terraforged.mod.worldgen.biome.vegetation;
 
 import com.google.common.collect.ImmutableSet;
-import com.terraforged.mod.util.ReflectionUtil;
 import com.terraforged.mod.worldgen.asset.VegetationConfig;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.GenerationStep;
@@ -37,7 +37,6 @@ import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.levelgen.placement.PlacementModifier;
 import net.minecraft.world.level.levelgen.placement.PlacementModifierType;
 
-import java.lang.invoke.MethodHandle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -45,9 +44,6 @@ import java.util.Set;
 public class VegetationFeatures {
     public static VegetationFeatures NONE = new VegetationFeatures();
     public static final int STAGE = GenerationStep.Decoration.VEGETAL_DECORATION.ordinal();
-
-    private static final MethodHandle FEATURE_GETTER = ReflectionUtil.field(PlacedFeature.class, Holder.class);
-    private static final MethodHandle PLACEMENTS_GETTER = ReflectionUtil.field(PlacedFeature.class, List.class);
 
     private static final Set<PlacementModifierType<?>> BIOME_CHECK = Set.of(PlacementModifierType.BIOME_FILTER);
 
@@ -103,11 +99,11 @@ public class VegetationFeatures {
         var features = biome.getGenerationSettings().features();
         if (features.size() > STAGE) {
             var vegetation = features.get(STAGE);
-            var featureRegistry = access.registryOrThrow(Registry.PLACED_FEATURE_REGISTRY);
+            var featureRegistry = access.registryOrThrow(Registries.PLACED_FEATURE);
 
             for (var feature : vegetation) {
                 var featureKey = featureRegistry.getKey(feature.value());
-                if (featureKey == null) {
+                if (featureKey == null || !featureKey.getNamespace().equals("minecraft")) {
                     other.add(feature.value());
                 } else {
                     var path = featureKey.getPath();
@@ -153,11 +149,11 @@ public class VegetationFeatures {
 
     @SuppressWarnings("unchecked")
     protected static Holder<ConfiguredFeature<?, ?>> getFeature(PlacedFeature feature) throws Throwable {
-        return (Holder<ConfiguredFeature<?, ?>>) FEATURE_GETTER.invokeExact(feature);
+        return feature.feature();
     }
 
     @SuppressWarnings("unchecked")
     protected static List<PlacementModifier> getPlacements(PlacedFeature feature) throws Throwable {
-        return (List<PlacementModifier>) PLACEMENTS_GETTER.invokeExact(feature);
+        return feature.placement();
     }
 }

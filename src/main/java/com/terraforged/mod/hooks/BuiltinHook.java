@@ -25,76 +25,23 @@
 package com.terraforged.mod.hooks;
 
 import com.terraforged.mod.CommonAPI;
-import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.registry.DataRegistry;
-import com.terraforged.mod.util.ReflectionUtil;
-import net.minecraft.core.Registry;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.resources.RegistryLoader;
-import net.minecraft.resources.RegistryOps;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.level.levelgen.presets.WorldPreset;
-
-import java.lang.invoke.MethodHandle;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.resources.RegistryDataLoader;
 
 public class BuiltinHook {
-    private static final MethodHandle REGISTRY_GETTER = ReflectionUtil.field(RegistryAccess.WritableRegistryAccess.class, Map.class);
-    private static final MethodHandle READ_CACHE_GETTER = ReflectionUtil.field(RegistryLoader.class, Map.class);
-
-    public static <T> void load(RegistryAccess.Writable writable, RegistryOps<T> ops) {
-        if (ops.registryLoader().isEmpty()) return;
-
-        var backing = getBacking(writable);
+    public static List<RegistryDataLoader.RegistryData<?>> extend(List<RegistryDataLoader.RegistryData<?>> input) {
+        if (input != RegistryDataLoader.WORLDGEN_REGISTRIES) return input;
+        var result = new ArrayList<RegistryDataLoader.RegistryData<?>>();
         for (var registry : CommonAPI.get().getRegistryManager().getInjectedRegistries()) {
-            backing.putIfAbsent(registry.key().get(), registry.copy());
+            result.add(data(registry));
         }
-
-        for (var registry : CommonAPI.get().getRegistryManager().getInjectedRegistries()) {
-            loadRegistry(registry, ops);
-        }
-
-        // Note: need to reload the preset registry after injecting datapack
-        // content so that generators have access to the additional data!
-        reloadPresetRegistry(writable, ops);
+        result.addAll(input);
+        return result;
     }
 
-    private static <T, E> void loadRegistry(DataRegistry<T> registry, RegistryOps<E> ops) {
-        var key = registry.key().get();
-        var codec = registry.codec();
-        var loader = ops.registryLoader().orElseThrow();
-        var result = loader.overrideRegistryFromResources(key, codec, ops.getAsJson());
-        RegistryAccessUtil.printRegistryContents(result.result().orElseThrow());
-    }
-
-    private static <T> void reloadPresetRegistry(RegistryAccess.Writable writable, RegistryOps<T> ops) {
-        var loader = ops.registryLoader().orElseThrow().loader();
-
-        // Clear cached world-presets so that they're read fully from
-        // json, allowing access to the newly injected data.
-        clearReadCache(loader, Registry.WORLD_PRESET_REGISTRY);
-
-        var registry = writable.ownedWritableRegistryOrThrow(Registry.WORLD_PRESET_REGISTRY);
-        loader.overrideRegistryFromResources(registry, Registry.WORLD_PRESET_REGISTRY, WorldPreset.DIRECT_CODEC, ops.getAsJson());
-
-        TerraForged.LOG.info("Reloaded world-preset registry");
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<ResourceKey<?>, Registry<?>> getBacking(RegistryAccess.Writable writable) {
-        try {
-            return (Map<ResourceKey<?>, Registry<?>>) REGISTRY_GETTER.invokeExact((RegistryAccess.WritableRegistryAccess) writable);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    private static void clearReadCache(RegistryLoader loader, ResourceKey<?> registry) {
-        try {
-            var map = (Map<?, ?>) READ_CACHE_GETTER.invokeExact(loader);
-            map.remove(registry);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
+    private static <T> RegistryDataLoader.RegistryData<T> data(DataRegistry<T> registry) {
+        return new RegistryDataLoader.RegistryData<>(registry.key().get(), registry.codec());
     }
 }

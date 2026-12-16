@@ -40,7 +40,7 @@ import java.util.function.Supplier;
 public abstract class TerraForged implements CommonAPI {
 	public static final String MODID = "terraforged";
 	public static final String TITLE = "TerraForged";
-	public static final String DATAPACK_VERSION = "v0.2";
+	public static final String DATAPACK_VERSION = "v0.4-1.20.1";
 	public static final Logger LOG = LogManager.getLogger(TITLE);
 
 	public static final ResourceLocation WORLD_PRESET = location("normal");

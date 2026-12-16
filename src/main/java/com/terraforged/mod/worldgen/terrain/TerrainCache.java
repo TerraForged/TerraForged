@@ -24,7 +24,6 @@
 
 package com.terraforged.mod.worldgen.terrain;
 
-import com.terraforged.mod.util.storage.ObjectPool;
 import com.terraforged.mod.worldgen.noise.INoiseGenerator;
 import com.terraforged.mod.worldgen.noise.NoiseSample;
 import com.terraforged.mod.worldgen.util.ThreadPool;
@@ -44,15 +43,13 @@ public class TerrainCache {
     private final Map<CacheKey, CacheValue> cache = new ConcurrentHashMap<>(512);
 
     private final ThreadLocal<CacheKey> localKey = ThreadLocal.withInitial(CacheKey::new);
-    private final ObjectPool<CacheKey> keyPool = new ObjectPool<>(512, CacheKey::new);
-    private final ObjectPool<CacheValue> valuePool = new ObjectPool<>(512, CacheValue::new);
 
     public TerrainCache(TerrainLevels levels, INoiseGenerator noiseGenerator) {
         this.generator = new TerrainGenerator(levels, noiseGenerator);
     }
 
     protected CacheKey allocPos(int seed, ChunkPos pos) {
-        return keyPool.take().set(seed, pos.x, pos.z);
+        return new CacheKey().set(seed, pos.x, pos.z);
     }
 
     protected CacheKey lookupPos(int seed, ChunkPos pos) {
@@ -61,15 +58,7 @@ public class TerrainCache {
 
     public void drop(int seed, ChunkPos pos) {
         var key = lookupPos(seed, pos);
-        var value = cache.remove(key);
-
-        if (value == null || value.task == null) return;
-
-        generator.restore(value.task.join());
-
-        keyPool.restore(value.key);
-
-        valuePool.restore(value.reset());
+        cache.remove(key);
     }
 
     public void hint(int seed, ChunkPos pos) {
@@ -94,7 +83,7 @@ public class TerrainCache {
 
     @Nullable
     public TerrainData getIfReady(int seed, ChunkPos pos) {
-        var key = allocPos(seed, pos);
+        var key = lookupPos(seed, pos);
         var value = cache.get(key);
 
         if (value == null || !value.task.isDone()) return null;
@@ -103,8 +92,12 @@ public class TerrainCache {
     }
 
     public CompletableFuture<TerrainData> getAsync(int seed, ChunkPos pos) {
+        var existing = cache.get(lookupPos(seed, pos));
+        if (existing != null) return existing.task;
+
         var key = allocPos(seed, pos);
-        return cache.computeIfAbsent(key, this::generate).task;
+        var value = cache.computeIfAbsent(key, this::generate);
+        return value.task;
     }
 
     public <T> CompletableFuture<ChunkAccess> combineAsync(Executor executor,
@@ -116,7 +109,7 @@ public class TerrainCache {
     }
 
     protected CacheValue generate(CacheKey key) {
-        var value = valuePool.take();
+        var value = new CacheValue();
         value.key = key;
         value.generator = generator;
         value.task = CompletableFuture.supplyAsync(value, ThreadPool.EXECUTOR);

@@ -1,11 +1,11 @@
 modLoader="javafml"
-loaderVersion="[40,)"
+loaderVersion="[47,)"
 license="MIT"
 
 [[mods]]
 modId="terraforged"
 displayName="TerraForged"
-version="0.3.1"
+version="0.4.0-alpha-1"
 authors="dags,Won-Ton"
 credits="dags,Won-Ton"
 logoFile="terraforged.png"
@@ -16,6 +16,13 @@ description="A terrain generator!"
 [[dependencies.terraforged]]
     modId="forge"
     mandatory=true
-    versionRange="[40,)"
+    versionRange="[47,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.terraforged]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.20.1,1.20.2)"
     ordering="NONE"
     side="BOTH"

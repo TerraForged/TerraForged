@@ -52,7 +52,7 @@ public class Regenerator {
     }
 
     private static void log(CommandSourceStack source, String message, ChatFormatting... formatting) {
-        source.sendSuccess(MutableComponent.create(new LiteralContents(message)).withStyle(formatting), true);
+        source.sendSuccess(() -> MutableComponent.create(new LiteralContents(message)).withStyle(formatting), true);
     }
 
     private static void deleteChunks(ChunkPos pos, int radius, ServerLevel level) {

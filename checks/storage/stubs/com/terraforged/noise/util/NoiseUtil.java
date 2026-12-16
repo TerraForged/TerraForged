@@ -1,0 +1,1 @@
+package com.terraforged.noise.util; public class NoiseUtil { public static int floor(float f) { return (int)Math.floor(f); } }

@@ -24,13 +24,9 @@
 
 package com.terraforged.mod.util;
 
-import org.apache.commons.io.IOUtils;
-
 import java.io.BufferedOutputStream;
 import java.io.BufferedWriter;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.Charset;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -88,13 +84,9 @@ public class FileUtil {
         var file = fs.getPath(path.toString());
         if (Files.isDirectory(file)) {
             try (var stream = fs.provider().newDirectoryStream(file, entry -> true)) {
-                stream.forEach(f -> {
-                    try {
-                        walk(fs, root, f, visitor);
-                    } catch (IOException e) {
-                        throw new Error(e);
-                    }
-                });
+                for (var entry : stream) {
+                    walk(fs, root, entry, visitor);
+                }
             }
         } else {
             visitor.visit(fs, root, file);
@@ -125,7 +117,7 @@ public class FileUtil {
 
                 if (Files.isDirectory(file)) {
                     if (!name.endsWith("/")) {
-                        name += "'/";
+                        name += "/";
                     }
 
                     var entry = new ZipEntry(name);
@@ -136,9 +128,7 @@ public class FileUtil {
                     entry.setTime(System.currentTimeMillis());
                     output.putNextEntry(entry);
 
-                    try (var input = new InputStreamReader(fs.provider().newInputStream(file))) {
-                        IOUtils.copy(input, output, Charset.defaultCharset());
-                    }
+                    Files.copy(file, output);
                 }
 
                 output.closeEntry();

@@ -99,7 +99,7 @@ public class TFCommands {
         var result = MutableComponent.create(new LiteralContents("Exported structure settings"))
                 .withStyle(s -> s.withColor(ChatFormatting.GREEN));
 
-        context.getSource().sendSuccess(result, false);
+        context.getSource().sendSuccess(() -> result, false);
 
         return Command.SINGLE_SUCCESS;
     }
@@ -114,13 +114,13 @@ public class TFCommands {
 
         var player = context.getSource().getPlayerOrException();
         var at = player.blockPosition();
-        var state = player.getLevel().getChunkSource().randomState();
+        var state = player.serverLevel().getChunkSource().randomState();
 
         Component result;
         if (terrain == null) {
             result = text("Invalid terrain: " + name).withStyle(ChatFormatting.RED);
         } else {
-            int seed = Seeds.get(state.legacyLevelSeed());
+            int seed = Seeds.get(state);
             int maxRadius = Math.min(100, radius + 50);
             long pos = generator.getNoiseGenerator().find(seed, at.getX(), at.getZ(), radius, maxRadius, terrain);
 
@@ -129,7 +129,7 @@ public class TFCommands {
             } else {
                 int x = PosUtil.unpackLeft(pos);
                 int z = PosUtil.unpackRight(pos);
-                int y = generator.getFirstFreeHeight(x, z, Heightmap.Types.MOTION_BLOCKING, player.level, state);
+                int y = generator.getFirstFreeHeight(x, z, Heightmap.Types.MOTION_BLOCKING, player.level(), state);
 
                 result = createTerrainTeleportMessage(at, x, y, z, terrain);
             }

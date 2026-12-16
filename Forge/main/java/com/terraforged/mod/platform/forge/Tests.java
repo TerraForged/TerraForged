@@ -28,6 +28,7 @@
 //import com.terraforged.mod.worldgen.test.VolcanoConfig;
 //import com.terraforged.mod.worldgen.test.VolcanoFeature;
 //import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 //import net.minecraft.data.BuiltinRegistries;
 //import net.minecraft.resources.ResourceKey;
 //import net.minecraft.world.level.levelgen.GenerationStep;
@@ -46,9 +47,6 @@
 //
 //public class Tests {
 //    public interface Assets {
-//        ResourceKey<Feature<?>> VOLCANO_F = ResourceKey.create(Registry.FEATURE_REGISTRY, TerraForged.location("volcano"));
-//        ResourceKey<PlacedFeature> VOLCANO_PF = ResourceKey.create(Registry.PLACED_FEATURE_REGISTRY, TerraForged.location("volcano"));
-//        ResourceKey<ConfiguredFeature<?, ?>> VOLCANO_CF = ResourceKey.create(Registry.CONFIGURED_FEATURE_REGISTRY, TerraForged.location("volcano"));
 //    }
 //
 //    @Mod.EventBusSubscriber(bus = Mod.EventBusSubscriber.Bus.MOD)
@@ -63,12 +61,9 @@
 //            event.enqueueWork(() -> {
 //                System.out.println("Registering builtin:");
 //
-//                var feature = (VolcanoFeature) ForgeRegistries.FEATURES.getValue(Assets.VOLCANO_F.location());
 //                Objects.requireNonNull(feature);
 //
-//                var cfHolder = BuiltinRegistries.register(BuiltinRegistries.CONFIGURED_FEATURE, Assets.VOLCANO_CF, new ConfiguredFeature<>(feature, VolcanoConfig.defaultConfig()));
 //
-//                BuiltinRegistries.register(BuiltinRegistries.PLACED_FEATURE, Assets.VOLCANO_PF, new PlacedFeature(cfHolder, List.of()));
 //            });
 //        }
 //    }
@@ -77,7 +72,6 @@
 //    public static class ForgeEvents {
 //        @SubscribeEvent
 //        public static void modify(BiomeLoadingEvent event) {
-//            var holder = BuiltinRegistries.PLACED_FEATURE.getOrCreateHolder(Assets.VOLCANO_PF);
 //
 //            event.getGeneration().getFeatures(GenerationStep.Decoration.RAW_GENERATION).add(holder);
 //        }

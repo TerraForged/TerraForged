@@ -1,0 +1,97 @@
+[
+  {
+    "project": "terralith",
+    "version_id": "YFeeBgIL",
+    "version": "2.5.4",
+    "loaders": [
+      "datapack"
+    ],
+    "filename": "Terralith_1.20_v2.5.4.zip",
+    "url": "https://cdn.modrinth.com/data/8oi3bsk5/versions/YFeeBgIL/Terralith_1.20_v2.5.4.zip",
+    "sha512": "0b2caddfb266d2a8eaf2a0eac3c8ad2213ad6ad940a1b9e97669bf7c618c5be6284d99c99b7b562a8daa0f5d48642884c8ee67c5091ccf4625b4ef5b3e8790cd",
+    "license": {
+      "id": "LicenseRef-Stardust-Labs-License",
+      "name": "",
+      "url": "https://github.com/Stardust-Labs-MC/license/blob/main/license.txt"
+    },
+    "dependencies": []
+  },
+  {
+    "project": "lithium",
+    "version_id": "iEcXOkz4",
+    "version": "mc1.20.1-0.11.4-fabric",
+    "loaders": [
+      "fabric",
+      "quilt"
+    ],
+    "filename": "lithium-fabric-mc1.20.1-0.11.4.jar",
+    "url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/iEcXOkz4/lithium-fabric-mc1.20.1-0.11.4.jar",
+    "sha512": "31938b7e849609892ffa1710e41f2e163d11876f824452540658c4b53cd13c666dbdad8d200989461932bd9952814c5943e64252530c72bdd5d8641775151500",
+    "license": {
+      "id": "LGPL-3.0-only",
+      "name": "GNU Lesser General Public License v3.0 only",
+      "url": null
+    },
+    "dependencies": []
+  },
+  {
+    "project": "sodium",
+    "version_id": "OihdIimA",
+    "version": "mc1.20.1-0.5.13-fabric",
+    "loaders": [
+      "fabric",
+      "quilt"
+    ],
+    "filename": "sodium-fabric-0.5.13+mc1.20.1.jar",
+    "url": "https://cdn.modrinth.com/data/AANobbMI/versions/OihdIimA/sodium-fabric-0.5.13%2Bmc1.20.1.jar",
+    "sha512": "81c64f9c2d3402dfa43ee54d8f5a054f5243bfb08984e3addcab9fe885073c79c43c1c8c41e8f30b625d26a656f82a8e5f370bbbbf222ff1c08f4b324edb7ea4",
+    "license": {
+      "id": "LicenseRef-Polyform-Shield-1.0.0",
+      "name": "",
+      "url": "https://github.com/CaffeineMC/sodium/blob/dev/LICENSE.md"
+    },
+    "dependencies": []
+  },
+  {
+    "project": "biomes-o-plenty",
+    "version_id": "zAvWfIlG",
+    "version": "18.0.0.592",
+    "loaders": [
+      "forge"
+    ],
+    "filename": "BiomesOPlenty-1.20.1-18.0.0.592.jar",
+    "url": "https://cdn.modrinth.com/data/HXF82T3G/versions/zAvWfIlG/BiomesOPlenty-1.20.1-18.0.0.592.jar",
+    "sha512": "cc8aab089379484994f45224804d60bce78020880cdf595f36e0f1514d0decc4faab450ac26f304703311515aa548b75b24d339008fc0cf383b7dd0da853a9fc",
+    "license": {
+      "id": "LicenseRef-All-Rights-Reserved",
+      "name": "",
+      "url": null
+    },
+    "dependencies": [
+      {
+        "version_id": null,
+        "project_id": "kkmrDlKT",
+        "file_name": null,
+        "dependency_type": "required"
+      }
+    ]
+  },
+  {
+    "project": "terrablender",
+    "version_id": "IfcgopfA",
+    "version": "3.0.1.11",
+    "release_type": "beta",
+    "loaders": [
+      "forge"
+    ],
+    "filename": "TerraBlender-forge-1.20.1-3.0.1.11.jar",
+    "url": "https://cdn.modrinth.com/data/kkmrDlKT/versions/IfcgopfA/TerraBlender-forge-1.20.1-3.0.1.11.jar",
+    "sha512": "a784082052e229167f52f01a4ec5d0a7d94a27f2832f5df6918a99f5b680818c8d7c0116fd4897cdff044e9d2bc3129a13ba1454d1cd3ec9d851260d8c2c97fc",
+    "license": {
+      "id": "LGPL-3.0-only",
+      "name": "GNU Lesser General Public License v3.0 only",
+      "url": "https://github.com/Glitchfiend/TerraBlender/blob/TB-1.19.3-2.1.x/LICENSE"
+    },
+    "dependencies": []
+  }
+]

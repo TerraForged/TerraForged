@@ -45,10 +45,11 @@ public class Codecs {
     }
 
     public static <V> JsonElement encode(V v, Codec<V> codec, DynamicOps<JsonElement> ops) {
-        return codec.encodeStart(ops, v).result()
-                .filter(JsonElement::isJsonObject)
-                .map(JsonElement::getAsJsonObject)
-                .orElseThrow();
+        var result = codec.encodeStart(ops, v);
+        var value = result.result().orElseThrow(() -> new IllegalStateException(
+                result.error().map(error -> error.message()).orElse("Codec returned no value")));
+        if (!value.isJsonObject()) throw new IllegalStateException("Expected encoded object: " + value);
+        return value.getAsJsonObject();
     }
 
     public static <V> V modify(V v, Codec<V> codec, UnaryOperator<JsonObject> modifier) {

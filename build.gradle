@@ -5,8 +5,8 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath group: "org.spongepowered", name: "mixingradle", version: "0.7.32", changing: true
-        classpath group: "net.minecraftforge.gradle", name: "ForgeGradle", version: "5.1.+", changing: true // 5.1.33
+        classpath group: "org.spongepowered", name: "mixingradle", version: "0.7.38"
+        classpath group: "net.minecraftforge.gradle", name: "ForgeGradle", version: "6.0.36"
     }
 }
 
@@ -17,8 +17,8 @@ apply plugin: "java"
 apply from: file("common.gradle")
 
 sourceSets {
-    main.java { srcDirs += "/Forge/main/java" }
-    main.resources { srcDirs += "/Forge/main/resources" }
+    main.java { srcDirs += "Forge/main/java" }
+    main.resources { srcDirs += "Forge/main/resources" }
 }
 
 repositories {
@@ -41,7 +41,12 @@ mixin {
     add sourceSets.main, "terraforged.mixins.refmap.json"
 }
 
+evaluationDependsOn(":Engine")
+evaluationDependsOn(":Noise2D")
+evaluationDependsOn(":Cereal")
+
 minecraft {
+    accessTransformer = file("Forge/main/resources/META-INF/accesstransformer.cfg")
     mappings channel: "official", version: minecraft_version
     runs {
         client {
@@ -53,6 +58,9 @@ minecraft {
             mods {
                 terraforged {
                     source sourceSets.main
+                    source project(":Engine").sourceSets.main
+                    source project(":Noise2D").sourceSets.main
+                    source project(":Cereal").sourceSets.main
                 }
             }
         }
@@ -66,6 +74,9 @@ minecraft {
             mods {
                 terraforged {
                     source sourceSets.main
+                    source project(":Engine").sourceSets.main
+                    source project(":Noise2D").sourceSets.main
+                    source project(":Cereal").sourceSets.main
                 }
             }
         }
@@ -74,14 +85,32 @@ minecraft {
             workingDirectory project.file("run")
             property "forge.logging.markers", "REGISTRIES"
             property "forge.logging.console.level", "debug"
-            args "--mod", "terraforged", "--server", "--output", file("generated")
+            args "--mod", "terraforged", "--server", "--output", file(providers.gradleProperty("dataOutput").getOrElse("generated"))
             arg "-mixin.config=terraforged.mixins.json"
             jvmArgs "-Ddatagen"
             mods {
                 terraforged {
                     source sourceSets.main
+                    source project(":Engine").sourceSets.main
+                    source project(":Noise2D").sourceSets.main
+                    source project(":Cereal").sourceSets.main
                 }
             }
         }
     }
+}
+tasks.register("buildFabric", Exec) {
+    commandLine "bash", rootProject.file("gradlew"), "-p", "Fabric", "build"
+}
+
+tasks.register("buildAll") {
+    dependsOn "build", "buildFabric"
+}
+
+base {
+    archivesName = "${archives_base_name}-forge-${minecraft_version}"
+}
+
+jar {
+    archiveBaseName = "${archives_base_name}-forge-${minecraft_version}"
 }

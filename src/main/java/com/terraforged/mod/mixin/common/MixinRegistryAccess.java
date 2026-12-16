@@ -24,18 +24,41 @@
 
 package com.terraforged.mod.mixin.common;
 
+import com.mojang.serialization.DynamicOps;
+import com.terraforged.mod.hooks.RegistryContext;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.resources.RegistryOps;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.util.stream.Stream;
+@Mixin(RegistryOps.class)
 
-@Mixin(RegistryAccess.ImmutableRegistryAccess.class)
-public class MixinRegistryAccess {
-    @Inject(method = "ownedRegistries", at = @At("RETURN"), cancellable = true)
-    private void onOwnedRegistries(CallbackInfoReturnable<Stream<RegistryAccess.RegistryEntry<?>>> cir) {
-        cir.setReturnValue(cir.getReturnValue().filter(e -> RegistryAccess.REGISTRIES.containsKey(e.key())));
+public class MixinRegistryAccess implements RegistryContext {
+    @Unique
+    private RegistryAccess terraforged$registries;
+
+    public RegistryAccess terraforged$getRegistries() {
+        return terraforged$registries;
+    }
+
+    public void terraforged$setRegistries(RegistryAccess access) {
+        terraforged$registries = access;
+    }
+
+    @Inject(method = "create(Lcom/mojang/serialization/DynamicOps;Lnet/minecraft/resources/RegistryOps$RegistryInfoLookup;)Lnet/minecraft/resources/RegistryOps;", at = @At("RETURN"))
+    private static <T> void captureContext(DynamicOps<T> ops, RegistryOps.RegistryInfoLookup lookup, CallbackInfoReturnable<RegistryOps<T>> cir) {
+        if (lookup instanceof RegistryContext context) {
+            ((RegistryContext) cir.getReturnValue()).terraforged$setRegistries(context.terraforged$getRegistries());
+        }
+    }
+    @Inject(method = "create(Lcom/mojang/serialization/DynamicOps;Lnet/minecraft/core/HolderLookup$Provider;)Lnet/minecraft/resources/RegistryOps;", at = @At("RETURN"))
+    private static <T> void captureAccess(DynamicOps<T> ops, HolderLookup.Provider provider, CallbackInfoReturnable<RegistryOps<T>> cir) {
+        if (provider instanceof RegistryAccess access) {
+            ((RegistryContext) cir.getReturnValue()).terraforged$setRegistries(access);
+        }
     }
 }

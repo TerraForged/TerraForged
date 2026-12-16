@@ -36,7 +36,7 @@ import com.terraforged.mod.worldgen.terrain.TerrainLevels;
 import com.terraforged.mod.worldgen.util.ChunkUtil;
 import com.terraforged.mod.worldgen.util.ThreadPool;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Registry;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.*;
@@ -46,16 +46,16 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
 import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.blending.Blender;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
+import net.minecraft.world.level.levelgen.structure.StructureSet;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
@@ -78,7 +78,7 @@ public class Generator extends ChunkGenerator implements IGenerator {
                      Source biomeSource,
                      BiomeGenerator biomeGenerator,
                      INoiseGenerator noiseGenerator) {
-        super(vanillaGen.getStructureSets(), Optional.empty(), biomeSource);
+        super(biomeSource);
         this.levels = levels;
         this.vanillaGen = vanillaGen;
         this.biomeSource = biomeSource;
@@ -88,10 +88,9 @@ public class Generator extends ChunkGenerator implements IGenerator {
     }
 
     @Override
-    public void ensureStructuresGenerated(RandomState state) {
-        biomeSource.withSeed(state.legacyLevelSeed());
-
-        super.ensureStructuresGenerated(state);
+    public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> structures, RandomState state, long seed) {
+        biomeSource.withSeed(seed);
+        return super.createState(structures, state, seed);
     }
 
     protected RegistryAccess getRegistries() {
@@ -131,18 +130,12 @@ public class Generator extends ChunkGenerator implements IGenerator {
 
     @Override
     public int getGenDepth() {
-        return levels.maxY;
+        return levels.maxY - levels.minY;
     }
 
     @Override
     public Source getBiomeSource() {
         return biomeSource;
-    }
-
-    @Override
-    public void createStructures(RegistryAccess access, RandomState state, StructureManager structures, ChunkAccess chunk, StructureTemplateManager templates, long seed) {
-        terrainCache.hint(Seeds.get(state), chunk.getPos());
-        super.createStructures(access, state, structures, chunk, templates, seed);
     }
 
     @Override
@@ -152,7 +145,7 @@ public class Generator extends ChunkGenerator implements IGenerator {
     }
 
     @Override
-    public CompletableFuture<ChunkAccess> createBiomes(Registry<Biome> registry, Executor executor, RandomState state, Blender blender, StructureManager structures, ChunkAccess chunk) {
+    public CompletableFuture<ChunkAccess> createBiomes(Executor executor, RandomState state, Blender blender, StructureManager structures, ChunkAccess chunk) {
         terrainCache.hint(Seeds.get(state), chunk.getPos());
         return CompletableFuture.supplyAsync(() -> {
             ChunkUtil.fillNoiseBiomes(chunk, biomeSource, localResource.get());
@@ -213,10 +206,11 @@ public class Generator extends ChunkGenerator implements IGenerator {
         int base = levels.getHeight(scaledBase);
         int height = levels.getHeight(scaledHeight);
 
-        return switch (types) {
+        int result = switch (types) {
             case WORLD_SURFACE, WORLD_SURFACE_WG, MOTION_BLOCKING, MOTION_BLOCKING_NO_LEAVES -> Math.max(base, height) + 1;
             case OCEAN_FLOOR, OCEAN_FLOOR_WG -> height + 1;
         };
+        return Math.max(levelHeightAccessor.getMinBuildHeight(), Math.min(levelHeightAccessor.getMaxBuildHeight(), result));
     }
 
     @Override
@@ -230,18 +224,20 @@ public class Generator extends ChunkGenerator implements IGenerator {
         int height = levels.getHeight(scaledHeight);
         int surface = Math.max(base, height);
 
-        var states = new BlockState[surface];
-        Arrays.fill(states, 0, height, Blocks.STONE.defaultBlockState());
-        if (surface > height) {
-            Arrays.fill(states, height, surface, Blocks.WATER.defaultBlockState());
-        }
+        int minY = levelHeightAccessor.getMinBuildHeight();
+        int maxY = levelHeightAccessor.getMaxBuildHeight();
+        int stoneEnd = Math.max(minY, Math.min(maxY, height + 1));
+        int waterEnd = Math.max(stoneEnd, Math.min(maxY, surface + 1));
+        var states = new BlockState[waterEnd - minY];
+        Arrays.fill(states, 0, stoneEnd - minY, Blocks.STONE.defaultBlockState());
+        Arrays.fill(states, stoneEnd - minY, states.length, Blocks.WATER.defaultBlockState());
 
-        return new NoiseColumn(height, states);
+        return new NoiseColumn(minY, states);
     }
 
     @Override
     public void addDebugScreenInfo(List<String> lines, RandomState state, BlockPos pos) {
-        int seed = Seeds.get(state.legacyLevelSeed());
+        int seed = Seeds.get(state);
 
         var sample = biomeSource.getBiomeSampler().getSample();
         terrainCache.sample(seed, pos.getX(), pos.getZ(), sample);
@@ -258,6 +254,6 @@ public class Generator extends ChunkGenerator implements IGenerator {
     }
 
     public static boolean isTerraForged(ChunkGenerator generator) {
-        return generator instanceof Generator || true; // TODO: remove || true
+        return generator instanceof Generator;
     }
 }

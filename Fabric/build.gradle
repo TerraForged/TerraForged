@@ -1,5 +1,5 @@
 plugins {
-	id 'fabric-loom' version '0.12-SNAPSHOT'
+	id 'fabric-loom' version '1.7.4'
 	id 'java'
 }
 
@@ -8,10 +8,10 @@ apply from: file("../common.gradle")
 sourceSets {
 	main.java { srcDirs += "../src/main/java" }
 	main.resources { srcDirs += "../src/main/resources" }
-	main.resources { srcDirs += "../generated/resources" }
 }
 
 dependencies {
+	compileOnly "com.google.code.findbugs:jsr305:3.0.2"
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings loom.officialMojangMappings()
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
@@ -26,11 +26,16 @@ processResources {
 	}
 }
 
+base {
+	archivesName = "${archives_base_name}-fabric-${project.minecraft_version}"
+}
+
 jar {
-	archivesBaseName = "${archives_base_name}-fabric-${project.minecraft_version}"
+	archiveBaseName = "${archives_base_name}-fabric-${project.minecraft_version}"
 }
 
 loom {
+	accessWidenerPath = file("src/main/resources/terraforged.accesswidener")
 	mixin.defaultRefmapName = "terraforged.mixins.refmap.json"
 
 	runs {
@@ -53,4 +58,7 @@ loom {
 
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 17
+}
+subprojects {
+    layout.buildDirectory = rootProject.layout.buildDirectory.dir("libraries/${project.name}")
 }

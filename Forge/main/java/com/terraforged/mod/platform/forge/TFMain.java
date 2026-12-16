@@ -24,11 +24,14 @@
 
 package com.terraforged.mod.platform.forge;
 
+import net.minecraft.world.level.biome.Biome;
 import com.terraforged.mod.CommonAPI;
 import com.terraforged.mod.Environment;
 import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.command.TFCommands;
 import com.terraforged.mod.lifecycle.CommonSetup;
+import net.minecraft.server.packs.PackResources;
+import net.minecraftforge.resource.ResourcePackLoader;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.fml.ModList;
@@ -38,6 +41,7 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLLoader;
 
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
 @Mod(TerraForged.MODID)
 public class TFMain extends TerraForged implements CommonAPI {
@@ -63,6 +67,18 @@ public class TFMain extends TerraForged implements CommonAPI {
 
     void onRegisterCommands(RegisterCommandsEvent event) {
         TFCommands.register(event.getDispatcher());
+    }
+
+    @Override
+    public void collectDataPacks(Consumer<PackResources> consumer) {
+        for (var file : ModList.get().getModFiles()) {
+            consumer.accept(ResourcePackLoader.createPackForMod(file));
+        }
+    }
+
+    @Override
+    public float getDownfall(Biome biome) {
+        return biome.getModifiedClimateSettings().downfall();
     }
 
     private static Path getRootPath() {

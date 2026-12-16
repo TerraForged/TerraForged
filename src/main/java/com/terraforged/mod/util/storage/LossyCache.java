@@ -36,14 +36,16 @@ import java.util.function.IntFunction;
 
 public class LossyCache<T> implements LongCache<T> {
     protected final long[] keys;
+    protected final int[] seeds;
     protected final T[] values;
     protected final int mask;
     protected final Consumer<T> removalListener;
 
     private LossyCache(int capacity, IntFunction<T[]> constructor, Consumer<T> removalListener) {
-        capacity = Mth.smallestEncompassingPowerOfTwo(capacity);
+        capacity = Mth.smallestEncompassingPowerOfTwo(Math.max(1, capacity));
         this.mask = capacity - 1;
         this.keys = new long[capacity];
+        this.seeds = new int[capacity];
         this.values = constructor.apply(capacity);
         this.removalListener = removalListener;
         Arrays.fill(this.keys, Long.MIN_VALUE);
@@ -55,9 +57,10 @@ public class LossyCache<T> implements LongCache<T> {
         int index = hash & mask;
         T value = values[index];
 
-        if (keys[index] == key && value != null) return value;
+        if (keys[index] == key && seeds[index] == seed && value != null) return value;
 
         T newValue = function.apply(seed, key);
+        seeds[index] = seed;
         keys[index] = key;
         values[index] = newValue;
 
@@ -110,39 +113,44 @@ public class LossyCache<T> implements LongCache<T> {
             // Try reading without locking
             long readStamp = lock.tryOptimisticRead();
             long currentKey = keys[index];
+            int currentSeed = seeds[index];
             T currentValue = values[index];
 
             if (!lock.validate(readStamp)) {
                 // Write occurred during the optimistic read so obtain a full read lock
                 readStamp = lock.readLock();
                 currentKey = keys[index];
+                currentSeed = seeds[index];
                 currentValue = values[index];
             }
 
-            if (currentKey == key && currentValue != null) {
+            if (currentKey == key && currentSeed == seed && currentValue != null) {
                 LockUtil.unlockIfRead(lock, readStamp);
                 return currentValue;
             }
 
+            T removed = null;
             long writeStamp = lock.tryConvertToWriteLock(readStamp);
             try {
                 if (writeStamp == 0L) {
                     writeStamp = LockUtil.convertToWrite(lock, readStamp);
 
                     // Write may have occurred between unlocking read & obtaining write
-                    if (keys[index] == key && values[index] != null) {
+                    if (keys[index] == key && seeds[index] == seed && values[index] != null) {
                         return values[index];
                     }
                 }
 
                 T newValue = function.apply(seed, key);
+                removed = values[index];
+                seeds[index] = seed;
                 keys[index] = key;
                 values[index] = newValue;
 
                 return newValue;
             } finally {
                 lock.unlockWrite(writeStamp);
-                onRemove(currentValue);
+                onRemove(removed);
             }
         }
     }
@@ -154,8 +162,8 @@ public class LossyCache<T> implements LongCache<T> {
         protected final Stamped<T>[] buckets;
 
         public Concurrent(int capacity, int concurrency, IntFunction<T[]> constructor, Consumer<T> removalListener) {
-            concurrency = Mth.smallestEncompassingPowerOfTwo(concurrency);
-            capacity = NoiseUtil.floor(((float) capacity / concurrency));
+            concurrency = Mth.smallestEncompassingPowerOfTwo(Math.max(1, Math.min(capacity, concurrency)));
+            capacity = Math.max(1, NoiseUtil.floor(((float) capacity / concurrency)));
 
             this.mask = concurrency - 1;
             //noinspection unchecked

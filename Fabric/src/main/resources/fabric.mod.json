@@ -2,28 +2,31 @@
   "schemaVersion": 1,
   "id": "terraforged",
   "version": "${version}",
-
   "name": "TerraForged",
-  "description": "Noot",
-  "authors": ["dags", "Won-Ton"],
-
+  "description": "A terrain generator!",
+  "authors": [
+    "dags",
+    "Won-Ton"
+  ],
   "license": "MIT",
   "icon": "terraforged.png",
-
   "environment": "*",
   "entrypoints": {
-    "main": ["com.terraforged.mod.platform.fabric.TFMain"],
-    "client": ["com.terraforged.mod.platform.fabric.client.TFClient"]
+    "main": [
+      "com.terraforged.mod.platform.fabric.TFMain"
+    ],
+    "client": [
+      "com.terraforged.mod.platform.fabric.client.TFClient"
+    ]
   },
-  "mixins": ["terraforged.mixins.json"],
-
+  "mixins": [
+    "terraforged.mixins.json"
+  ],
   "depends": {
-    "fabricloader": ">=0.11.3",
+    "fabricloader": ">=0.16.10",
     "fabric": "*",
-    "minecraft": "1.18.x",
+    "minecraft": "1.20.1",
     "java": ">=17"
   },
-  "suggests": {
-    "another-mod": "*"
-  }
+  "accessWidener": "terraforged.accesswidener"
 }

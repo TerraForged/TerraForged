@@ -1,0 +1,35 @@
+plugins { id "java-library" }
+
+group = "com.terraforged"
+version = "0.4.0"
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+repositories { mavenCentral() }
+dependencies {
+    api project(":Cereal")
+}
+
+sourceSets.test.java.setSrcDirs([])
+
+jar {
+    from("LICENSE") { into "META-INF/licenses/Noise2D" }
+}
+
+sourceSets {
+    manualTest {
+        java.srcDir "src/test/java"
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+configurations.manualTestImplementation.extendsFrom configurations.implementation
+
+dependencies {
+    manualTestImplementation "junit:junit:4.13.2"
+}
+
+tasks.register("manualTest", Test) {
+    testClassesDirs = sourceSets.manualTest.output.classesDirs
+    classpath = sourceSets.manualTest.runtimeClasspath
+}

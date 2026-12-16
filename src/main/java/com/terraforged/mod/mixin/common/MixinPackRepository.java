@@ -24,26 +24,27 @@
 
 package com.terraforged.mod.mixin.common;
 
-import com.terraforged.mod.hooks.DatapackHook;
-import net.minecraft.server.packs.repository.Pack;
-import net.minecraft.server.packs.repository.PackRepository;
-import net.minecraft.server.packs.repository.RepositorySource;
+import com.terraforged.mod.worldgen.datapack.DataPackExporter;
+import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.PathPackResources;
+import net.minecraft.server.packs.repository.*;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Desc;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(PackRepository.class)
+@Mixin(BuiltInPackSource.class)
+
 public class MixinPackRepository {
-    @ModifyVariable(
-            at = @At("HEAD"),
-            index = 2,
-            target = @Desc(
-                    value = "<init>",
-                    args = {Pack.PackConstructor.class, RepositorySource[].class}
-            )
-    )
-    private static RepositorySource[] modifySources(RepositorySource[] sources) {
-        return DatapackHook.injectRepositorySource(sources);
+    @Inject(method = "loadPacks", at = @At("RETURN"))
+    private void addDefaultPack(Consumer<Pack> consumer, CallbackInfo ci) {
+        if (!((Object) this instanceof ServerPacksSource)) return;
+        var path = DataPackExporter.getDefaultsPath();
+        var root = path.getLeft().resolve(path.getRight());
+        var pack = Pack.readMetaAndCreate("terraforged:default", Component.literal("TerraForged"), true,
+                id -> new PathPackResources(id, root, true), PackType.SERVER_DATA, Pack.Position.BOTTOM, PackSource.BUILT_IN);
+        if (pack != null) consumer.accept(pack);
     }
 }

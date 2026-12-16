@@ -29,7 +29,7 @@ import net.minecraft.world.level.levelgen.RandomState;
 
 public interface Seeds {
     static int get(RandomState state) {
-        return get(state.legacyLevelSeed());
+        return get(((com.terraforged.mod.hooks.RandomStateSeed) (Object) state).terraforged$getSeed());
     }
 
     static int get(WorldGenLevel level) {

@@ -28,7 +28,6 @@ import com.terraforged.engine.util.pos.PosUtil;
 import com.terraforged.mod.util.MathUtil;
 import com.terraforged.mod.util.storage.LongCache;
 import com.terraforged.mod.util.storage.LossyCache;
-import com.terraforged.mod.util.storage.ObjectPool;
 import com.terraforged.mod.worldgen.noise.NoiseSample;
 import com.terraforged.mod.worldgen.noise.continent.ContinentGenerator;
 import com.terraforged.mod.worldgen.noise.continent.cell.CellPoint;
@@ -56,8 +55,7 @@ public class RiverGenerator {
     private final Domain riverWarp;
     private final ThreadLocal<CarverSample> localRiverSample = ThreadLocal.withInitial(CarverSample::new);
 
-    private final ObjectPool<RiverPieces> pool = ObjectPool.forCacheSize(RIVER_CACHE_SIZE, RiverPieces::new);
-    private final LongCache<RiverPieces> cache = LossyCache.concurrent(RIVER_CACHE_SIZE, RiverPieces[]::new, pool);
+    private final LongCache<RiverPieces> cache = LossyCache.concurrent(RIVER_CACHE_SIZE, RiverPieces[]::new);
 
     public RiverGenerator(ContinentGenerator continent, ContinentConfig config) {
         this.continent = continent;
@@ -162,7 +160,7 @@ public class RiverGenerator {
         float ar = getRadius(a.noise(), 0, 1);
 
         boolean isSource = true;
-        var pieces = pool.take();
+        var pieces = new RiverPieces();
         for (var dir : DIRS) {
             int bx = ax + dir.x;
             int by = ay + dir.y;
@@ -198,7 +196,6 @@ public class RiverGenerator {
 
         // Cull tiny chode-rivers
         if (isSource && pieces.riverCount() == 0 && minValue <= 0) {
-            pool.restore(pieces);
             return RiverPieces.NONE;
         }
 

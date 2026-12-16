@@ -24,6 +24,7 @@
 
 package com.terraforged.mod.platform.fabric;
 
+import net.minecraft.world.level.biome.Biome;
 import com.mojang.brigadier.CommandDispatcher;
 import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.command.TFCommands;
@@ -34,8 +35,11 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.PathPackResources;
 
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
 public class TFMain extends TerraForged implements ModInitializer, CommandRegistrationCallback {
     public TFMain() {
@@ -53,7 +57,21 @@ public class TFMain extends TerraForged implements ModInitializer, CommandRegist
         TFCommands.register(dispatcher);
     }
 
+    @Override
+    public void collectDataPacks(Consumer<PackResources> consumer) {
+        for (var mod : FabricLoader.getInstance().getAllMods()) {
+            for (var root : mod.getRootPaths()) {
+                consumer.accept(new PathPackResources(mod.getMetadata().getId(), root, false));
+            }
+        }
+    }
+
+    @Override
+    public float getDownfall(Biome biome) {
+        return biome.climateSettings.downfall();
+    }
+
     private static Path getRootPath() {
-        return FabricLoader.getInstance().getModContainer(MODID).orElseThrow().getRootPath();
+        return FabricLoader.getInstance().getModContainer(MODID).orElseThrow().findPath("default").orElseThrow().getParent();
     }
 }

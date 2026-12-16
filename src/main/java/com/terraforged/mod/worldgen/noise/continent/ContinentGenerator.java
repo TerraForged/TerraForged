@@ -30,7 +30,6 @@ import com.terraforged.mod.util.MathUtil;
 import com.terraforged.mod.util.SpiralIterator;
 import com.terraforged.mod.util.storage.LongCache;
 import com.terraforged.mod.util.storage.LossyCache;
-import com.terraforged.mod.util.storage.ObjectPool;
 import com.terraforged.mod.worldgen.noise.NoiseLevels;
 import com.terraforged.mod.worldgen.noise.continent.cell.CellPoint;
 import com.terraforged.mod.worldgen.noise.continent.cell.CellShape;
@@ -60,8 +59,7 @@ public class ContinentGenerator {
     public final RiverGenerator riverGenerator;
     public final ShapeGenerator shapeGenerator;
 
-    private final ObjectPool<CellPoint> cellPool = ObjectPool.forCacheSize(CELL_POINT_CACHE_SIZE, CellPoint::new);
-    private final LongCache<CellPoint> cellCache = LossyCache.concurrent(CELL_POINT_CACHE_SIZE, CellPoint[]::new, cellPool);
+    private final LongCache<CellPoint> cellCache = LossyCache.concurrent(CELL_POINT_CACHE_SIZE, CellPoint[]::new);
 
     private volatile Vec2f offset = null;
 
@@ -121,7 +119,7 @@ public class ContinentGenerator {
     }
 
     private CellPoint computeCell(int seed, long index) {
-        return computeCell(seed, index, 0, 0, cellPool.take());
+        return computeCell(seed, index, 0, 0, new CellPoint());
     }
 
     private CellPoint computeCell(int seed, long index, int ox, int oy, CellPoint cell) {

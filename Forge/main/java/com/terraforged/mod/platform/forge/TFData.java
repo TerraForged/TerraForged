@@ -31,8 +31,9 @@ import com.terraforged.mod.lifecycle.CommonSetup;
 import com.terraforged.mod.lifecycle.DataGenSetup;
 import com.terraforged.mod.lifecycle.Stage;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import net.minecraftforge.forge.event.lifecycle.GatherDataEvent;
+import net.minecraftforge.data.event.GatherDataEvent;
 import net.minecraftforge.registries.DeferredRegister;
 
 public class TFData extends Stage {
@@ -43,7 +44,7 @@ public class TFData extends Stage {
         var eventBus = FMLJavaModLoadingContext.get().getModEventBus();
         eventBus.addListener(this::onGenerateData);
 
-        var register = DeferredRegister.create(Registry.BIOME_REGISTRY, TerraForged.MODID);
+        var register = DeferredRegister.create(Registries.BIOME, TerraForged.MODID);
         register.register(eventBus);
 
         DataGenSetup.STAGE.run();
@@ -56,7 +57,7 @@ public class TFData extends Stage {
     void onGenerateData(GatherDataEvent event) {
         CommonSetup.STAGE.run();
 
-        var path = event.getGenerator().getOutputFolder().resolve("resources/default");
+        var path = event.getGenerator().getPackOutput().getOutputFolder().resolve("resources/default");
 
         event.getGenerator().addProvider(true, new TerraForgedDataProvider(path));
     }

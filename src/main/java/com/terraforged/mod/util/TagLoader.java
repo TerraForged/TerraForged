@@ -24,20 +24,17 @@
 
 package com.terraforged.mod.util;
 
+import com.terraforged.mod.CommonAPI;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
-import net.minecraft.server.packs.VanillaPackResources;
 import net.minecraft.server.packs.repository.ServerPacksSource;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.tags.TagKey;
 import net.minecraft.tags.TagManager;
 import net.minecraft.util.profiling.InactiveProfiler;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.resource.ResourcePackLoader;
 
-import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -48,13 +45,8 @@ public class TagLoader {
     private static final Executor DIRECT_EXECUTOR = Runnable::run;
     public static void bindTags(RegistryAccess access) {
         var sources = new ArrayList<PackResources>();
-        sources.add(new VanillaPackResources(ServerPacksSource.BUILT_IN_METADATA, "minecraft"));
-
-        for (var mod : ModList.get().getMods()) {
-            if (mod.getOwningFile() == null) continue;
-
-            sources.add(ResourcePackLoader.createPackForMod(mod.getOwningFile()));
-        }
+        sources.add(new ServerPacksSource().getVanillaPack());
+        CommonAPI.get().collectDataPacks(sources::add);
 
         try (var resourceManager = new MultiPackResourceManager(PackType.SERVER_DATA, sources)) {
             bindTags(access, resourceManager);
@@ -71,7 +63,7 @@ public class TagLoader {
                 InactiveProfiler.INSTANCE,
                 DIRECT_EXECUTOR,
                 DIRECT_EXECUTOR
-        );
+        ).join();
 
         var result = tagManager.getResult();
         for (var entry : result) {
@@ -80,7 +72,7 @@ public class TagLoader {
     }
 
     private static <T> void bind(TagManager.LoadResult<T> result, RegistryAccess access) {
-        var registry = access.ownedRegistry(result.key());
+        var registry = access.registry(result.key());
 
         if (registry.isEmpty()) return;
 
@@ -92,7 +84,6 @@ public class TagLoader {
         registry.get().bindTags(tags);
     }
 
-    @Nonnull
     private static <T> CompletableFuture<T> complete(T t) {
         return CompletableFuture.completedFuture(t);
     }

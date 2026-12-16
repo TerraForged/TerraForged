@@ -57,8 +57,7 @@ public class DataPackExporter {
             extractDefaultPack();
 
             if (!Files.exists(DEFAULT_PACK_DIR)) {
-                TerraForged.LOG.warn("Failed to extract default datapack to {}", DEFAULT_PACK_DIR);
-                return Pair.of(CommonAPI.get().getContainer(), "default");
+                throw new IllegalStateException("Failed to extract default datapack to " + DEFAULT_PACK_DIR);
             }
         }
         return Pair.of(DEFAULT_PACK_DIR, ".");

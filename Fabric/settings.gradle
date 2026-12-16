@@ -8,4 +8,9 @@ pluginManagement {
 }
 
 rootProject.name = "TerraForged-Fabric"
-settings
+include ":Engine"
+project(":Engine").projectDir = file("../libraries/Engine")
+include ":Noise2D"
+project(":Noise2D").projectDir = file("../libraries/Noise2D")
+include ":Cereal"
+project(":Cereal").projectDir = file("../libraries/Cereal")

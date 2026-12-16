@@ -24,9 +24,11 @@
 
 package com.terraforged.mod.worldgen.biome.biomes;
 
+import com.terraforged.mod.CommonAPI;
 import com.terraforged.mod.TerraForged;
 import net.minecraft.core.Registry;
-import net.minecraft.data.BuiltinRegistries;
+import net.minecraft.core.registries.Registries;
+import com.terraforged.mod.hooks.BuiltinBiomes;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
 
@@ -39,7 +41,7 @@ public record ModBiome(ResourceKey<Biome> key, Supplier<Biome> factory) {
     }
 
     public static ModBiome of(String name, ResourceKey<Biome> parent, Consumer<Biome.BiomeBuilder> modifier) {
-        var key = ResourceKey.create(Registry.BIOME_REGISTRY, TerraForged.location(name));
+        var key = ResourceKey.create(Registries.BIOME, TerraForged.location(name));
         var factory = copyFactory(parent, modifier);
         return new ModBiome(key, factory);
     }
@@ -53,14 +55,14 @@ public record ModBiome(ResourceKey<Biome> key, Supplier<Biome> factory) {
     }
 
     private static Biome.BiomeBuilder builderOf(ResourceKey<Biome> parent) {
-        var biome = BuiltinRegistries.BIOME.getOrThrow(parent);
-        var holder = BuiltinRegistries.BIOME.getHolderOrThrow(parent);
+        var biome = BuiltinBiomes.REGISTRY.getOrThrow(parent);
+        var holder = BuiltinBiomes.REGISTRY.getHolderOrThrow(parent);
         var builder = new Biome.BiomeBuilder();
-        builder.downfall(biome.getDownfall());
+        builder.downfall(CommonAPI.get().getDownfall(biome));
 //        builder.biomeCategory(Biome.getBiomeCategory(holder));
         builder.temperature(biome.getBaseTemperature());
         builder.mobSpawnSettings(biome.getMobSettings());
-        builder.precipitation(biome.getPrecipitation());
+        builder.hasPrecipitation(biome.hasPrecipitation());
         builder.specialEffects(biome.getSpecialEffects());
         builder.generationSettings(biome.getGenerationSettings());
         return builder;

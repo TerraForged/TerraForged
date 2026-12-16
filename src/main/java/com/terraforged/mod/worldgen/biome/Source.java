@@ -55,7 +55,7 @@ public class Source extends BiomeSource {
     protected final LongCache<Holder<Biome>> cache = LossyCache.concurrent(2048, i -> (Holder<Biome>[]) new Holder[i]);
 
     public Source(INoiseGenerator noise, RegistryAccess access) {
-        super(List.of());
+        super();
         this.registries = access;
         this.biomeMapManager = new BiomeMapManager(access);
         this.possibleBiomes = new ObjectLinkedOpenHashSet<>(biomeMapManager.getOverworldBiomes());
@@ -78,6 +78,11 @@ public class Source extends BiomeSource {
     @Override
     public Set<Holder<Biome>> possibleBiomes() {
         return possibleBiomes;
+    }
+
+    @Override
+    protected java.util.stream.Stream<Holder<Biome>> collectPossibleBiomes() {
+        return possibleBiomes.stream();
     }
 
     @Override

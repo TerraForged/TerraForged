@@ -29,7 +29,6 @@ import com.terraforged.engine.util.pos.PosUtil;
 import com.terraforged.engine.world.terrain.Terrain;
 import com.terraforged.mod.util.storage.LongCache;
 import com.terraforged.mod.util.storage.LossyCache;
-import com.terraforged.mod.util.storage.ObjectPool;
 import com.terraforged.mod.worldgen.noise.*;
 import com.terraforged.mod.worldgen.terrain.TerrainLevels;
 import com.terraforged.mod.worldgen.util.ThreadPool;
@@ -50,7 +49,6 @@ public class ErodedNoiseGenerator implements INoiseGenerator {
     protected final ThreadLocal<NoiseSample> localSample;
     protected final ThreadLocal<NoiseResource> localResource;
 
-    protected final ObjectPool<float[]> pool;
     protected final LongCache<CompletableFuture<float[]>> cache;
 
     public ErodedNoiseGenerator(NoiseTileSize tileSize, NoiseGenerator generator) {
@@ -62,8 +60,7 @@ public class ErodedNoiseGenerator implements INoiseGenerator {
         this.erosion = new ErosionFilter(tileSize.regionLength, settings);
         this.localSample = ThreadLocal.withInitial(NoiseSample::new);
         this.localResource = ThreadLocal.withInitial(() -> new NoiseResource(tileSize));
-        this.pool = ObjectPool.forCacheSize(CACHE_SIZE, CHUNK_ALLOCATOR);
-        this.cache = LossyCache.concurrent(CACHE_SIZE, CHUNK_TASK_ALLOCATOR, this::restore);
+        this.cache = LossyCache.concurrent(CACHE_SIZE, CHUNK_TASK_ALLOCATOR);
     }
 
     @Override
@@ -207,10 +204,6 @@ public class ErodedNoiseGenerator implements INoiseGenerator {
         }
     }
 
-    protected void restore(CompletableFuture<float[]> task) {
-        task.thenAccept(pool::restore);
-    }
-
     protected CompletableFuture<float[]> getChunk(int seed, int x, int z) {
         return cache.computeIfAbsent(seed, PosUtil.pack(x, z), this::generateChunk);
     }
@@ -223,7 +216,7 @@ public class ErodedNoiseGenerator implements INoiseGenerator {
             int startX = chunkX << 4;
             int startZ = chunkZ << 4;
 
-            float[] height = pool.take();
+            float[] height = CHUNK_ALLOCATOR.get();
             var sample = localSample.get();
             var blender = generator.getBlenderResource();
 

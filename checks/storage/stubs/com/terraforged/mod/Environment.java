@@ -1,0 +1,1 @@
+package com.terraforged.mod; public class Environment { public static final int CORES = 2; }

@@ -1,7 +1,7 @@
 {
   "dimensions": {
     "minecraft:overworld": {
-      "type": "minecraft:overworld",
+      "type": "terraforged:overworld",
       "generator": {
         "type": "terraforged:generator",
         "levels": {

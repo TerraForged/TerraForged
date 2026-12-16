@@ -24,44 +24,15 @@
 
 package com.terraforged.mod.hooks;
 
-import com.mojang.serialization.Lifecycle;
 import com.terraforged.mod.TerraForged;
-import com.terraforged.mod.util.ReflectionUtil;
-import com.terraforged.mod.worldgen.Generator;
 import com.terraforged.mod.worldgen.datapack.DataPackExporter;
-import net.minecraft.client.gui.components.CycleButton;
-import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
-import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
-import net.minecraft.core.Holder;
-import net.minecraft.core.Registry;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.repository.*;
-import net.minecraft.world.level.levelgen.presets.WorldPreset;
-
-import java.lang.invoke.MethodHandle;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Set;
-import java.util.function.Consumer;
-import java.util.function.Predicate;
+import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
+import net.minecraft.server.packs.repository.*;
 
 public class DatapackHook {
     private static final String PACK_FILE_ID = "file/" + DataPackExporter.PACK_FILE_NAME;
-
-    public static WorldCreationContext createContext(WorldCreationContext context) {
-        if (Generator.isTerraForged(context.worldGenSettings().overworld())) {
-            return new WorldCreationContext(context.worldGenSettings(), Lifecycle.stable(), context.registryAccess(), context.dataPackResources());
-        }
-        return context;
-    }
-
-    public static RepositorySource[] injectRepositorySource(RepositorySource[] sources) {
-        var copy = Arrays.copyOf(sources, sources.length + 1);
-        copy[sources.length] = new TerraForgedRepositorySource();
-        return copy;
-    }
 
     public static void injectDatapack(PackRepository repository, Path dir) {
         if (!repository.isAvailable(PACK_FILE_ID)) {
@@ -69,7 +40,10 @@ public class DatapackHook {
             DataPackExporter.createWorldDatapack(dir);
 
             // Scan temp-dir and insert pack entry into repository
-            TerraForgedRepositorySource.inject(repository, dir);
+            repository.reload();
+            if (!repository.isAvailable(PACK_FILE_ID)) {
+                throw new IllegalStateException("World datapack was not discovered: " + PACK_FILE_ID);
+            }
 
             TerraForged.LOG.info("Injected datapack {}", PACK_FILE_ID);
         }
@@ -89,86 +63,15 @@ public class DatapackHook {
 
     public static void selectPreset(Object object) {
         if (object instanceof CreateWorldScreen screen) {
-            for (var listener : screen.children()) {
-                if (listener instanceof CycleButton<?> button && isPreset(button)) {
-
-                    // Only log if the preset changed from a non-TF to the TF preset
-                    if (selectPreset(button, id -> id.getNamespace().equals(TerraForged.MODID))) {
-                        TerraForged.LOG.info("Selected terraforged world_preset");
-                    }
-
+            var state = screen.getUiState();
+            for (var entry : state.getNormalPresetList()) {
+                var preset = entry.preset();
+                if (preset != null && preset.unwrapKey().map(key -> key.location().getNamespace().equals(TerraForged.MODID)).orElse(false)) {
+                    state.setWorldType(entry);
                     return;
                 }
             }
         }
     }
 
-    private static boolean selectPreset(CycleButton<?> button, Predicate<ResourceLocation> predicate) {
-        final var key = getKey(button);
-        
-        // Return early if preset already selected
-        if (predicate.test(key.location())) {
-            return false;
-        }
-
-        // Loop through options and test
-        var next = nextKey(button);
-        while (next != key) {
-
-            if (predicate.test(next.location())) {
-                return true;
-            }
-
-            next = nextKey(button);
-        }
-
-        return false;
-    }
-
-    private static ResourceKey<?> getKey(CycleButton<?> button) {
-        return ((Holder<?>) button.getValue()).unwrapKey().orElseThrow();
-    }
-
-    private static ResourceKey<?> nextKey(CycleButton<?> button) {
-        button.onPress();
-        return getKey(button);
-    }
-
-    private static boolean isPreset(CycleButton<?> button) {
-        return button.getValue() instanceof Holder<?> holder && holder.unwrap().map(
-                key -> key.registry().equals(Registry.WORLD_PRESET_REGISTRY.location()),
-                value -> value instanceof WorldPreset
-        );
-    }
-
-    public static class TerraForgedRepositorySource implements RepositorySource {
-        private static final MethodHandle PACK_SOURCES = ReflectionUtil.field(PackRepository.class, Set.class);
-        private static final RepositorySource NOOP = (consumer, constructor) -> {};
-
-        protected RepositorySource source = NOOP;
-
-        public void setDir(Path path) {
-            source = new FolderRepositorySource(path.toFile(), PackSource.DEFAULT);
-        }
-
-        @Override
-        public void loadPacks(Consumer<Pack> pack, Pack.PackConstructor constructor) {
-            source.loadPacks(pack, constructor);
-        }
-
-        public static void inject(PackRepository repository, Path dir) {
-            try {
-                var set = (Set<?>) PACK_SOURCES.invokeExact(repository);
-
-                for (var object : set) {
-                    if (object instanceof TerraForgedRepositorySource source) {
-                        source.setDir(dir);
-                        return;
-                    }
-                }
-            } catch (Throwable e) {
-                throw new RuntimeException(e);
-            }
-        }
-    }
 }

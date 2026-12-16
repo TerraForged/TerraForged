@@ -83,7 +83,7 @@ public record LazyHolder<T>(T value, Supplier<ResourceKey<T>> key) implements Ho
     }
 
     @Override
-    public boolean isValidInRegistry(Registry<T> registry) {
-        return registry.containsKey(key.get());
+    public boolean canSerializeIn(net.minecraft.core.HolderOwner<T> owner) {
+        return owner instanceof net.minecraft.core.HolderGetter<?> getter && ((net.minecraft.core.HolderGetter<T>) getter).get(key.get()).isPresent();
     }
 }

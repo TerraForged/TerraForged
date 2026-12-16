@@ -29,9 +29,10 @@ import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.worldgen.asset.ClimateType;
 import com.terraforged.mod.worldgen.biome.util.BiomeUtil;
 import it.unimi.dsi.fastutil.objects.Object2FloatOpenHashMap;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
-import net.minecraft.data.BuiltinRegistries;
+import com.terraforged.mod.hooks.BuiltinBiomes;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.Biome;
@@ -47,7 +48,7 @@ public interface ModClimates {
     float NORMAL = 5F;
 
     static void register() {
-        var registry = BuiltinRegistries.BIOME;
+        var registry = BuiltinBiomes.REGISTRY;
         var biomes = BiomeUtil.getOverworldBiomes(registry);
         for (var type : BiomeType.values()) {
             TerraForged.register(CLIMATES, type.name().toLowerCase(Locale.ROOT), Factory.create(type, biomes, registry));

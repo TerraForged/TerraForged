@@ -25,29 +25,38 @@
 package com.terraforged.mod.mixin.client;
 
 import com.terraforged.mod.hooks.DatapackHook;
-import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
+import java.nio.file.Path;
+import java.util.function.Consumer;
 import net.minecraft.server.packs.repository.PackRepository;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Desc;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.nio.file.Path;
-
 @Mixin(CreateWorldScreen.class)
+
 public abstract class MixinCreateWorldScreen {
+    @Unique
+    private boolean terraforged$initialized;
+
     @Shadow
     protected abstract Path getTempDataPackDir();
 
     @Inject(target = @Desc(value = "init"), at = @At("RETURN"))
     private void onInit(CallbackInfo ci) {
-        DatapackHook.selectPreset(this);
+        if (!terraforged$initialized) {
+            terraforged$initialized = true;
+            DatapackHook.selectPreset(this);
+        }
     }
 
-    @Inject(target = @Desc(value = "tryApplyNewDataPacks", args = PackRepository.class), at = @At("HEAD"))
-    private void onTryApplyNewDataPacks(PackRepository repository, CallbackInfo ci) {
+    @Inject(target = @Desc(value = "tryApplyNewDataPacks", args = {PackRepository.class, boolean.class, Consumer.class}), at = @At("HEAD"))
+    private void onTryApplyNewDataPacks(PackRepository repository, boolean apply, Consumer<WorldDataConfiguration> consumer, CallbackInfo ci) {
         DatapackHook.injectDatapack(repository, getTempDataPackDir());
     }
 }

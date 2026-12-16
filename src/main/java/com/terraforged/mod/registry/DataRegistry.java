@@ -45,7 +45,7 @@ public class DataRegistry<T> implements Iterable<Map.Entry<ResourceKey<T>, T>> {
     public DataRegistry(RegistryKey<T> key, Codec<T> codec) {
         this.key = key;
         this.codec = codec;
-        this.registry = new MappedRegistry<>(key.get(), Lifecycle.stable(), null);
+        this.registry = new MappedRegistry<>(key.get(), Lifecycle.stable(), false);
     }
 
     public Codec<T> codec() {
