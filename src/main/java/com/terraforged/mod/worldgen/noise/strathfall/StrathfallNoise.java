@@ -34,6 +34,37 @@ public class StrathfallNoise implements INoiseGenerator {
             ThreadLocal.withInitial(com.terraforged.strathfall.world.Terrain.Column::new);
     private volatile Seeded seeded;
 
+    /**
+     * The droplet erosion of the original generator, run over the simulated ground. Off unless the game is started
+     * with -Dterraforged.erosion=true; -Dterraforged.erosionDroplets sets how many droplets fall on a chunk.
+     */
+    private static final boolean EROSION = Boolean.getBoolean("terraforged.erosion");
+    private static final int EROSION_DROPLETS = Integer.getInteger("terraforged.erosionDroplets", 350);
+    /** Erosion leaves the ground alone this near water, and comes to its full strength over the fade beyond. */
+    private static final float EROSION_CLEAR = 3F;
+    private static final float EROSION_FADE = 14F;
+    private static final com.terraforged.mod.worldgen.noise.erosion.NoiseTileSize TILE =
+            new com.terraforged.mod.worldgen.noise.erosion.NoiseTileSize(2);
+
+    private final com.terraforged.mod.worldgen.noise.erosion.ErosionFilter erosion = EROSION ? erosionFilter() : null;
+    private final ThreadLocal<Eroding> localEroding = ThreadLocal.withInitial(Eroding::new);
+
+    /** One thread's scratch for eroding a chunk. Never held across a wait. */
+    private static final class Eroding {
+        final float[] height = new float[TILE.regionSize];
+        final float[] before = new float[TILE.regionSize];
+        final float[] distance = new float[TILE.regionSize];
+        final com.terraforged.mod.worldgen.noise.erosion.ErosionFilter.Resource resource =
+                new com.terraforged.mod.worldgen.noise.erosion.ErosionFilter.Resource();
+        final com.terraforged.engine.util.FastRandom random = new com.terraforged.engine.util.FastRandom();
+    }
+
+    private static com.terraforged.mod.worldgen.noise.erosion.ErosionFilter erosionFilter() {
+        var settings = new com.terraforged.engine.settings.FilterSettings.Erosion();
+        settings.dropletsPerChunk = EROSION_DROPLETS;
+        return new com.terraforged.mod.worldgen.noise.erosion.ErosionFilter(TILE.regionLength, settings);
+    }
+
     private record Seeded(int seed, WorldAtlas atlas) {}
 
     public StrathfallNoise(TerrainLevels levels) {
@@ -169,6 +200,11 @@ public class StrathfallNoise implements INoiseGenerator {
             }
         }
 
+        if (EROSION && inside) {
+            generateEroded(seed, chunkX, chunkZ, plan, consumer);
+            return;
+        }
+
         // 2. The chunk's own columns come from its plan. The ring round them is only read for slopes, and is
         // sampled from the terrain alone.
         var noiseData = localChunk.get();
@@ -195,6 +231,103 @@ public class StrathfallNoise implements INoiseGenerator {
         }
 
         consumer.accept(noiseData);
+    }
+
+    /**
+     * A chunk with droplet erosion run over it. The droplets fall on the chunk and the two rings of chunks round
+     * it, as in the original generator, so that gullies cross chunk borders. Water is not theirs to move: the
+     * ground keeps its simulated height in and beside rivers, lakes and the sea, and takes the erosion in full only
+     * well clear of them.
+     */
+    private void generateEroded(int seed, int chunkX, int chunkZ, ChunkPlan centre, Consumer<NoiseData> consumer) {
+        int startX = chunkX << 4;
+        int startZ = chunkZ << 4;
+
+        // The plans under the tile are found first: building one takes time, and nothing thread-local is in use.
+        int planMinX = local(startX + TILE.min) >> 5;
+        int planMinZ = local(startZ + TILE.min) >> 5;
+        int planSpanX = (local(startX + TILE.max - 1) >> 5) - planMinX + 1;
+        int planSpanZ = (local(startZ + TILE.max - 1) >> 5) - planMinZ + 1;
+        var plans = new ChunkPlan[planSpanX * planSpanZ];
+        var cache = atlas(seed).region(0, 0).plans();
+        for (int pz = 0; pz < planSpanZ; pz++) {
+            for (int px = 0; px < planSpanX; px++) {
+                plans[pz * planSpanX + px] = cache.get(planMinX + px, planMinZ + pz);
+            }
+        }
+
+        var eroding = localEroding.get();
+        float[] height = eroding.height;
+        float[] before = eroding.before;
+        float[] distance = eroding.distance;
+        int length = TILE.regionLength;
+
+        for (int dz = TILE.min; dz < TILE.max; dz++) {
+            for (int dx = TILE.min; dx < TILE.max; dx++) {
+                int x = local(startX + dx);
+                int z = local(startZ + dz);
+                var plan = plans[((z >> 5) - planMinZ) * planSpanX + (x >> 5) - planMinX];
+                int index = ChunkPlan.index(x & 31, z & 31);
+                int tile = TILE.indexOfRel(dx, dz);
+                boolean wet = plan.water[index] != com.terraforged.strathfall.world.Terrain.NO_WATER
+                        || plan.lava[index] != com.terraforged.strathfall.world.Terrain.NO_WATER;
+                height[tile] = toHeightNoise(plan.ground[index]);
+                distance[tile] = wet ? 0F : Float.MAX_VALUE;
+            }
+        }
+
+        System.arraycopy(height, 0, before, 0, height.length);
+        erosion.apply(seed, chunkX, chunkZ, TILE, eroding.resource, eroding.random, height);
+        distanceToWater(distance, length);
+
+        var noiseData = localChunk.get();
+        var sample = noiseData.getSample();
+        for (int dz = -1; dz < 17; dz++) {
+            for (int dx = -1; dx < 17; dx++) {
+                sample.reset();
+
+                int tile = TILE.indexOfRel(dx, dz);
+                float share = Math.max(0F, Math.min(1F, (distance[tile] - EROSION_CLEAR) / EROSION_FADE));
+                share = share * share * (3F - 2F * share);
+                float eroded = before[tile] + (height[tile] - before[tile]) * share;
+
+                if (dx >= 0 && dx < 16 && dz >= 0 && dz < 16) {
+                    fill(centre, ChunkPlan.index((startX + dx) & 31, (startZ + dz) & 31), sample);
+                }
+                sample.heightNoise = eroded;
+
+                noiseData.setNoise(dx, dz, sample);
+            }
+        }
+
+        consumer.accept(noiseData);
+    }
+
+    /** Turns a map of zero on water and a great number elsewhere into each column's distance from water. */
+    private static void distanceToWater(float[] distance, int length) {
+        final float diagonal = 1.4142F;
+        for (int z = 0; z < length; z++) {
+            for (int x = 0; x < length; x++) {
+                int i = z * length + x;
+                float d = distance[i];
+                if (x > 0) d = Math.min(d, distance[i - 1] + 1F);
+                if (z > 0) d = Math.min(d, distance[i - length] + 1F);
+                if (x > 0 && z > 0) d = Math.min(d, distance[i - length - 1] + diagonal);
+                if (x < length - 1 && z > 0) d = Math.min(d, distance[i - length + 1] + diagonal);
+                distance[i] = d;
+            }
+        }
+        for (int z = length - 1; z >= 0; z--) {
+            for (int x = length - 1; x >= 0; x--) {
+                int i = z * length + x;
+                float d = distance[i];
+                if (x < length - 1) d = Math.min(d, distance[i + 1] + 1F);
+                if (z < length - 1) d = Math.min(d, distance[i + length] + 1F);
+                if (x < length - 1 && z < length - 1) d = Math.min(d, distance[i + length + 1] + diagonal);
+                if (x > 0 && z < length - 1) d = Math.min(d, distance[i + length - 1] + diagonal);
+                distance[i] = d;
+            }
+        }
     }
 
     /** Fills a sample from one column of a plan. Takes no time to speak of and never waits. */
