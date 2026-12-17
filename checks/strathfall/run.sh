@@ -9,6 +9,7 @@ case "$mode" in
 --atlas) main=AtlasRender ;;
 --blocks) main=BlockRender ;;
 --erosion) main=ErosionRender ;;
+--probe) main=Probe ;;
 *) exit 2 ;;
 esac
 "${JAVA_HOME:+$JAVA_HOME/bin/}java" -Xmx${CHECK_HEAP:-8G} -Djava.awt.headless=true -cp "$check_dir:$check_cp" "$main" "${@:2}"
