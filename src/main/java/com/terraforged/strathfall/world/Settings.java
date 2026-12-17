@@ -41,6 +41,12 @@ public final class Settings {
     /** Higher values make more of the drainage network carry visible water. */
     public double riverDensity = 1.0;
     public double riverWidth = 1.0;
+    /**
+     * Height above the sea, in blocks, below which a river lies at sea level: its tidal reach. A river comes down to
+     * the sea's level this far up its valley and runs level from there to its mouth; over twice this height again it
+     * returns to its own profile. Zero leaves every river falling all the way to the shore.
+     */
+    public double tidalReach = 0.0;
 
     /** Sea-level temperature (deg C) at the northern (-Z) and southern (+Z) world edges. */
     public double temperatureNorth = -9.0;
@@ -92,6 +98,7 @@ public final class Settings {
         copy.detailScale = detailScale;
         copy.riverDensity = riverDensity;
         copy.riverWidth = riverWidth;
+        copy.tidalReach = tidalReach;
         copy.temperatureNorth = temperatureNorth;
         copy.temperatureSouth = temperatureSouth;
         copy.rainfall = rainfall;

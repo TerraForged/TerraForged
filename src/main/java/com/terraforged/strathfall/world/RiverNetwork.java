@@ -407,6 +407,15 @@ public final class RiverNetwork {
             level[index] = map.height[index];
             if (receiver < 0) continue;
 
+            // The tidal reach. A river is never set below the water it runs into, so one that feeds a low lake
+            // keeps to the lake's level.
+            final boolean tidal = settings.tidalReach > 0.0 && halfWidth[index] >= MIN_WET_HALF_WIDTH
+                    && map.discharge[index] >= wet && level[index] < settings.tidalReach * 3.0;
+            if (tidal) {
+                final double eased = Math.max(0.0, level[index] - settings.tidalReach) * 1.5;
+                level[index] = (float) Math.max(eased, river[receiver] ? level[receiver] : 0.0);
+            }
+
             // A line that runs under a lake lies at the lake's level. One that crosses its shore comes down with
             // the ground there, which would otherwise be taken from under it and leave it standing on banks.
             final int under = lake[index];

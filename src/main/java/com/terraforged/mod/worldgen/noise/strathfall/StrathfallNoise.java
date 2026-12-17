@@ -50,6 +50,10 @@ public class StrathfallNoise implements INoiseGenerator {
         settings.oceanDepth = Math.max(8, Math.min(settings.oceanDepth, levels.seaLevel - levels.minY - 8));
         settings.maxHeight = Math.max(levels.seaLevel + settings.baseHeight + 32,
                 Math.min(levels.maxY - 24, levels.seaLevel + 320));
+        // Rivers run wider than the simulation's own, and come down to sea level some way up their valleys.
+        // Both can be set when the game is started: -Dterraforged.riverWidth=1.5 -Dterraforged.tidalReach=4
+        settings.riverWidth = Math.max(0.1, Math.min(10.0, Double.parseDouble(System.getProperty("terraforged.riverWidth", "1.5"))));
+        settings.tidalReach = Math.max(0.0, Math.min(32.0, Double.parseDouble(System.getProperty("terraforged.tidalReach", "4"))));
         // The game's own structures, caves and plants stand in for the simulation's.
         settings.minorStructureSpacing = 0;
         settings.structureSpacing = 0;
