@@ -60,6 +60,22 @@ public class Benchmark {
             long bytes = bean.getThreadAllocatedBytes(thread) - allocation;
             System.out.printf("pass=%d samples=%d elapsedMs=%.3f allocatedBytes=%d bytesPerSample=%.3f checksum=%.5f%n", pass, SAMPLES, elapsed / 1e6, bytes, bytes / (double) SAMPLES, checksum);
         }
+        // Drainage share of the sample: continent and river stages only, on heights captured beforehand.
+        float[] heights = new float[x.length];
+        for (int i = 0; i < x.length; i++) { generator.sample(SEED, x[i], z[i], sample); heights[i] = sample.heightNoise; }
+        for (int pass = 0; pass < 4; pass++) {
+            long start = System.nanoTime();
+            double sum = 0;
+            for (int i = 0; i < SAMPLES; i++) {
+                int index = i * 2053 & 1023;
+                generator.sampleContinentNoise(SEED, x[index], z[index], sample);
+                sample.heightNoise = heights[index];
+                generator.sampleRiverNoise(SEED, x[index], z[index], sample);
+                sum += sample.heightNoise;
+            }
+            checksum = sum;
+            if (pass > 0) System.out.printf("drainageOnly pass=%d samples=%d elapsedMs=%.3f nsPerSample=%.1f%n", pass, SAMPLES, (System.nanoTime() - start) / 1e6, (System.nanoTime() - start) / (double) SAMPLES);
+        }
         NoiseGenerator fresh = SamplerCheck.create();
         long allocation = bean.getThreadAllocatedBytes(thread);
         long start = System.nanoTime();

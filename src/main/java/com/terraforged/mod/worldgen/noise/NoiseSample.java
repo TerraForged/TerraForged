@@ -36,6 +36,10 @@ public class NoiseSample {
     public float heightNoise = 0;
     public float riverNoise = 1;
     public Terrain terrainType = TerrainType.NONE.getTerrain();
+    /** Continent elevation computed for this column, so the river pass need not evaluate it again. */
+    public double fieldX = Double.NaN;
+    public double fieldZ = Double.NaN;
+    public float fieldHeight;
 
     public NoiseSample() {}
 
@@ -54,6 +58,9 @@ public class NoiseSample {
         baseNoise = other.baseNoise;
         riverNoise = other.riverNoise;
         terrainType = other.terrainType;
+        fieldX = other.fieldX;
+        fieldZ = other.fieldZ;
+        fieldHeight = other.fieldHeight;
         return this;
     }
 }

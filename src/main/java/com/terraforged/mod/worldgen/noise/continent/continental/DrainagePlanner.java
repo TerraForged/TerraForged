@@ -39,22 +39,33 @@ public final class DrainagePlanner {
     private static final int COARSE_UNIT = UNIT / (COARSE * COARSE);
     private static final int SEA = 63;
     private static final int BORDER = 61;
+    private static final int FINE_BLOCK = 32;
+    private static final int COARSE_BLOCK = 16;
     private static final int SIZE = DrainageTile.SIZE + BORDER * 2;
-    private static final int COARSE_MARGIN = SINK_RADIUS + COARSE_STEPS;
+    private static final int COARSE_MARGIN = 72;
     private static final int COARSE_SIZE = SIZE / COARSE + 1 + COARSE_MARGIN * 2;
     private static final int[] AXIS_X = {0, -1, 1, 0};
     private static final int[] AXIS_Z = {-1, 0, 0, 1};
 
     static {
         if ((DrainageTile.HALO + BORDER) % COARSE != 0 || SIZE % COARSE != 0) throw new ExceptionInInitializerError("Fine window must align with the coarse lattice");
-        if (BORDER < HORIZON + 2 + FINE_STEPS + 1 || HORIZON < SEA_RADIUS * 2) throw new ExceptionInInitializerError("Planning halo too small");
+        if (BORDER < HORIZON + 2 + FINE_STEPS + 1 || HORIZON < SEA_RADIUS * 2 || COARSE_MARGIN < SINK_RADIUS + COARSE_STEPS) throw new ExceptionInInitializerError("Planning halo too small");
+        if ((DrainageTile.HALO + BORDER) % FINE_BLOCK != 0 || SIZE % FINE_BLOCK != 0) throw new ExceptionInInitializerError("Fine window must align with its sample blocks");
     }
 
     private final ContinentalField field;
     private final WatershedCache<DrainageTile> cache = new WatershedCache<>(64);
     private final WatershedCache.Factory<DrainageTile> factory = this::create;
 
-    public DrainagePlanner(ContinentalField field) { this.field = field; }
+    private final HeightBlocks fineHeights;
+    private final HeightBlocks coarseHeights;
+
+    public DrainagePlanner(ContinentalField field) {
+        this.field = field;
+        // One tile reads 25 fine and at most 169 coarse blocks; the capacities keep a 2x2 group of tiles resident.
+        this.fineHeights = new HeightBlocks(field, DrainageTile.STEP, FINE_BLOCK, 72);
+        this.coarseHeights = new HeightBlocks(field, DrainageTile.STEP * COARSE, COARSE_BLOCK, 400);
+    }
 
     public DrainageTile get(int seed, int gridX, int gridZ) {
         return cache.get(seed, PosUtil.pack(Math.floorDiv(gridX, DrainageTile.CORE), Math.floorDiv(gridZ, DrainageTile.CORE)), factory);
@@ -71,12 +82,7 @@ public final class DrainagePlanner {
         int coarseX = Math.floorDiv(minX, COARSE) - COARSE_MARGIN;
         int coarseZ = Math.floorDiv(minZ, COARSE) - COARSE_MARGIN;
         float[] coarseHeight = new float[cs * cs];
-        for (int z = 0; z < cs; z++) {
-            double wz = (double) (coarseZ + z) * COARSE * DrainageTile.STEP;
-            for (int x = 0; x < cs; x++) {
-                coarseHeight[z * cs + x] = field.elevation(seed, (double) (coarseX + x) * COARSE * DrainageTile.STEP, wz);
-            }
-        }
+        coarseHeights.fill(seed, coarseX, coarseZ, cs, coarseHeight);
         float[] incision = new float[cs * cs];
         int[] coarseLower = new int[cs * cs];
         int[] coarseLevel = new int[cs * cs];
@@ -100,8 +106,8 @@ public final class DrainagePlanner {
                 coarseLower[i] = (int) Math.floor((double) (h - incision[i]) * COARSE_UNIT);
             }
         }
-        for (int z = SINK_RADIUS; z < cs - SINK_RADIUS; z++) {
-            for (int x = SINK_RADIUS; x < cs - SINK_RADIUS; x++) {
+        for (int z = COARSE_MARGIN - COARSE_STEPS; z < cs - COARSE_MARGIN + COARSE_STEPS; z++) {
+            for (int x = COARSE_MARGIN - COARSE_STEPS; x < cs - COARSE_MARGIN + COARSE_STEPS; x++) {
                 int i = z * cs + x;
                 if (fixed[i]) continue;
                 float depth = inlandSeaDepth(seed, coarseX + x, coarseZ + z, coarseHeight, cs, i);
@@ -117,15 +123,20 @@ public final class DrainagePlanner {
         }
         int[] levelBuffer = coarseLevel.clone();
         int[] orderBuffer = coarseOrder.clone();
-        for (int iteration = 1; iteration <= COARSE_STEPS; iteration++) {
-            int from = SINK_RADIUS + iteration;
-            int to = cs - SINK_RADIUS - iteration;
+        // A pass that changes nothing would be repeated unchanged by every later pass over its shrinking range,
+        // so stopping there gives the same result as running them all.
+        boolean changed = true;
+        for (int iteration = 1; iteration <= COARSE_STEPS && changed; iteration++) {
+            int from = COARSE_MARGIN - COARSE_STEPS + iteration;
+            int to = cs - from;
+            changed = false;
             for (int z = from; z < to; z++) {
                 for (int x = from; x < to; x++) {
                     int i = z * cs + x;
                     int level = coarseLevel[i];
                     int order = coarseOrder[i];
-                    if (!fixed[i]) {
+                    // A node already resting on its own ground cannot improve.
+                    if (!fixed[i] && (level != coarseLower[i] || order != 0)) {
                         int bestLevel = UNREACHED;
                         int bestOrder = Integer.MAX_VALUE;
                         for (int n = 0; n < 4; n++) {
@@ -146,6 +157,7 @@ public final class DrainagePlanner {
                             if (bestLevel < level || bestLevel == level && bestOrder < order) {
                                 level = bestLevel;
                                 order = bestOrder;
+                                changed = true;
                             }
                         }
                     }
@@ -163,6 +175,7 @@ public final class DrainagePlanner {
         // ---- Fine lattice ----
         int count = SIZE * SIZE;
         float[] height = new float[count];
+        fineHeights.fill(seed, minX, minZ, SIZE, height);
         float[] resistance = new float[count];
         int[] lower = new int[count];
         int[] level = new int[count];
@@ -183,8 +196,7 @@ public final class DrainagePlanner {
                 int b = a + (tx == 0 ? 0 : 1);
                 int c = rowB + cx - coarseX;
                 int d = c + (tx == 0 ? 0 : 1);
-                float h = field.elevation(seed, (double) gx * DrainageTile.STEP, (double) gz * DrainageTile.STEP);
-                height[i] = h;
+                float h = height[i];
                 int hash = NoiseUtil.hash(seed + 19377, NoiseUtil.hash(gx, gz));
                 resistance[i] = 0.5f + (hash & 0x7fffffff) / (float) Integer.MAX_VALUE;
                 if (h <= SEA) {
@@ -224,13 +236,15 @@ public final class DrainagePlanner {
         for (int i = 0; i < count; i++) cost[i] = (int) (resistance[i] * 8064);
         int[] fineLevelBuffer = level.clone();
         long[] fineOrderBuffer = order.clone();
-        for (int iteration = 1; iteration <= FINE_STEPS; iteration++) {
+        changed = true;
+        for (int iteration = 1; iteration <= FINE_STEPS && changed; iteration++) {
+            changed = false;
             for (int z = iteration; z < SIZE - iteration; z++) {
                 for (int x = iteration; x < SIZE - iteration; x++) {
                     int i = z * SIZE + x;
                     int current = level[i];
                     long currentOrder = order[i];
-                    if (!pinned[i]) {
+                    if (!pinned[i] && (current != lower[i] || currentOrder != 0)) {
                         int bestLevel = UNREACHED;
                         long bestOrder = Long.MAX_VALUE;
                         for (int dz = -1; dz <= 1; dz++) {
@@ -254,6 +268,7 @@ public final class DrainagePlanner {
                             if (bestLevel < current || bestLevel == current && bestOrder < currentOrder) {
                                 current = bestLevel;
                                 currentOrder = bestOrder;
+                                changed = true;
                             }
                         }
                     }

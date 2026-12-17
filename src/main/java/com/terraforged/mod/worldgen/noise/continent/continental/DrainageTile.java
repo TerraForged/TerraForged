@@ -26,6 +26,7 @@ public final class DrainageTile {
     private final float[] tangentZ;
     private final float[] falls;
     private final byte[] upstream;
+    private final boolean[] nearRiver;
 
     DrainageTile(int minX, int minZ, float[] height, int[] level, long[] order, int[] flow, byte[] directions, boolean[] pinned,
                  float[] lakeLevels, float[] fill, int seed, int[] upstreamDirections, int anomalies) {
@@ -71,7 +72,26 @@ public final class DrainageTile {
                 tangentZ[i] = (float) (dz / length * STEP * 0.8);
             }
         }
+        this.nearRiver = new boolean[height.length];
+        for (int z = 2; z < SIZE - 2; z++) {
+            for (int x = 2; x < SIZE - 2; x++) {
+                boolean near = false;
+                for (int dz = -2; dz <= 2 && !near; dz++) {
+                    for (int dx = -2; dx <= 2; dx++) {
+                        int j = (z + dz) * SIZE + x + dx;
+                        if (river(j) && !ocean(j)) {
+                            near = true;
+                            break;
+                        }
+                    }
+                }
+                nearRiver[z * SIZE + x] = near;
+            }
+        }
     }
+
+    /** Whether any channel starts within two nodes of this one: the only channels that can affect its cell. */
+    public boolean nearRiver(int index) { return nearRiver[index]; }
 
     public int index(int gridX, int gridZ) {
         int x = gridX - minX;

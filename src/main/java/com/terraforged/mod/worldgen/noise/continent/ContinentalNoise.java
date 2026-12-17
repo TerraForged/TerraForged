@@ -37,7 +37,16 @@ public final class ContinentalNoise implements IContinentNoise {
 
     @Override
     public void sampleContinent(int seed, float x, float z, NoiseSample sample) {
-        float relief = field.elevation(seed, x, z) - ContinentalField.SEA_LEVEL;
+        sampleContinentExact(seed, x, z, sample);
+    }
+
+    @Override
+    public void sampleContinentExact(int seed, double x, double z, NoiseSample sample) {
+        float ground = field.elevation(seed, x, z);
+        sample.fieldX = x;
+        sample.fieldZ = z;
+        sample.fieldHeight = ground;
+        float relief = ground - ContinentalField.SEA_LEVEL;
         sample.continentCentre = PosUtil.pack((int) Math.floor(x / 8192), (int) Math.floor(z / 8192));
         sample.continentNoise = Math.max(0, Math.min(1, ContinentPoints.BEACH + relief / 80f));
         sample.baseNoise = Math.max(0, relief / levels.baseHeight);
@@ -56,9 +65,14 @@ public final class ContinentalNoise implements IContinentNoise {
      * are flat water; channels cut a bed below a water surface that never rises downstream, shape the valley
      * beside it, and keep a bank above the water wherever the surrounding ground would otherwise be lower.
      */
+    @Override
+    public void sampleRiverExact(int seed, double x, double z, NoiseSample sample) {
+        sampleRiver(seed, x, z, sample);
+    }
+
     public void sampleRiver(int seed, double x, double z, NoiseSample sample) {
         sample.riverNoise = 1;
-        float ground = field.elevation(seed, x, z);
+        float ground = sample.fieldX == x && sample.fieldZ == z ? sample.fieldHeight : field.elevation(seed, x, z);
         if (ground <= ContinentalField.SEA_LEVEL) return;
         int gx = (int) Math.floor(x / DrainageTile.STEP);
         int gz = (int) Math.floor(z / DrainageTile.STEP);
@@ -91,6 +105,7 @@ public final class ContinentalNoise implements IContinentNoise {
             return;
         }
 
+        if (!plan.nearRiver(corner)) return;
         float frequency = levels.noiseLevels.frequency;
         float carved = height;
         float bank = Float.NEGATIVE_INFINITY;

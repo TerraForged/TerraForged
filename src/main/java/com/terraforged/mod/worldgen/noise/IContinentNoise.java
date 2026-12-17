@@ -34,4 +34,13 @@ public interface IContinentNoise {
     void sampleContinent(int seed, float x, float y, NoiseSample sample);
 
     void sampleRiver(int seed, float x, float z, NoiseSample sample);
+
+    /** Double-precision entry points. Continent modes that plan in doubles override these. */
+    default void sampleContinentExact(int seed, double x, double z, NoiseSample sample) {
+        sampleContinent(seed, (float) x, (float) z, sample);
+    }
+
+    default void sampleRiverExact(int seed, double x, double z, NoiseSample sample) {
+        sampleRiver(seed, (float) x, (float) z, sample);
+    }
 }

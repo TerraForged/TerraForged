@@ -136,13 +136,9 @@ public class ErodedNoiseGenerator implements INoiseGenerator {
         int max = resource.chunk.max();
 
         for (int dz = min; dz < max; dz++) {
-            float nz = getNoiseCoord(startZ + dz);
-
             for (int dx = min; dx < max; dx++) {
-                float nx = getNoiseCoord(startX + dx);
-
                 var sample = resource.chunkSample.get(dx, dz);
-                generator.sampleTerrain(seed, nx, nz, sample, blender);
+                generator.sampleTerrain(seed, startX + dx, startZ + dz, sample, blender);
 
                 int tileIndex = tileSize.indexOfRel(dx, dz);
                 resource.heightmap[tileIndex] = sample.heightNoise;
@@ -181,11 +177,7 @@ public class ErodedNoiseGenerator implements INoiseGenerator {
         int min = resource.chunk.min();
         int max = resource.chunk.max();
         for (int dz = min; dz < max; dz++) {
-            float nz = getNoiseCoord(startZ + dz);
-
             for (int dx = min; dx < max; dx++) {
-                float nx = getNoiseCoord(startX + dx);
-
                 int tileIndex = tileSize.indexOfRel(dx, dz);
                 float height = resource.heightmap[tileIndex];
 
@@ -193,7 +185,7 @@ public class ErodedNoiseGenerator implements INoiseGenerator {
                 var sample = resource.chunkSample.get(chunkIndex);
                 sample.heightNoise = height;
 
-                generator.sampleRiver(seed, nx, nz, sample);
+                generator.sampleRiver(seed, startX + dx, startZ + dz, sample);
 
                 resource.chunk.setNoise(chunkIndex, sample);
             }
@@ -220,9 +212,7 @@ public class ErodedNoiseGenerator implements INoiseGenerator {
                 int dx = i & 15;
                 int dz = i >> 4;
 
-                float nx = getNoiseCoord(startX + dx);
-                float nz = getNoiseCoord(startZ + dz);
-                height[i] = generator.sampleTerrain(seed, nx, nz, sample, blender).heightNoise;
+                height[i] = generator.sampleTerrain(seed, startX + dx, startZ + dz, sample, blender).heightNoise;
             }
 
             return height;
