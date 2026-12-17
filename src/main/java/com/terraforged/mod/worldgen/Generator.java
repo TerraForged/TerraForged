@@ -30,6 +30,7 @@ import com.terraforged.mod.data.codec.WorldGenCodec;
 import com.terraforged.mod.worldgen.biome.BiomeGenerator;
 import com.terraforged.mod.worldgen.biome.Source;
 import com.terraforged.mod.worldgen.noise.INoiseGenerator;
+import com.terraforged.mod.worldgen.noise.ContinentMode;
 import com.terraforged.mod.worldgen.terrain.TerrainCache;
 import com.terraforged.mod.worldgen.terrain.TerrainData;
 import com.terraforged.mod.worldgen.terrain.TerrainLevels;
@@ -62,11 +63,13 @@ import java.util.concurrent.Executor;
 public class Generator extends ChunkGenerator implements IGenerator {
     public static final MapCodec<Generator> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             TerrainLevels.CODEC.optionalFieldOf("levels", TerrainLevels.DEFAULT.get()).forGetter(g -> g.levels),
+            ContinentMode.CODEC.optionalFieldOf("continent", ContinentMode.LEGACY).forGetter(g -> g.continentMode),
             WorldGenCodec.CODEC.forGetter(Generator::getRegistries)
     ).apply(instance, instance.stable(GeneratorPreset::build)));
 
     protected final Source biomeSource;
     protected final TerrainLevels levels;
+    protected final ContinentMode continentMode;
     protected final VanillaGen vanillaGen;
     protected final BiomeGenerator biomeGenerator;
     protected final INoiseGenerator noiseGenerator;
@@ -74,12 +77,14 @@ public class Generator extends ChunkGenerator implements IGenerator {
     protected final ThreadLocal<GeneratorResource> localResource = ThreadLocal.withInitial(GeneratorResource::new);
 
     public Generator(TerrainLevels levels,
+                     ContinentMode continentMode,
                      VanillaGen vanillaGen,
                      Source biomeSource,
                      BiomeGenerator biomeGenerator,
                      INoiseGenerator noiseGenerator) {
         super(biomeSource);
         this.levels = levels;
+        this.continentMode = continentMode;
         this.vanillaGen = vanillaGen;
         this.biomeSource = biomeSource;
         this.biomeGenerator = biomeGenerator;

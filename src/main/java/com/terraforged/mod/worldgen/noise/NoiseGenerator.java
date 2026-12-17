@@ -33,6 +33,7 @@ import com.terraforged.engine.world.terrain.TerrainType;
 import com.terraforged.mod.worldgen.asset.TerrainNoise;
 import com.terraforged.mod.worldgen.noise.continent.ContinentGenerator;
 import com.terraforged.mod.worldgen.noise.continent.ContinentNoise;
+import com.terraforged.mod.worldgen.noise.continent.WatershedContinentNoise;
 import com.terraforged.mod.worldgen.noise.continent.ContinentPoints;
 import com.terraforged.mod.worldgen.noise.erosion.ErodedNoiseGenerator;
 import com.terraforged.mod.worldgen.noise.erosion.NoiseTileSize;
@@ -59,10 +60,14 @@ public class NoiseGenerator implements INoiseGenerator {
     protected final ThreadLocal<NoiseSample> localSample = ThreadLocal.withInitial(NoiseSample::new);
 
     public NoiseGenerator(TerrainLevels levels, TerrainNoise[] terrainNoises) {
+        this(levels, terrainNoises, ContinentMode.LEGACY);
+    }
+
+    public NoiseGenerator(TerrainLevels levels, TerrainNoise[] terrainNoises, ContinentMode mode) {
         this.levels = levels;
         this.ocean = createOceanTerrain();
         this.land = createLandTerrain(terrainNoises);
-        this.continent = createContinentNoise(levels);
+        this.continent = createContinentNoise(levels, mode);
         this.controlPoints = continent.getControlPoints();
     }
 
@@ -265,7 +270,7 @@ public class NoiseGenerator implements INoiseGenerator {
         return new TerrainBlender(TERRAIN_OFFSET, 800, 0.8F, 0.4F /*0.275F*/, terrainNoises);
     }
 
-    protected static IContinentNoise createContinentNoise(TerrainLevels levels) {
+    protected static IContinentNoise createContinentNoise(TerrainLevels levels, ContinentMode mode) {
         var settings = new Settings();
         settings.world.seed = CONTINENT_OFFSET;
         settings.world.properties.seaLevel = levels.seaLevel;
@@ -285,6 +290,8 @@ public class NoiseGenerator implements INoiseGenerator {
         settings.world.controlPoints.beach = 0.45f;
         settings.world.controlPoints.coast = 0.75f;
         settings.world.controlPoints.inland = 0.80f;
-        return new ContinentNoise(levels, context);
+        return mode == ContinentMode.WATERSHED_V1
+                ? new WatershedContinentNoise(levels, context)
+                : new ContinentNoise(levels, context);
     }
 }

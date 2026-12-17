@@ -4,6 +4,7 @@
       "type": "terraforged:overworld",
       "generator": {
         "type": "terraforged:generator",
+        "continent": "watershed_v1",
         "levels": {
           "auto_scale": true,
           "base_height": 128,

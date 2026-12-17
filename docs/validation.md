@@ -102,3 +102,16 @@ Both NeoForge and Fabric `buildAll` artifacts passed after the shared downstream
 The actual pre-fix river generator fails the controlled phantom incoming-midpoint fixture. The offset regression passes A-B-A and concurrent multi-seed calls against fresh generators; the pre-fix generator fails on the second seed. Both regressions are manual and excluded from normal build tasks. No new server-world or visual atlas run was performed for this review, and no generation-throughput improvement is claimed.
 
 Artifacts: NeoForge SHA-256 `a4ed02f1f0e2c82fdcdc681e2d1c4e8d1d56ec64294c812b17eb722739923d18`; Fabric `56c44897e3521a6f2d243639d6deba512b730b82a258b793b8ed1ad260e8e1d6`.
+
+
+## Watershed generator
+
+The `watershed_v1` implementation builds for NeoForge and Fabric. Manual checks passed 75 plans across three seeds (1,248,075 grid nodes), including drainage acyclicity, monotone receiver levels, exact contributing-area conservation, independently verified ocean connectivity, dry-node ownership and sampled domain boundary continuity. Fifty-two production sampler cases matched across fresh reverse traversal, alternating seeds, cache pressure and concurrent access. Shear forward/inverse checks and 554 actual lake samples preserved their coordinate and spill-level invariants. These diagnostics are outside normal build tasks.
+
+The production sampler atlas is retained at `/workspace/scratch/watershed-atlas-v4/`; it includes default terrain blending and watershed carving, with auto scaling disabled, and excludes erosion and decoration. It shows irregular separated landmasses and curved channels, with remaining coarse directional structure and approximate lake shorelines. It is not a claim of complete geomorphological realism. The manual harness records qualified allocation/timing data in `checks/watershed/README.md`; no whole-server performance improvement is claimed.
+
+Final artifacts: NeoForge SHA-256 `ce3c66790492ad5e45e3b20ff69bcb951d198a0d6192f3daaa3d6a91567fb172`; Fabric `52025b5de07c6d55119013089b5d4ba1979afe3929b068f10028fff1d9c82af1`.
+
+The final NeoForge runtime generated and positively confirmed 64 chunks around each selected river and lake target, saved `continent: watershed_v1`, and exited cleanly. Saved columns confirm a river at (-6829,-3695) with ice at Y66 and water at Y64–65 over sand, and a lake at (-16886,40965) with water at Y169 above sea level 62. Spawn (0,0) is dry land, with stone at Y227 and spawn Y228. Fixtures live under `/workspace/scratch/runtime-watershed/` and are separate from earlier validation worlds.
+
+The final Fabric runtime also confirmed both 64-chunk target regions, persisted `watershed_v1`, and exited cleanly. Its inspected spawn, river and elevated-lake columns matched NeoForge. A separate NeoForge reload of an older saved generator with no `continent` field started successfully, generated 64 chunks, saved, and retained the absent field/effective `legacy` mode. All validation servers stopped.

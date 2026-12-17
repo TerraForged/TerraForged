@@ -1,5 +1,7 @@
 # River generation design options
 
+The bounded landmass watershed implementation is described in [watershed generation](watershed-generation.md). The review below records the legacy algorithm and the broader design tradeoffs.
+
 This review includes narrow routing and seed-cache fixes, followed by proposals for a future redesign. It does not implement catchment hydrology. It concerns the active mod implementation, reached by [`ContinentNoise.sample`](../src/main/java/com/terraforged/mod/worldgen/noise/continent/ContinentNoise.java#L98), rather than the older Engine river classes.
 
 ## Current behavior and limits
