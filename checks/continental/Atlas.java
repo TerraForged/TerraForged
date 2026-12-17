@@ -47,7 +47,7 @@ public class Atlas {
                 int children = 0;
                 for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
                     int child = i + dz * 38 + dx;
-                    if (tile.parent(child) != i || tile.flow(child) < 8) continue;
+                    if (tile.parent(child) != i || !tile.river(child)) continue;
                     generator.sample(seed, (int) Math.round(tile.x(child) / levels.noiseLevels.frequency), (int) Math.round(tile.z(child) / levels.noiseLevels.frequency), sample);
                     if (sample.terrainType.isRiver() && !sample.terrainType.isLake()) children++;
                 }

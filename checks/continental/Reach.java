@@ -14,7 +14,7 @@ public class Reach {
                 for (int dz = 4; dz < 32; dz += 8) for (int dx = 4; dx < 32; dx += 8) {
                     int x = tx * 32 + dx, z = tz * 32 + dz;
                     int index = tile.index(x, z);
-                    if (tile.ocean(index) || tile.flow(index) < 8) continue;
+                    if (tile.ocean(index) || !tile.river(index)) continue;
                     origins++;
                     int startX = x, startZ = z;
                     double length = 0;

@@ -11,6 +11,7 @@ case "$mode" in
 --sampler) main=SamplerCheck ;;
 --benchmark) main=Benchmark ;;
 --reach) main=Reach ;;
+--hydrology) main=Hydrology ;;
 --crossings) main=Crossings ;;
 --geometry) main=Geometry ;;
 --transitions) main=Transitions ;;
