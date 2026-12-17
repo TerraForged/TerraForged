@@ -119,6 +119,23 @@ public final class DrainageTile {
     public boolean inlandSea(int index) { return pinned[index] && height[index] > 63; }
     /** Depth by which a basin that is not a lake is filled with ground up to its water level. */
     public float fill(int index) { return fill[index]; }
+
+    /** Highest water table, in field blocks, at which a filled basin floor is marsh rather than dry plain. */
+    public static final float WETLAND_LIMIT = 100;
+
+    /** Whether the four nodes of the cell with this lowest corner are wetland at one shared water level. */
+    public boolean marshCell(int corner) {
+        int x = corner % SIZE;
+        if (x + 1 >= SIZE || corner + SIZE >= level.length) return false;
+        return wetland(corner) && wetland(corner + 1) && wetland(corner + SIZE) && wetland(corner + SIZE + 1)
+                && level[corner] == level[corner + 1] && level[corner] == level[corner + SIZE] && level[corner] == level[corner + SIZE + 1];
+    }
+
+    /** A node on the filled floor of a lowland basin: wet ground at the water table. */
+    public boolean wetland(int index) {
+        return fill[index] > 0.5f && !ocean(index) && !pinned[index] && level[index] != DrainagePlanner.UNREACHED
+                && !Float.isFinite(lakeLevels[index]) && waterLevel(index) <= WETLAND_LIMIT;
+    }
     /** Land nodes that should have a downstream neighbour but do not. Expected to be zero. */
     public int anomalies() { return anomalies; }
     public float width(int index) { return widths[index]; }

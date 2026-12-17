@@ -103,7 +103,7 @@ public class TerrainLevels {
     public static int getWaterLevel(int x, int z, int seaLevel, TerrainData terrainData) {
         float river = terrainData.getRiver().get(x, z);
         var terrain = terrainData.getTerrain().get(x, z);
-        return (terrain.isRiver() || terrain.isLake()) && river == 0f ? terrainData.getBaseHeight(x, z) : seaLevel;
+        return (terrain.isRiver() || terrain.isLake() || terrain.isWetland()) && river == 0f ? terrainData.getBaseHeight(x, z) : seaLevel;
     }
 
     public static class Limits {

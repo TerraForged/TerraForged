@@ -72,7 +72,8 @@ public class Atlas {
             float height = sample.heightNoise * levels.maxY;
             if (!Float.isFinite(height) || !Float.isFinite(sample.riverNoise)) throw new AssertionError("Nonfinite terrain");
             int color;
-            if (sample.terrainType.isLake()) color = 0x19a5af;
+            if (sample.terrainType.isWetland()) color = sample.riverNoise == 0 ? 0x3f8f8a : 0x5f7a3c;
+            else if (sample.terrainType.isLake()) color = 0x19a5af;
             else if (sample.terrainType.isRiver()) color = 0x2387e6;
             else if (height < levels.seaLevel) color = 0x2364aa;
             else {
