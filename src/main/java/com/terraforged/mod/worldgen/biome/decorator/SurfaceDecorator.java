@@ -49,6 +49,12 @@ public class SurfaceDecorator {
     public void decoratePost(ChunkAccess chunk, WorldGenRegion region, Generator generator) {
         int seed = Seeds.get(region.getSeed());
         var chunkData = generator.getChunkData(seed, chunk.getPos());
+        if (generator.getNoiseGenerator() instanceof com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise noise) {
+            // The simulation lays its own ground, cliffs included.
+            com.terraforged.mod.worldgen.biome.surface.StrathfallSurface.apply(chunk, seed, noise);
+            return;
+        }
+
         Surface.apply(chunkData, chunk, generator);
     }
 }

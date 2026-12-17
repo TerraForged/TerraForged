@@ -1,0 +1,198 @@
+package com.terraforged.mod.worldgen.biome.surface;
+
+import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
+import com.terraforged.strathfall.world.ChunkPlan;
+import com.terraforged.strathfall.world.Geology;
+import com.terraforged.strathfall.world.Rock;
+import com.terraforged.strathfall.world.Soil;
+import com.terraforged.strathfall.world.Terrain;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.material.Fluids;
+
+/**
+ * Lays the ground the simulation planned over what the biomes' own surface rules left: each column's soil on top,
+ * the soil beneath it, and under that the bedded rock of its province, so that a desert is sand over sandstone, a
+ * badland shows its bands of clay and a volcano is dark to the core. Ice on cold water and the lava of craters are
+ * set here too.
+ */
+public final class StrathfallSurface {
+    /** How far below the ground the rock is given its own stone. Deeper than any cliff in a chunk shows. */
+    private static final int ROCK_DEPTH = 48;
+
+    private static final BlockState[] SOIL = new BlockState[Soil.VALUES.length];
+    private static final BlockState[] ROCK = new BlockState[Rock.values().length];
+    private static final BlockState[] FROST = new BlockState[ChunkPlan.FROSTS];
+
+    static {
+        soil(Blocks.GRASS_BLOCK, Soil.GRASS, Soil.GRASS_DRY, Soil.GRASS_SUNNY, Soil.GRASS_COLD, Soil.GRASS_WET, Soil.GRASS_DEEP);
+        soil(Blocks.DIRT, Soil.DIRT, Soil.DIRT_COLD);
+        soil(Blocks.COARSE_DIRT, Soil.DIRT_DRY);
+        soil(Blocks.MUD, Soil.MUD);
+        soil(Blocks.PACKED_MUD, Soil.MUD_DRY);
+        soil(Blocks.SAND, Soil.SAND, Soil.SAND_WHITE, Soil.GRAVEL_SAND_WHITE);
+        soil(Blocks.RED_SAND, Soil.SAND_RED);
+        soil(Blocks.GRAVEL, Soil.GRAVEL, Soil.GRAVEL_SAND, Soil.PEBBLES, Soil.PEBBLES_FROZEN);
+        soil(Blocks.MOSSY_COBBLESTONE, Soil.GRAVEL_MOSSY);
+        soil(Blocks.SNOW_BLOCK, Soil.SNOW);
+        soil(Blocks.PODZOL, Soil.NEEDLES);
+        soil(Blocks.CLAY, Soil.CLAY_OCEAN, Soil.OOZE);
+        soil(Blocks.TUFF, Soil.ASH);
+        soil(Blocks.BLACKSTONE, Soil.SAND_ASH, Soil.GRAVEL_VOLCANIC);
+        soil(Blocks.MAGMA_BLOCK, Soil.MAGMA, Soil.LAVA_CRUST);
+        soil(Blocks.PACKED_ICE, Soil.ICE);
+        soil(Blocks.BLUE_ICE, Soil.ICE_CLEAR);
+        soil(Blocks.CALCITE, Soil.SALT);
+        soil(Blocks.DIORITE, Soil.SALT_RIM);
+        soil(Blocks.FIRE_CORAL_BLOCK, Soil.CORAL_RED, Soil.CORAL_ORANGE);
+        soil(Blocks.HORN_CORAL_BLOCK, Soil.CORAL_YELLOW, Soil.CORAL_GREEN, Soil.CORAL_LIME);
+        soil(Blocks.BRAIN_CORAL_BLOCK, Soil.CORAL_PINK);
+        soil(Blocks.BUBBLE_CORAL_BLOCK, Soil.CORAL_PURPLE, Soil.CORAL_VIOLET);
+        soil(Blocks.TUBE_CORAL_BLOCK, Soil.CORAL_BLUE, Soil.CORAL_CYAN);
+        soil(Blocks.DEAD_BRAIN_CORAL_BLOCK, Soil.CORAL_WHITE, Soil.CORAL_DEAD);
+        soil(Blocks.MOSS_BLOCK, Soil.MOSS);
+        soil(Blocks.SMOOTH_BASALT, Soil.GRAVEL_BASALT, Soil.BASALT);
+        // Scree and bare rock take the stone of the strata they lie on.
+
+        rock(Blocks.STONE, Rock.STONE);
+        rock(Blocks.DIORITE, Rock.QUARTZITE, Rock.MARBLE);
+        rock(Blocks.DEEPSLATE, Rock.SLATE);
+        rock(Blocks.SMOOTH_BASALT, Rock.BASALT);
+        rock(Blocks.TUFF, Rock.VOLCANIC);
+        rock(Blocks.CALCITE, Rock.CALCITE, Rock.CHALK);
+        rock(Blocks.SANDSTONE, Rock.SANDSTONE, Rock.CLAY_BEIGE);
+        rock(Blocks.RED_SANDSTONE, Rock.SANDSTONE_RED);
+        rock(Blocks.SMOOTH_SANDSTONE, Rock.SANDSTONE_WHITE);
+        rock(Blocks.ANDESITE, Rock.SHALE);
+        rock(Blocks.RED_TERRACOTTA, Rock.CLAY_RED);
+        rock(Blocks.TERRACOTTA, Rock.CLAY_SCARLET);
+        rock(Blocks.ORANGE_TERRACOTTA, Rock.CLAY_ORANGE);
+        rock(Blocks.YELLOW_TERRACOTTA, Rock.CLAY_YELLOW);
+        rock(Blocks.WHITE_TERRACOTTA, Rock.CLAY_WHITE);
+        rock(Blocks.LIGHT_GRAY_TERRACOTTA, Rock.CLAY_GREY);
+        rock(Blocks.PURPLE_TERRACOTTA, Rock.CLAY_PURPLE);
+
+        FROST[ChunkPlan.ICE] = Blocks.ICE.defaultBlockState();
+        FROST[ChunkPlan.ICE_CLEAR] = Blocks.BLUE_ICE.defaultBlockState();
+        FROST[ChunkPlan.ICE_SNOWY] = Blocks.SNOW_BLOCK.defaultBlockState();
+        FROST[ChunkPlan.ICE_GLACIAL] = Blocks.PACKED_ICE.defaultBlockState();
+    }
+
+    private StrathfallSurface() {}
+
+    public static void apply(ChunkAccess chunk, int seed, StrathfallNoise noise) {
+        int minX = chunk.getPos().getMinBlockX();
+        int minZ = chunk.getPos().getMinBlockZ();
+
+        // The plan is found before anything is held, since finding it may wait on a region being simulated.
+        var strata = new Geology.Strata();
+        var pos = new BlockPos.MutableBlockPos();
+        int bottom = chunk.getMinBuildHeight() + 1;
+
+        for (int dz = 0; dz < 16; dz++) {
+            for (int dx = 0; dx < 16; dx++) {
+                int x = minX + dx;
+                int z = minZ + dz;
+                var plan = noise.plan(seed, x, z);
+                int index = noise.planIndex(seed, x, z);
+
+                int ground = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, dx, dz);
+                if (ground < bottom) continue;
+
+                plan.strata(index, strata);
+                // Heights in the plan and in the chunk may sit a block apart; the strata are read at the plan's.
+                int shift = plan.ground[index] - ground;
+
+                int depth = plan.soilDepth[index];
+                int soilFloor = ground - depth;
+                int rockFloor = Math.max(bottom, ground - ROCK_DEPTH);
+
+                for (int y = ground; y >= rockFloor; y--) {
+                    var current = chunk.getBlockState(pos.set(dx, y, dz));
+                    if (current.isAir() || !current.getFluidState().isEmpty()) continue;
+
+                    BlockState state;
+                    if (y > soilFloor) {
+                        state = soil(strata, y == ground ? plan.top[index] : plan.under[index], y + shift);
+                    } else {
+                        state = ROCK[strata.rock(y + shift).ordinal()];
+                    }
+
+                    if (state != current) {
+                        chunk.setBlockState(pos, state, false);
+                    }
+                }
+
+                // Grass does not grow under water or under ice.
+                int surface = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, dx, dz);
+                if (surface > ground && chunk.getBlockState(pos.set(dx, ground, dz)).is(Blocks.GRASS_BLOCK)) {
+                    chunk.setBlockState(pos, Blocks.DIRT.defaultBlockState(), false);
+                }
+
+                freeze(chunk, plan, index, pos, dx, dz, ground, surface);
+                lava(chunk, plan, index, pos, dx, dz, ground, shift);
+            }
+        }
+    }
+
+    private static void freeze(ChunkAccess chunk, ChunkPlan plan, int index, BlockPos.MutableBlockPos pos,
+                               int dx, int dz, int ground, int water) {
+        if (plan.water[index] == Terrain.NO_WATER || water <= ground) return;
+        if (!chunk.getFluidState(pos.set(dx, water, dz)).is(Fluids.WATER)) return;
+
+        // Lips of ice that overhang open water are left out: they need the blocks beside them.
+        int below = plan.iceBelow[index];
+        int above = plan.iceAbove[index];
+        if (below <= 0) return;
+
+        int frost = plan.frost[index];
+        int from = Math.max(ground + 1, water - below + 1);
+        int top = water + above;
+
+        for (int y = from; y <= top; y++) {
+            BlockState state;
+            if (y == top) {
+                state = FROST[frost];
+            } else if (frost == ChunkPlan.ICE_GLACIAL) {
+                state = Math.floorMod(y - water, ChunkPlan.GLACIAL_BANDS) == 2 ? Blocks.BLUE_ICE.defaultBlockState() : Blocks.PACKED_ICE.defaultBlockState();
+            } else {
+                state = Blocks.ICE.defaultBlockState();
+            }
+            chunk.setBlockState(pos.set(dx, y, dz), state, false);
+        }
+    }
+
+    private static void lava(ChunkAccess chunk, ChunkPlan plan, int index, BlockPos.MutableBlockPos pos,
+                             int dx, int dz, int ground, int shift) {
+        int lava = plan.lava[index];
+        if (lava == Terrain.NO_WATER) return;
+
+        for (int y = ground + 1; y <= lava - shift; y++) {
+            if (chunk.getBlockState(pos.set(dx, y, dz)).isAir()) {
+                chunk.setBlockState(pos, Blocks.LAVA.defaultBlockState(), false);
+            }
+        }
+    }
+
+    private static BlockState soil(Geology.Strata strata, byte soil, int y) {
+        var state = SOIL[soil];
+        if (state != null) return state;
+
+        var rock = ROCK[strata.rock(y).ordinal()];
+        if (soil == Soil.SCREE.ordinal() && rock.is(Blocks.STONE)) return Blocks.COBBLESTONE.defaultBlockState();
+
+        return rock;
+    }
+
+    private static void soil(Block block, Soil... soils) {
+        for (var soil : soils) SOIL[soil.ordinal()] = block.defaultBlockState();
+    }
+
+    private static void rock(Block block, Rock... rocks) {
+        for (var rock : rocks) ROCK[rock.ordinal()] = block.defaultBlockState();
+    }
+}

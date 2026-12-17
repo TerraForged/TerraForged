@@ -86,6 +86,12 @@ public class StrathfallNoise implements INoiseGenerator {
         return atlas.region(atlas.regionOf(x), atlas.regionOf(z));
     }
 
+    /** Whether the region a block stands in has been simulated, so that asking about it will not wait. */
+    public boolean ready(int seed, int x, int z) {
+        var atlas = atlas(seed);
+        return atlas.ready(atlas.regionOf(x), atlas.regionOf(z));
+    }
+
     /** The plan holding a block, and never null. See {@link #region} for when it may be called. */
     public ChunkPlan plan(int seed, int x, int z) {
         var atlas = atlas(seed);
