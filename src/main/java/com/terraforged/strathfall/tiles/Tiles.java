@@ -77,7 +77,7 @@ public final class Tiles {
     }
 
     public final Erosion erosion;
-    public final int size;
+    public int size;
     /** Margin simulated round a tile at each level, in blocks, finest level first. */
     public int[] halo = {1024, 2048, 4096, 8192};
     public int[] iterations = {14, 45, 50, 150};
@@ -87,6 +87,19 @@ public final class Tiles {
     public Tiles(final int seed, final Settings settings) {
         this.erosion = new Erosion(seed, settings);
         this.size = settings.mapResolution;
+    }
+
+    /** Time spent, in nanoseconds: for each level its set-up then its simulation, and last the finishing. */
+    public final long[] spent = new long[TOP * 2 + 3];
+
+    public String timings() {
+        final StringBuilder text = new StringBuilder("time in ms:");
+        for (int level = TOP; level >= 0; level--) {
+            text.append(String.format(" level %d set-up %d simulate %d;", level, spent[level * 2] / 1_000_000,
+                    spent[level * 2 + 1] / 1_000_000));
+        }
+
+        return text.append(String.format(" finish %d", spent[TOP * 2 + 2] / 1_000_000)).toString();
     }
 
     /** Margin at a level in that level's cells, kept even so windows sit on whole cells of the level above. */
@@ -103,13 +116,24 @@ public final class Tiles {
     public Raw nested(final int tx, final int tz, final double tableTop) {
         final Raw raw = new Raw(tx, tz);
         Grid parent = null;
+        Object lattice = null;
 
         for (int level = TOP; level >= 0; level--) {
             final int cells = size >> level;
             final int margin = margin(level);
+            final long start = System.nanoTime();
+            if (level == 2) {
+                // The smooth fields are read once, on this level's cells, and the finer levels read between them.
+                lattice = erosion.lattice(new Grid(2, tx * cells - margin, tz * cells - margin, cells + margin * 2,
+                        cells + margin * 2, erosion.cell(2)));
+            }
+
             final Grid grid = erosion.create(level, tx * cells - margin, tz * cells - margin, cells + margin * 2,
-                    cells + margin * 2, parent, parent == null);
+                    cells + margin * 2, parent, parent == null, lattice);
+            final long made = System.nanoTime();
             erosion.simulate(grid, iterations[level], dt[level], tableTop);
+            spent[level * 2] += made - start;
+            spent[level * 2 + 1] += System.nanoTime() - made;
             raw.levels[level] = grid;
             parent = grid;
         }
@@ -181,7 +205,10 @@ public final class Tiles {
     /** A tile simulated on its own nested windows and finished, with nothing shared with its neighbours. */
     public Tile alone(final int tx, final int tz) {
         final long start = System.nanoTime();
-        final Tile tile = finish(nested(tx, tz, calibration.summit * erosion.tableShare()));
+        final Raw raw = nested(tx, tz, calibration.summit * erosion.tableShare());
+        final long simulated = System.nanoTime();
+        final Tile tile = finish(raw);
+        spent[TOP * 2 + 2] += System.nanoTime() - simulated;
         tile.millis = (System.nanoTime() - start) / 1_000_000;
 
         return tile;
@@ -226,6 +253,16 @@ public final class Tiles {
         public final float[] discharge;
         /** Nodes the tiles send water in by that could not be given a way down. */
         public int stranded;
+        /** The seam's heights as simulated, before they were turned into blocks. */
+        public float[] raw;
+
+        boolean holds(final int gi, final int gj) {
+            return gi >= grid.i0 && gj >= grid.j0 && gi < grid.i0 + grid.nx && gj < grid.j0 + grid.nz;
+        }
+
+        int index(final int gi, final int gj) {
+            return (gj - grid.j0) * grid.nx + gi - grid.i0;
+        }
 
         Piece(final Grid grid, final float[] rain, final float[] discharge) {
             this.grid = grid;
@@ -276,19 +313,27 @@ public final class Tiles {
         return source.tile(Math.floorDiv(i, size), Math.floorDiv(j, size));
     }
 
-    /** The seam where four tiles meet at the lattice corner {@code bx, bz}. */
-    public Piece corner(final Source source, final int bx, final int bz) {
-        return piece(source, bx * size - seam, bz * size - seam, seam * 2, seam * 2);
+    /**
+     * The seam where four tiles meet at the lattice corner {@code bx, bz}, made after the four seams that run
+     * into it and pinned to their ends, so it needs them: the western seams of the tiles above and below the
+     * corner and the northern seams of the tiles left and right of it, in any order.
+     */
+    public Piece corner(final Source source, final int bx, final int bz, final Piece... seams) {
+        return piece(source, bx * size - seam - Erosion.RING, bz * size - seam - Erosion.RING,
+                (seam + Erosion.RING) * 2, (seam + Erosion.RING) * 2, true, true, seams);
     }
 
-    /** The seam along the western border of tile {@code tx, tz}, between the corners at its ends. */
+    /**
+     * The seam along the western border of tile {@code tx, tz}, between the corners at its ends. Its long sides
+     * are pinned to the two tiles; its ends are left free, and the corners are fitted to them afterwards.
+     */
     public Piece west(final Source source, final int tx, final int tz) {
-        return piece(source, tx * size - seam, tz * size + seam, seam * 2, size - seam * 2);
+        return piece(source, tx * size - seam, tz * size + seam, seam * 2, size - seam * 2, true, false);
     }
 
     /** The seam along the northern border of tile {@code tx, tz}. */
     public Piece north(final Source source, final int tx, final int tz) {
-        return piece(source, tx * size + seam, tz * size - seam, size - seam * 2, seam * 2);
+        return piece(source, tx * size + seam, tz * size - seam, size - seam * 2, seam * 2, false, true);
     }
 
     /** Iterations of the finest level run over a seam to settle the two tiles' ground into one. */
@@ -300,7 +345,8 @@ public final class Tiles {
      * pinned to the tiles' finished ground, so it meets them exactly. Where a tile drains into the seam through
      * the ring, that water comes in with the catchment the tile counted and is taken on down.
      */
-    private Piece piece(final Source source, final int i0, final int j0, final int nx, final int nz) {
+    private Piece piece(final Source source, final int i0, final int j0, final int nx, final int nz,
+                        final boolean pinX, final boolean pinZ, final Piece... seams) {
         final Calibration cal = calibration;
         final Grid grid = new Grid(0, i0, j0, nx, nz, erosion.cell(0));
         final float[] area = new float[nx * nz];
@@ -308,6 +354,7 @@ public final class Tiles {
         final float[] rain = new float[nx * nz];
         final float[] water = new float[nx * nz];
         final boolean[] entry = new boolean[nx * nz];
+        final boolean[] laid = new boolean[nx * nz];
 
         for (int j = 0; j < nz; j++) {
             for (int i = 0; i < nx; i++) {
@@ -331,8 +378,31 @@ public final class Tiles {
                 final int gi = i0 + i;
                 final int gj = j0 + j;
                 grid.h[index] = Math.max(0.3f, blend(source, gi, gj, (tile, at) -> tile.raw[at]));
-                if (i < Erosion.RING || j < Erosion.RING || i >= nx - Erosion.RING || j >= nz - Erosion.RING) {
+                final boolean ring = (pinX && (i < Erosion.RING || i >= nx - Erosion.RING))
+                        || (pinZ && (j < Erosion.RING || j >= nz - Erosion.RING));
+                if (ring) {
                     grid.pin[index] = true;
+
+                    // Where the ring lies on a seam already made, it is that seam's ground, and its water has
+                    // a way down there, so it can leave by any such node.
+                    Piece made = null;
+                    for (final Piece candidate : seams) {
+                        if (candidate.holds(gi, gj)) {
+                            made = candidate;
+                        }
+                    }
+
+                    if (made != null) {
+                        final int at = made.index(gi, gj);
+                        grid.h[index] = made.raw[at];
+                        area[index] = made.grid.area[at];
+                        blocks[index] = made.grid.h[at];
+                        water[index] = made.discharge[at];
+                        // Its water has a way down within that seam, unless the seam had it leave by this node.
+                        laid[index] = made.grid.rcv[at] >= 0;
+                        continue;
+                    }
+
                     area[index] = blend(source, gi, gj, (tile, at) -> tile.grid.area[at]);
                     blocks[index] = blend(source, gi, gj, (tile, at) -> tile.grid.h[at]);
                     water[index] = blend(source, gi, gj, (tile, at) -> tile.discharge[at]);
@@ -349,6 +419,11 @@ public final class Tiles {
             for (int i = 0; i < nx; i++) {
                 final int index = j * nx + i;
                 if (!grid.pin[index]) continue;
+
+                if (laid[index]) {
+                    exit[index] = true;
+                    continue;
+                }
 
                 final Grid own = owner(source, i0 + i, j0 + j).grid;
                 int at = (j0 + j - own.j0) * own.nx + i0 + i - own.i0;
@@ -380,6 +455,7 @@ public final class Tiles {
         grid.given = area;
         grid.entry = entry;
         erosion.simulate(grid, heal, dt[0], cal.summit * erosion.tableShare());
+        final float[] simulated = grid.h.clone();
 
         for (int index = 0; index < grid.h.length; index++) {
             grid.h[index] = grid.ocean[index] ? 0f
@@ -392,6 +468,7 @@ public final class Tiles {
 
         final Piece piece = new Piece(grid, rain, Erosion.discharge(grid, rain, water));
         piece.stranded = stranded;
+        piece.raw = simulated;
 
         return piece;
     }

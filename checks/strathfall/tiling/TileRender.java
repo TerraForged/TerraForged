@@ -38,6 +38,27 @@ public final class TileRender {
         final Settings settings = settings();
         final Tiles tiles = new Tiles(seed, settings);
         configure(tiles);
+
+        if (mode.equals("land")) {
+            // Land and sea alone, with no simulation: quick to look at while the land field is tuned.
+            final int pixels = 1024;
+            final double span = across * (double) settings.worldSize;
+            final int[] image = new int[pixels * pixels];
+            int land = 0;
+            for (int py = 0; py < pixels; py++) {
+                for (int px = 0; px < pixels; px++) {
+                    final double x = tx0 * (double) settings.worldSize + (px + 0.5) * span / pixels;
+                    final double z = tz0 * (double) settings.worldSize + (py + 0.5) * span / pixels;
+                    final double margin = tiles.erosion.tectonics.landness(x, z) - tiles.erosion.seaThreshold;
+                    image[py * pixels + px] = margin >= 0.0 ? 0x8fae62 : ramp(SEA_RAMP, 0.25 - margin * 2.5);
+                    land += margin >= 0.0 ? 1 : 0;
+                }
+            }
+            System.out.printf("land %.1f%% of this plan%n", 100.0 * land / (pixels * pixels));
+            write(frame(image, pixels, pixels, pixels / (double) across, across), out);
+            return;
+        }
+
         calibrate(tiles, seed);
 
         final Tiles.Tile[][] built = new Tiles.Tile[across][across];
@@ -51,6 +72,9 @@ public final class TileRender {
         }
         System.out.printf("mean %d ms a tile on %d cores%n", total / (across * across), Runtime.getRuntime().availableProcessors());
 
+        System.out.println(tiles.timings());
+        System.out.printf("phases in ms: fill %d route %d order %d erode %d settle %d%n", Erosion.PHASE[0] / 1_000_000,
+                Erosion.PHASE[1] / 1_000_000, Erosion.PHASE[2] / 1_000_000, Erosion.PHASE[3] / 1_000_000, Erosion.PHASE[4] / 1_000_000);
         seams(built, across);
 
         final Plan plan = new Plan(built, across, seed, tx0, tz0);
@@ -63,20 +87,27 @@ public final class TileRender {
             final long start = System.nanoTime();
             int pieces = 0;
             int stranded = 0;
+            final Tiles.Piece[][] west = new Tiles.Piece[across][across];
+            final Tiles.Piece[][] north = new Tiles.Piece[across][across];
             for (int z = 0; z < across; z++) {
                 for (int x = 0; x < across; x++) {
                     if (x > 0) {
-                        stranded += plan.lay(tiles.west(source, tx0 + x, tz0 + z));
+                        west[z][x] = tiles.west(source, tx0 + x, tz0 + z);
+                        stranded += plan.lay(west[z][x]);
                         pieces++;
                     }
                     if (z > 0) {
-                        stranded += plan.lay(tiles.north(source, tx0 + x, tz0 + z));
+                        north[z][x] = tiles.north(source, tx0 + x, tz0 + z);
+                        stranded += plan.lay(north[z][x]);
                         pieces++;
                     }
-                    if (x > 0 && z > 0) {
-                        stranded += plan.lay(tiles.corner(source, tx0 + x, tz0 + z));
-                        pieces++;
-                    }
+                }
+            }
+            for (int z = 1; z < across; z++) {
+                for (int x = 1; x < across; x++) {
+                    stranded += plan.lay(tiles.corner(source, tx0 + x, tz0 + z, west[z - 1][x], west[z][x],
+                            north[z][x - 1], north[z][x]));
+                    pieces++;
                 }
             }
             System.out.printf("%d seam pieces in %d ms, %d entries with no way down%n", pieces, (System.nanoTime() - start) / 1_000_000, stranded);
@@ -188,7 +219,18 @@ public final class TileRender {
                         }
                     }
 
-                    if (rcv[index] < 0 && i > 1 && j > 1 && i < n - 2 && j < n - 2) {
+                    // The corners on the plan's own edge are not made, since they need tiles beyond it.
+                    final int ox = Math.floorMod(i + size / 2, size) - size / 2;
+                    final int oz = Math.floorMod(j + size / 2, size) - size / 2;
+                    final int cx = Math.floorDiv(i + size / 2, size);
+                    final int cz = Math.floorDiv(j + size / 2, size);
+                    final boolean unmade = Math.abs(ox) <= 36 && Math.abs(oz) <= 36
+                            && (cx == 0 || cz == 0 || cx == across || cz == across);
+                    if (rcv[index] < 0 && !unmade && i > 1 && j > 1 && i < n - 2 && j < n - 2) {
+                        if (Boolean.getBoolean("pits")) {
+                            System.out.printf("pit at %d,%d: %d,%d from the nearest borders, height %.2f%n", i, j,
+                                    Math.floorMod(i + size / 2, size) - size / 2, Math.floorMod(j + size / 2, size) - size / 2, h);
+                        }
                         stuck++;
                     }
                 }
@@ -212,7 +254,9 @@ public final class TileRender {
                 final int j = index / n;
                 if (rcv[index] >= 0) {
                     water[rcv[index]] += water[index];
-                } else if (i > 1 && j > 1 && i < n - 2 && j < n - 2) {
+                } else if (i > 1 && j > 1 && i < n - 2 && j < n - 2 && !(Math.abs(Math.floorMod(i + size / 2, size) - size / 2) <= 36
+                        && Math.abs(Math.floorMod(j + size / 2, size) - size / 2) <= 36
+                        && (Math.floorDiv(i + size / 2, size) % across == 0 || Math.floorDiv(j + size / 2, size) % across == 0))) {
                     lost += water[index];
                 }
                 all += cellArea * (0.06f + rain[index]);
@@ -381,6 +425,7 @@ public final class TileRender {
 
     static Settings settings() {
         final Settings settings = new Settings();
+        settings.landFraction = Double.parseDouble(System.getProperty("land", "0.48"));
         settings.seaLevel = 63;
         settings.maxHeight = 383;
         settings.bottom = -64;
@@ -395,6 +440,7 @@ public final class TileRender {
             tiles.halo = Arrays.stream(halo.split(",")).mapToInt(Integer::parseInt).toArray();
         }
 
+        tiles.size = Integer.getInteger("tileCells", tiles.size);
         tiles.heal = Integer.getInteger("heal", tiles.heal);
         tiles.seam = Integer.getInteger("seam", tiles.seam);
 
@@ -406,7 +452,7 @@ public final class TileRender {
 
     /** The fixed figures are measured once for a seed and kept beside the renders. */
     static void calibrate(final Tiles tiles, final int seed) throws Exception {
-        final File file = new File(System.getProperty("calibration", "build/tiling") + "/calibration-" + seed + ".bin");
+        final File file = new File(System.getProperty("calibration", "build/tiling") + "/calibration-" + seed + "-" + tiles.size + ".bin");
         if (file.exists()) {
             try (DataInputStream in = new DataInputStream(new FileInputStream(file))) {
                 final Tiles.Calibration cal = new Tiles.Calibration();

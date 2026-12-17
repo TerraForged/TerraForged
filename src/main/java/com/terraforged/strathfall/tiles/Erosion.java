@@ -6,6 +6,7 @@ import com.terraforged.strathfall.world.Settings;
 import com.terraforged.strathfall.world.Tectonics;
 
 import java.util.Arrays;
+import java.util.PriorityQueue;
 import java.util.stream.IntStream;
 
 /**
@@ -45,6 +46,34 @@ public final class Erosion {
     /** Nodes in from a window's edge that are pinned to the level above. Two of them make one cell of that level. */
     public static final int RING = 2;
     public static final int OUTLET = -1;
+
+    /**
+     * Catchment raised to {@link #AREA_EXPONENT}, read from a table by the top bits of the catchment: its
+     * exponent and eleven bits of its mantissa. Exact to a few parts in ten thousand, the same on every machine,
+     * and many times quicker than the power itself, which the simulation asks for at every node of every step.
+     */
+    private static final int POWER_FROM = (127 + 6) << 11;
+    private static final float[] POWER = new float[(44 - 6) << 11];
+
+    static {
+        for (int index = 0; index < POWER.length; index++) {
+            final float low = Float.intBitsToFloat((index + POWER_FROM) << 12);
+            final float high = Float.intBitsToFloat((index + POWER_FROM + 1) << 12);
+            POWER[index] = (float) Math.pow((low + (double) high) * 0.5, AREA_EXPONENT);
+        }
+    }
+
+    private static double power(final float area) {
+        final int index = (Float.floatToRawIntBits(area) >>> 12) - POWER_FROM;
+
+        return POWER[Math.max(0, Math.min(POWER.length - 1, index))];
+    }
+
+    /** Drainage is routed afresh on every this-many-th step, and kept between. */
+    public static int ROUTE_EVERY = Integer.getInteger("routeEvery", 2);
+
+    /** Nanoseconds spent filling, routing, ordering, eroding and settling. */
+    public static final long[] PHASE = new long[5];
 
     public final int seed;
     public final Settings settings;
@@ -93,18 +122,39 @@ public final class Erosion {
      */
     public Grid create(final int level, final int i0, final int j0, final int nx, final int nz, final Grid parent,
                        final boolean edgeSea) {
+        return create(level, i0, j0, nx, nz, parent, edgeSea, null);
+    }
+
+    /** The smooth fields over a window, for {@link #create} to share between the levels of one tile. */
+    public Object lattice(final Grid window) {
+        return new Lattice(window);
+    }
+
+    /** As above, reading the smooth fields from {@code shared} if it is given and the level is fine enough. */
+    public Grid create(final int level, final int i0, final int j0, final int nx, final int nz, final Grid parent,
+                       final boolean edgeSea, final Object shared) {
         final Grid grid = new Grid(level, i0, j0, nx, nz, cell(level));
 
+        final Lattice lattice = level > Lattice.LEVEL ? null : shared != null ? (Lattice) shared
+                : level < Lattice.LEVEL ? new Lattice(grid) : null;
         IntStream.range(0, nz).parallel().forEach(j -> {
             for (int i = 0; i < nx; i++) {
                 final boolean border = edgeSea && (i == 0 || j == 0 || i == nx - 1 || j == nz - 1);
-                grid.ocean[j * nx + i] = border || tectonics.landness(grid.x(i), grid.z(j)) < seaThreshold;
+                final double x = grid.x(i);
+                final double z = grid.z(j);
+                // Far from any coast the coarse figure is enough to tell land from sea; near one the field is read.
+                double landness = lattice == null ? tectonics.landness(x, z) : lattice.sample(Lattice.LAND, x, z);
+                if (lattice != null && level < Lattice.LEVEL && Math.abs(landness - seaThreshold) < COAST_BAND) {
+                    landness = tectonics.landness(x, z);
+                }
+
+                grid.ocean[j * nx + i] = border || landness < seaThreshold;
             }
         });
 
         drainPonds(grid);
         coastDistance(grid);
-        fields(grid);
+        fields(grid, lattice);
 
         IntStream.range(0, nz).parallel().forEach(j -> {
             for (int i = 0; i < nx; i++) {
@@ -135,8 +185,76 @@ public final class Erosion {
         return grid;
     }
 
-    /** The fields that drive the simulation, read at each land node's place in the world. */
+    /** Landness this close to the sea threshold is read from the field itself, not from the coarse lattice. */
+    private static final double COAST_BAND = 0.06;
+
+    /**
+     * The fields that drive the simulation on the cells of a coarse level of the world's lattice, over a window.
+     * They change over kilometres, so the finer levels read them from here between cells; reading the noise
+     * itself at every fine node costs as much as simulating the window.
+     */
+    private final class Lattice {
+        static final int LEVEL = 2;
+        static final int LAND = 0;
+        static final int UPLIFT = 1;
+        static final int TABLE = 2;
+        static final int HILLS = 3;
+        static final int DOWNS = 4;
+        static final int HARDNESS = 5;
+
+        final double spacing = cell(LEVEL);
+        final int k0;
+        final int l0;
+        final int nx;
+        final int nz;
+        final float[][] fields = new float[6][];
+
+        Lattice(final Grid grid) {
+            this.k0 = (int) Math.floor(grid.x(0) / spacing - 0.5) - 1;
+            this.l0 = (int) Math.floor(grid.z(0) / spacing - 0.5) - 1;
+            this.nx = (int) Math.ceil(grid.x(grid.nx - 1) / spacing - 0.5) + 2 - k0;
+            this.nz = (int) Math.ceil(grid.z(grid.nz - 1) / spacing - 0.5) + 2 - l0;
+            for (int f = 0; f < fields.length; f++) {
+                fields[f] = new float[nx * nz];
+            }
+
+            IntStream.range(0, nz).parallel().forEach(l -> {
+                for (int k = 0; k < nx; k++) {
+                    final double x = (k0 + k + 0.5) * spacing;
+                    final double z = (l0 + l + 0.5) * spacing;
+                    final int index = l * nx + k;
+                    fields[LAND][index] = (float) tectonics.landness(x, z);
+                    fields[UPLIFT][index] = (float) tectonics.uplift(x, z);
+                    fields[TABLE][index] = (float) tectonics.tableland(x, z);
+                    fields[HILLS][index] = (float) tectonics.hillCountry(x, z);
+                    fields[DOWNS][index] = (float) tectonics.downland(x, z);
+                    fields[HARDNESS][index] = (float) geology.hardness(x, z);
+                }
+            });
+        }
+
+        double sample(final int field, final double x, final double z) {
+            final double gx = x / spacing - 0.5 - k0;
+            final double gz = z / spacing - 0.5 - l0;
+            final int a = Math.max(0, Math.min(nx - 2, (int) Math.floor(gx)));
+            final int b = Math.max(0, Math.min(nz - 2, (int) Math.floor(gz)));
+            final double tx = gx - a;
+            final double tz = gz - b;
+            final float[] values = fields[field];
+            final int index = b * nx + a;
+            final double top = values[index] + (values[index + 1] - values[index]) * tx;
+            final double bottom = values[index + nx] + (values[index + nx + 1] - values[index + nx]) * tx;
+
+            return top + (bottom - top) * tz;
+        }
+    }
+
+    /** The fields that drive the simulation, at each land node's place in the world. */
     public void fields(final Grid grid) {
+        fields(grid, grid.level < Lattice.LEVEL ? new Lattice(grid) : null);
+    }
+
+    private void fields(final Grid grid, final Lattice lattice) {
         final int nx = grid.nx;
         final double ramp = settings.worldSize * 0.035;
         final double stripe = settings.cellSize() * 7.0;
@@ -149,17 +267,21 @@ public final class Erosion {
 
                 final double x = grid.x(i);
                 final double z = grid.z(j);
+                final boolean exact = lattice == null;
                 final double inland = 1.0 - Math.exp(-grid.coast[index] / ramp);
-                final double table = tectonics.tableland(x, z);
+                final double table = exact ? tectonics.tableland(x, z) : lattice.sample(Lattice.TABLE, x, z);
                 final double ridged = stripes ? tectonics.ridged(x, z) * (1.0 - table) : 0.0;
-                final double hardness = geology.hardness(x, z) + RIDGE_CONTRAST * ridged * tectonics.ridge(x, z, stripe);
+                final double rock = exact ? geology.hardness(x, z) : lattice.sample(Lattice.HARDNESS, x, z);
+                final double hardness = rock + (ridged > 0.0 ? RIDGE_CONTRAST * ridged * tectonics.ridge(x, z, stripe) : 0.0);
+                final double uplift = exact ? tectonics.uplift(x, z) : lattice.sample(Lattice.UPLIFT, x, z);
 
-                grid.uplift[index] = (float) (tectonics.uplift(x, z) * (0.1 + 0.9 * inland) * (1.0 - table));
+                grid.uplift[index] = (float) (uplift * (0.1 + 0.9 * inland) * (1.0 - table));
                 grid.hardness[index] = (float) Noise.clamp(hardness, 0.05, 1.0);
                 grid.table[index] = (float) table;
-                grid.tableHeight[index] = (float) tectonics.tableHeight(x, z);
-                grid.hills[index] = (float) tectonics.hillCountry(x, z);
-                grid.downs[index] = (float) tectonics.downland(x, z);
+                // A tableland's level goes in steps, which a reading between cells would smear into ramps.
+                grid.tableHeight[index] = table > 0.0 ? (float) tectonics.tableHeight(x, z) : 0f;
+                grid.hills[index] = (float) (exact ? tectonics.hillCountry(x, z) : lattice.sample(Lattice.HILLS, x, z));
+                grid.downs[index] = (float) (exact ? tectonics.downland(x, z) : lattice.sample(Lattice.DOWNS, x, z));
             }
         });
     }
@@ -314,12 +436,18 @@ public final class Erosion {
      */
     public void simulate(final Grid grid, final int iterations, final double dt, final double tableTop) {
         for (int iteration = 0; iteration < iterations; iteration++) {
+            long t = System.nanoTime();
             if (iteration % REFILL_INTERVAL == 0) {
                 fill(grid);
             }
+            PHASE[0] += System.nanoTime() - t; t = System.nanoTime();
 
-            route(grid);
-            order(grid);
+            if (iteration % ROUTE_EVERY == 0 || iteration % REFILL_INTERVAL == 0) {
+                route(grid);
+                PHASE[1] += System.nanoTime() - t; t = System.nanoTime();
+                order(grid);
+                PHASE[2] += System.nanoTime() - t; t = System.nanoTime();
+            }
 
             double top = tableTop;
             if (Double.isNaN(top)) {
@@ -327,9 +455,12 @@ public final class Erosion {
             }
 
             erode(grid, dt, top);
+            PHASE[3] += System.nanoTime() - t;
         }
 
+        final long t = System.nanoTime();
         settle(grid);
+        PHASE[4] += System.nanoTime() - t;
     }
 
     /** Leaves every land node with a way down and its catchment counted. */
@@ -444,78 +575,84 @@ public final class Erosion {
                 drains = (grid.ocean[neighbour] ? 0f : grid.h[neighbour]) < grid.h[index];
             }
 
-            // The lowest neighbour inside is tried first: it needs the shallowest cut.
-            for (int attempt = 0; attempt < 8 && !drains; attempt++) {
-                int best = -1;
-                double bestStep = 0.0;
-                for (int k = 0; k < 8; k++) {
-                    final int ni = i + DX[k];
-                    final int nj = j + DZ[k];
-                    if (!grid.holds(ni, nj)) continue;
-
-                    final int neighbour = nj * nx + ni;
-                    if (grid.pin[neighbour] || grid.ocean[neighbour] || from[neighbour] == -2) continue;
-                    if (best < 0 || grid.h[neighbour] < grid.h[best]) {
-                        best = neighbour;
-                        bestStep = grid.dx * ((k & 1) == 0 ? 1.0 : DIAGONAL);
-                    }
-                }
-
-                if (best < 0) break;
-
-                drains = cut(grid, from, index, best, bestStep);
-                if (!drains) {
-                    // Not this way: its flood came from fixed ground that is too high.
-                    final int kept = from[best];
-                    from[best] = -2;
-                    tried(from, best, kept);
-                }
-            }
-
-            if (!drains) {
+            if (!drains && !channel(grid, index)) {
                 stranded++;
             }
         }
 
-        // Marks left on nodes that were tried and failed are only read above.
         return stranded;
     }
 
-    /** Keeps where a tried node's flood came from, packed below the mark that it failed. */
-    private static void tried(final int[] from, final int node, final int kept) {
-        from[node] = -2;
-    }
-
     /**
-     * Lowers the ground along the way the flood came to {@code first}, so that it falls away from the node
-     * {@code source} beside it. False, with nothing changed, if fixed ground stands in the way.
+     * Cuts a channel from a pinned node that water comes in by to the nearest ground it can fall to: ground
+     * inside already low enough, the sea, or a pinned node water leaves by. "Nearest" counts the rock that has to
+     * be cut away, so the channel goes round high ground where it can. False if there is no such ground.
      */
-    private static boolean cut(final Grid grid, final int[] from, final int source, final int first, final double firstStep) {
+    private static boolean channel(final Grid grid, final int source) {
         final int nx = grid.nx;
+        final int count = nx * grid.nz;
+        final double[] cost = new double[count];
+        final double[] run = new double[count];
+        final int[] back = new int[count];
+        Arrays.fill(cost, Double.MAX_VALUE);
+        Arrays.fill(back, -1);
 
-        for (int pass = 0; pass < 2; pass++) {
-            double target = grid.h[source] - MIN_GRADIENT * firstStep;
-            int node = first;
+        final PriorityQueue<double[]> open = new PriorityQueue<>((p, q) -> Double.compare(p[0], q[0]));
+        cost[source] = 0.0;
+        open.add(new double[] {0.0, source});
+        int end = -1;
 
-            while (true) {
-                if (grid.ocean[node]) {
-                    if (target >= 0.0) break;
-                    return false;
+        while (!open.isEmpty() && end < 0) {
+            final double[] entry = open.poll();
+            final int index = (int) entry[1];
+            if (entry[0] > cost[index]) continue;
+
+            final int i = index % nx;
+            final int j = index / nx;
+            for (int k = 0; k < 8; k++) {
+                final int ni = i + DX[k];
+                final int nj = j + DZ[k];
+                if (!grid.holds(ni, nj)) continue;
+
+                final int neighbour = nj * nx + ni;
+                final double along = run[index] + grid.dx * ((k & 1) == 0 ? 1.0 : DIAGONAL);
+                final double target = grid.h[source] - MIN_GRADIENT * along;
+                final double height = grid.ocean[neighbour] ? 0.0 : grid.h[neighbour];
+                final boolean fixed = grid.ocean[neighbour] || grid.pin[neighbour];
+                if (fixed) {
+                    // Only the sea and nodes water leaves by will do, and only if they are low enough.
+                    final boolean way = grid.ocean[neighbour] || (grid.exit != null && grid.exit[neighbour]);
+                    if (way && height <= target && index != source) {
+                        end = index;
+                        break;
+                    }
+                    continue;
                 }
 
-                if (grid.h[node] <= target) break;
-                if (grid.pin[node] || target <= 0.0) return false;
+                if (target <= 0.0) continue;
 
-                if (pass == 1) {
-                    grid.h[node] = (float) target;
+                if (height <= target) {
+                    back[neighbour] = index;
+                    end = neighbour;
+                    break;
                 }
 
-                final int next = from[node];
-                if (next < 0) return false;
+                final double total = cost[index] + (height - target) + 1e-3;
+                if (total < cost[neighbour]) {
+                    cost[neighbour] = total;
+                    run[neighbour] = along;
+                    back[neighbour] = index;
+                    open.add(new double[] {total, neighbour});
+                }
+            }
+        }
 
-                final boolean diagonal = node % nx != next % nx && node / nx != next / nx;
-                target -= MIN_GRADIENT * grid.dx * (diagonal ? DIAGONAL : 1.0);
-                node = next;
+        if (end < 0) return false;
+
+        for (int node = end; node != source && node >= 0; node = back[node]) {
+            final double target = grid.h[source] - MIN_GRADIENT * run[node];
+            if (run[node] > 0.0 && grid.h[node] > target) {
+                grid.h[node] = (float) target;
             }
         }
 
@@ -701,7 +838,7 @@ public final class Erosion {
             final boolean diagonal = index % nx != receiver % nx && index / nx != receiver / nx;
             final double length = grid.dx * (diagonal ? DIAGONAL : 1.0);
             final double base = grid.ocean[receiver] ? 0.0 : grid.h[receiver];
-            final double factor = erodibility * dt * Math.pow(grid.area[index], AREA_EXPONENT) / length;
+            final double factor = erodibility * dt * power(grid.area[index]) / length;
             final double eroded = (raised + factor * base) / (1.0 + factor);
 
             grid.h[index] = (float) Math.max(eroded, base + MIN_GRADIENT * length);
