@@ -8,23 +8,33 @@ New normal-preset worlds select `watershed_v2`. Existing saved `watershed_v1` an
 
 The same field determines land/sea classification, coarse relief and the heights used to route drainage. Existing terrain assets add local detail; channel carving constrains that detail around the planned waterways. Coasts and rivers do not use separate continent ownership masks. Land can cross any cache boundary, and cache boundaries never become oceans or outlets.
 
-## Bounded global drainage
+## Spill-solved drainage
 
-Drainage nodes are spaced 96 noise-coordinate units apart. Raw terrain heights remain separate from routing elevations. Thirty-two bounded relaxation passes lower routing elevations by at most 24 blocks, with positive globally reproducible resistance costs: each edge costs `0.05 × distance × (resistanceA + resistanceB)`, with node resistance in [0.5, 1.5]. Among strictly descending neighbors, routing selects the lowest Bellman score (neighbor potential plus edge cost), avoiding uniform diagonal route choices. Equal-potential fallback uses canonical global ordering. Every nonterminal edge strictly decreases this potential, so the graph cannot cycle. Ocean nodes and genuine local minima terminate.
+Drainage nodes are spaced 96 noise-coordinate units apart. Each node receives a water level and a tie-breaking order, compared lexicographically. The pair is solved by repeated local minimisation: a node takes the lowest candidate offered by its neighbours, but never drops below its own floor, which is the raw terrain height less a bounded incision of at most 20 blocks and at most half the local relief. Any starting state in which every land node has a strictly lower neighbour keeps that property under this update, so after the solve every reached land node has a strictly lower neighbour and following those links always ends at sea-level water or at a pinned inland sea. Nodes are never left as unplanned sinks; the hydrology check counts them and requires zero.
 
-Flow is a 24-edge upstream estimate: start with one unit of rainfall per land node, then repeatedly add upstream contributions. It is not total catchment discharge, and contributions can leave the horizon downstream. Width interpolation avoids abrupt endpoint changes, but exact mass conservation over arbitrary catchments is not claimed.
+The solve runs on two lattices. A coarse lattice of every fourth node, four-connected, runs 64 passes and reaches roughly 53 km, which is what carries a spill path out of a large depression. The fine lattice, eight-connected, is seeded from the coarse result by exact integer interpolation and refined for 16 passes. Levels are fixed-point integers, so overlapping tiles built independently agree bit for bit. Routing among strictly lower neighbours prefers the lowest ground, with a small resistance term for variety, and a diagonal is only taken toward the lowest corner of its cell so channels cannot cross.
 
-Cached tiles contain a 32-by-32 core and three nodes of sampling halo on each side. Construction evaluates a 62-node halo, sufficient for routing, the 24-step recurrence and lake certification. Shared nodes are computed from the same global field and dependencies, so independently constructed overlapping tiles match bit-for-bit. Construction never requests another tile.
+Where the solved water level sits above the terrain, the depression is a basin. A basin whose flood stays within eight nodes at one exact level, and whose canonical root is selected by hash, becomes a lake at that level. Other basins are filled: the ground is raised to the water level and flattened into a plain. Lowland filled floors are wetland, described below. Lakes and filled basins both spill through their lowest outlet, so rivers continue downstream of them.
 
-The two-generation cache retains at most 64 immutable tiles. Published arrays retain approximately 3.8 MB of primitive payload across 64 tiles before headers; bounded construction uses approximately 0.71 MB of primitive scratch per tile. Active workers may retain additional plans and bounded construction scratch. Per-column lookup uses a thread-local last tile and allocates no lookup keys.
+Rare inland seas are coarse terminal nodes: the lowest land within five coarse steps, with no ocean inside the search radius, a rim at least ten blocks above, and a one-in-four hash. They are the only places a river may end other than the ocean.
 
-Curved channels use shared jittered nodes, flow-aligned tangents clamped to 0.8 node spacing, bounded meanders and distance subdivisions. Candidate coverage includes `STEP × (6.4 / 27)`, approximately 22.76 noise units, for tangent overshoot. Ocean endpoints retain their shore positions. Selected steep reaches concentrate their descent into a short drop; this geometry alone does not establish a continuous falling-water sheet. Endpoint water levels are clamped to sea level before interpolation. No recursive upstream traversal occurs during sampling.
+Flow is an upstream count over a 40-edge horizon combined with chain depth, capped at 800, and never decreases downstream. A node is a river from flow 14. Channel half-width is `(1.2 + 5.8 × sqrt(flow / 800)) × (1 + 0.5 × lowland)` noise units and never decreases downstream. It is not total catchment discharge.
 
-## Conservative terminal lakes
+Cached tiles contain a 32-by-32 core and three nodes of sampling halo on each side. Construction evaluates a 61-node border around that. Elevation samples are cached in shared blocks so neighbouring tiles reuse them. Construction never requests another tile. The two-generation cache retains at most 64 immutable tiles, and per-column lookup uses a thread-local last tile and allocates nothing.
 
-A genuine land sink proposes water four blocks above its routing potential. A bounded sublevel flood accepts it only when its component is enclosed within eight grid steps and contains no lower canonical root. Searches reaching the radius boundary are rejected; the boundary is never treated as a spill or outlet. Canonical roots prevent competing accepted levels in overlapping components.
+## Channels, falls and valleys
 
-Published lake levels take priority over nearby river carving. This certificate applies to the coarse drainage grid, not every saddle in the finer continuous field. These are closed terminal pools, not a general lake-spill solver. Large unresolved depressions remain sinks. No guarantee that every river reaches an ocean is made. The underlying eight-neighbor graph and finite routing horizon remain limitations despite curved rendering and improved outlet routing.
+Curved channels use shared jittered nodes and flow-aligned tangents clamped to 0.8 node spacing. Only the largest tributary at a junction arrives tangentially and widens into its parent; smaller ones keep their own width. The water surface along an edge is level near both ends, over a distance scaled to channel width, so every channel meeting at a node shares that node's level. Drops of 12 blocks or more concentrate most of their descent into a short fall. The bed is cut deep enough below the surface, in proportion to the gradient, that neighbouring water columns always share a face.
+
+Beside the channel the terrain is capped by a valley profile: a floodplain beside wide, gentle reaches, and walls that steepen into a canyon where the channel is cut more than eight blocks below the surrounding ground. A low bank keeps water enclosed where the ground would otherwise be lower. A channel affects columns within 50 noise units. No recursive upstream traversal occurs during sampling.
+
+## Wetlands
+
+Filled basin floors with a water table at or below 100 blocks are wetland. The ground settles to low hummocks just above the water table, and where the four surrounding nodes share one level a smooth noise opens shallow pools at exactly that level, thinning toward the edge of the level floor and absent inside river valleys. Wetland columns carry the wetland terrain type; pools are water columns. The biome sampler maps wetland to swamp in temperate climates and mangrove swamp in tropical ones, leaving other climates unchanged. Classification depends only on the plan and position, so biomes and terrain agree.
+
+## Precision
+
+`ContinentalField` and the river sampler work in double precision, and world columns pass exact coordinates to both. Near the origin the field matches the earlier float implementation to within 0.001 blocks. Terrain detail noise from the existing terrain assets remains single precision.
 
 ## Validation and geography measurements
 
@@ -36,8 +46,14 @@ Sampler atlases include terrain blending and river/lake carving, but exclude ero
 
 The earlier V2 baseline manual checks passed 75 tiles, 34,200 shared-node comparisons including lake levels, three lake fixtures, 102 actual sampler determinism cases and 563 actual pool-water checks. Both loader builds passed. A manual mixed-terrain sampler benchmark observed zero caller-thread allocation on two warmed 100,000-sample passes; this does not measure full chunk generation or asynchronous worker allocations.
 
-## Planning cost
+## Planning cost and current measurements
 
-The final routing increases bounded cold planning work: the isolated diagnostic observed 139.361 ms and 3,090,120 bytes allocated for a cold 1,024-sample sweep across multiple plans, versus 20.466 ms and approximately 680 KB previously. These allocation totals include objects beyond primitive scratch. Warmed passes measured approximately 207/190/185 ms with 624/0/0 caller-thread allocated bytes. The changed terrain mix prevents a direct speedup claim. This does not measure full-server generation or asynchronous worker allocations.
+Measured on one thread with the manual checks, comparing the spill solver against the previous bounded routing on the same machine:
 
-Final weighted-routing diagnostics passed 75 tiles, 34,200 overlapping nodes, 102 sampler cases, 70 transition edges and 11,528 active diagonal edges. Sampled ocean termination changed from 12/28, 8/32 and 6/24 origins to 30/31, 42/45 and 26/30 across the three seeds. Active origin membership changes with flow despite a fixed sampling grid. Longest traced ocean routes were approximately 13.64, 14.12 and 9.10 km. These bounded samples do not establish universal ocean access.
+- Planning one tile: about 14 ms beside already planned tiles, about 31 ms for an isolated first tile, 2.65 MB allocated. Previously 18.5 ms. A tile covers about 171,000 chunks at normal preset scale.
+- Warm column sample on mixed fixtures: about 1.6 µs, of which continent and river work is about 0.58 µs. Previously about 1.8 µs.
+- Chunk noise stage: 2.0 to 3.1 ms per chunk without erosion and 26 to 29 ms with erosion, the same as the previous routing within noise. Erosion dominates.
+
+Full-server generation speed has not been measured.
+
+Three-seed checks at this revision: 75 tiles and 34,200 overlapping nodes identical; 243 tiles with every land node reached, every river ending at the ocean or an inland sea (one inland sea across the three seeds) and no unplanned sinks; 2,958 transition edges and 1,279 junctions with no upward water step and no spread in junction level; no crossing channels; 120 steepest falls walked block by block with no pair of neighbouring water columns failing to share a face; wetlands on 0.4% to 3.8% of land nodes with no leaking pool.

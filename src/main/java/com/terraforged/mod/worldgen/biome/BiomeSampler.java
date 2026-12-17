@@ -85,6 +85,15 @@ public class BiomeSampler extends IBiomeSampler.Sampler implements IBiomeSampler
             };
         }
 
+        if (sample.terrainType.isWetland()) {
+            // Marsh on a filled basin floor: swamp where the climate allows one, otherwise the local biome.
+            return switch (biomeType) {
+                case TROPICAL_RAINFOREST, SAVANNA -> biomeMapManager.get(Biomes.MANGROVE_SWAMP);
+                case TEMPERATE_RAINFOREST, TEMPERATE_FOREST, GRASSLAND, STEPPE -> biomeMapManager.get(Biomes.SWAMP);
+                default -> input;
+            };
+        }
+
         if ((sample.terrainType.isRiver() || sample.terrainType.isLake()) && sample.riverNoise == 0) {
             return biomeType == BiomeType.TUNDRA ? biomeMapManager.get(Biomes.FROZEN_RIVER) : biomeMapManager.get(Biomes.RIVER);
         }

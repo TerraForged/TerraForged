@@ -144,3 +144,16 @@ Both saved snapshots contain six falling-water blocks (`level=8`) near the drop,
 The matching manual diagnostics passed 75 tiles, 34,200 overlapping nodes, 102 sampler cases, 70 transition edges and 11,528 active diagonal edges. All 201 sampled points along the selected largest drop were rivers with nonincreasing water elevations. Transition fixtures had zero inland dry gaps; non-river samples were actual ocean. See [the manual checks](../checks/continental/README.md) for regional outlet metrics and benchmark limitations.
 
 Final artifacts: NeoForge SHA-256 `96e6fc817885c26d8bfd4ed7c58b48c87532016969177866d11c29f5282048a7`; Fabric `91560f31ba4a3dfe5990093f500f927803de02e625daa79cce79a5dd3eb25d5f`. Logs are `/workspace/scratch/{neoforge,fabric}-river-mode3-driver.log`; saved-state inspection scripts are `/workspace/scratch/inspect-mode3-falling-water.py` and `/workspace/scratch/inspect-river-mode3-columns.py`. All validation servers stopped.
+
+## Spill-solved rivers, wetlands and precision
+
+Drainage is now solved so that every river reaches the ocean or a rare inland sea, as described in [continuous generation](continental-generation.md). Manual checks on seeds 846731092, -17359241 and 0:
+
+- `--hydrology`, 81 tiles per seed: no unreached land node, no unplanned sink, no river ending on dry land; flow and width never decrease and water level never rises downstream. Sources reaching the ocean: 881 of 945, 735 of 735 and 590 of 590, with the remaining 64 ending in the single inland sea.
+- `--transitions`: 2,958 lake and confluence edges and 1,279 junctions, no upward step, no spread in water level across a junction, no inland dry gap.
+- `--geometry`: the 40 steepest falls per seed walked block by block, about 48,000 neighbouring column pairs, none failing to share a water face.
+- `--crossings`: no crossing channels. `--check`: 34,200 overlapping nodes identical, four basin fixtures. `--sampler`: 102 cases.
+- `--wetlands`: wetland on 3.8%, 0.4% and 1.4% of land nodes; sampled marsh pools always enclosed.
+- `--precision`: the double-precision field matches the float implementation within 0.001 blocks near the origin and has no repeated steps at 29 million blocks, where the float reference has 2,201.
+- `--plan-benchmark` and `--chunk-benchmark`: see the measurements in the generation document. No full-server run was made.
+

@@ -14,6 +14,7 @@ case "$mode" in
 --hydrology) main=Hydrology ;;
 --precision) main=FieldPrecision ;;
 --plan-benchmark) main=PlanBenchmark ;;
+--wetlands) main=Wetlands ;;
 --chunk-benchmark) main=ChunkBenchmark ;;
 --crossings) main=Crossings ;;
 --geometry) main=Geometry ;;

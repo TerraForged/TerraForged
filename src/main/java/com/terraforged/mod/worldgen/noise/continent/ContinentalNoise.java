@@ -9,6 +9,7 @@ import com.terraforged.mod.worldgen.noise.NoiseSample;
 import com.terraforged.mod.worldgen.noise.continent.continental.ContinentalField;
 import com.terraforged.mod.worldgen.noise.continent.continental.DrainagePlanner;
 import com.terraforged.mod.worldgen.noise.continent.continental.DrainageTile;
+import com.terraforged.mod.util.MathUtil;
 import com.terraforged.mod.worldgen.terrain.TerrainLevels;
 
 public final class ContinentalNoise implements IContinentNoise {
@@ -105,7 +106,49 @@ public final class ContinentalNoise implements IContinentNoise {
             return;
         }
 
-        if (!plan.nearRiver(corner)) return;
+        // Wetland: the lowland floor of a sediment-filled basin becomes a mosaic of low hummocks and shallow
+        // pools at the water table. It depends only on the plan and the column position, never on the
+        // terrain height passed in, so biome sampling sees the same wetland as terrain generation.
+        float wet = 0;
+        float table = 0;
+        boolean flat = true;
+        for (int dz = 0; dz <= 1; dz++) {
+            for (int dx = 0; dx <= 1; dx++) {
+                int node = corner + dz * DrainageTile.SIZE + dx;
+                if (!plan.wetland(node)) {
+                    flat = false;
+                    continue;
+                }
+                float weight = (dx == 0 ? 1 - tx : tx) * (dz == 0 ? 1 - tz : tz);
+                wet += weight;
+                table += weight * plan.waterLevel(node);
+                if (plan.level(node) != plan.level(corner)) flat = false;
+            }
+        }
+        boolean pool = false;
+        float poolBed = 0;
+        if (wet > 0) {
+            table = table / wet + shift;
+            float blend = wet * wet * (3 - 2 * wet);
+            float marsh = marshNoise(seed, x, z);
+            float surface = table + 0.3f + 2.2f * Math.max(0, marsh - POOL_SHARE);
+            // Never below the water table, so pools are enclosed by land wherever the marsh ends.
+            height += blend * (Math.max(Math.min(height, surface), table + 0.3f) - height);
+            if (flat) {
+                // Pools thin out toward any side where the level marsh floor ends.
+                float share = POOL_SHARE * poolTaper(plan, corner, tx, tz);
+                if (marsh < share) {
+                    pool = true;
+                    poolBed = table - 1.1f - 1.4f * (share - marsh) / POOL_SHARE;
+                }
+            }
+            if (blend > 0.5f) sample.terrainType = TerrainType.WETLAND;
+        }
+
+        if (!plan.nearRiver(corner)) {
+            finish(sample, height, 1, pool, table, poolBed);
+            return;
+        }
         float frequency = levels.noiseLevels.frequency;
         float carved = height;
         float bank = Float.NEGATIVE_INFINITY;
@@ -180,8 +223,56 @@ public final class ContinentalNoise implements IContinentNoise {
             sample.terrainType = TerrainType.RIVER;
             return;
         }
-        sample.heightNoise = Math.max(carved, bank) / levels.maxY;
+        finish(sample, Math.max(carved, bank), mask, pool, table, poolBed);
+    }
+
+    /** Writes a column that holds no channel or lake water. Marsh pools stay clear of every river valley. */
+    private void finish(NoiseSample sample, float height, float mask, boolean pool, float table, float poolBed) {
+        if (pool && mask >= 1) {
+            sample.heightNoise = Math.min(height, poolBed) / levels.maxY;
+            sample.baseNoise = (table - levels.seaLevel) / levels.baseHeight;
+            sample.riverNoise = 0;
+            return;
+        }
+        sample.heightNoise = height / levels.maxY;
         sample.riverNoise = mask;
+    }
+
+    private static float poolTaper(DrainageTile plan, int corner, float tx, float tz) {
+        float nearest = 1;
+        for (int dz = -1; dz <= 1; dz++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if ((dx | dz) == 0 || plan.marshCell(corner + dz * DrainageTile.SIZE + dx)) continue;
+                float ex = dx < 0 ? tx : dx > 0 ? 1 - tx : 0;
+                float ez = dz < 0 ? tz : dz > 0 ? 1 - tz : 0;
+                nearest = Math.min(nearest, (float) Math.sqrt(ex * ex + ez * ez) / 0.35f);
+            }
+        }
+        return nearest * nearest * (3 - 2 * nearest);
+    }
+
+    /** Share of a level marsh floor that is open water. */
+    private static final float POOL_SHARE = 0.38f;
+
+    /** Smooth 0..1 noise with features of roughly 20 and 7 noise units, for marsh pools and hummocks. */
+    private static float marshNoise(int seed, double x, double z) {
+        return 0.7f * valueNoise(seed + 55217, x / 20.0, z / 20.0) + 0.3f * valueNoise(seed + 90173, x / 7.0, z / 7.0);
+    }
+
+    private static float valueNoise(int seed, double x, double z) {
+        double fx = Math.floor(x);
+        double fz = Math.floor(z);
+        int ix = (int) (long) fx;
+        int iz = (int) (long) fz;
+        float tx = (float) (x - fx);
+        float tz = (float) (z - fz);
+        tx = tx * tx * (3 - 2 * tx);
+        tz = tz * tz * (3 - 2 * tz);
+        float a = MathUtil.rand(MathUtil.hash(seed, ix, iz));
+        float b = MathUtil.rand(MathUtil.hash(seed, ix + 1, iz));
+        float c = MathUtil.rand(MathUtil.hash(seed, ix, iz + 1));
+        float d = MathUtil.rand(MathUtil.hash(seed, ix + 1, iz + 1));
+        return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz;
     }
 
     /** Largest distance, in noise units, at which a channel affects a column. Bounded by the 5x5 node scan. */
