@@ -3,8 +3,8 @@
     "minecraft:overworld": {
       "type": "terraforged:overworld",
       "generator": {
+        "continent": "strathfall",
         "type": "terraforged:generator",
-        "continent": "watershed_v2",
         "levels": {
           "auto_scale": true,
           "base_height": 128,
