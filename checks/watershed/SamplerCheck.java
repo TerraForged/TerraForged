@@ -53,7 +53,37 @@ public class SamplerCheck {
             }
             for (Future<Void> result : workers.invokeAll(tasks)) result.get();
         }
+        lakeSpills(generator);
         System.out.println("actualSamplerCases=" + points.size() + " freshReversePressureConcurrent=passed shearRoundtrip=passed");
+    }
+
+    private static void lakeSpills(NoiseGenerator generator) {
+        var adapter = (WatershedContinentNoise) generator.getContinent();
+        var planner = new com.terraforged.mod.worldgen.noise.continent.watershed.WatershedPlanner(8192);
+        var levels = generator.getTerrainLevels();
+        NoiseSample sample = new NoiseSample();
+        int checks = 0;
+        for (int seed : new int[]{846731092, -17359241}) {
+            var plan = planner.get(seed, 0, 0);
+            for (int i = 0; i < plan.count(); i++) {
+                float inputX = (float) adapter.inverseX(seed, plan.x(i) + plan.step() * .31, plan.z(i) + plan.step() * .47);
+                float inputZ = (float) adapter.inverseZ(seed, plan.x(i) + plan.step() * .31, plan.z(i) + plan.step() * .47);
+                double x = adapter.forwardX(seed, inputX, inputZ);
+                double z = adapter.forwardZ(seed, x, inputZ);
+                float spill = plan.lakeLevel(x, z);
+                if (!Float.isFinite(spill)) continue;
+                for (float ground : new float[]{80, 400}) {
+                    adapter.sampleContinent(seed, inputX, inputZ, sample);
+                    sample.heightNoise = ground / levels.maxY;
+                    adapter.sampleRiver(seed, inputX, inputZ, sample);
+                    float actual = sample.baseNoise * levels.baseHeight + levels.seaLevel;
+                    if (Math.abs(actual - (spill + levels.seaLevel - 63)) > .0001f) throw new AssertionError("Adapter changed exact lake spill");
+                    checks++;
+                }
+            }
+        }
+        if (checks == 0) throw new AssertionError("Vacuous lake regression");
+        System.out.println("adapterLakeSpillCases=" + checks);
     }
 
     private static void check(NoiseGenerator generator, int[] point, String expected) {
