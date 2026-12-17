@@ -120,6 +120,15 @@ public final class DrainageTile {
     /** Depth by which a basin that is not a lake is filled with ground up to its water level. */
     public float fill(int index) { return fill[index]; }
 
+    /**
+     * Surface a column's ground is raised to where it lies lower: the solved water level, or the node's own
+     * ground where that is ocean or lake, which are not filled.
+     */
+    public float basinLevel(int index) {
+        if (ocean(index) || level[index] == DrainagePlanner.UNREACHED || Float.isFinite(lakeLevels[index])) return height[index];
+        return waterLevel(index);
+    }
+
     /** Highest water table, in field blocks, at which a filled basin floor is marsh rather than dry plain. */
     public static final float WETLAND_LIMIT = 100;
 

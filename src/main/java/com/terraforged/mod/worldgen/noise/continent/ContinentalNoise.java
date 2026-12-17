@@ -84,8 +84,11 @@ public final class ContinentalNoise implements IContinentNoise {
         float tx = (float) (x / DrainageTile.STEP - gx);
         float tz = (float) (z / DrainageTile.STEP - gz);
         int corner = plan.index(gx, gz);
-        float fill = (plan.fill(corner) * (1 - tx) + plan.fill(corner + 1) * tx) * (1 - tz)
-                + (plan.fill(corner + DrainageTile.SIZE) * (1 - tx) + plan.fill(corner + DrainageTile.SIZE + 1) * tx) * tz;
+        // The basin surface is interpolated between nodes and compared with the continuous ground, so a
+        // basin's shore follows the terrain contour instead of the node grid.
+        float basin = (plan.basinLevel(corner) * (1 - tx) + plan.basinLevel(corner + 1) * tx) * (1 - tz)
+                + (plan.basinLevel(corner + DrainageTile.SIZE) * (1 - tx) + plan.basinLevel(corner + DrainageTile.SIZE + 1) * tx) * tz;
+        float fill = Math.max(0, basin - ground);
         if (fill > 0) {
             // Sediment-filled basin: raise the ground to the water table and flatten local detail.
             float flat = Math.min(1, fill * 0.25f);
@@ -127,14 +130,18 @@ public final class ContinentalNoise implements IContinentNoise {
         }
         boolean pool = false;
         float poolBed = 0;
-        if (wet > 0) {
+        if (wet > 0 && fill > 0) {
             table = table / wet + shift;
-            float blend = wet * wet * (3 - 2 * wet);
+            // The marsh occupies the part of the basin floor that lay below the water table.
+            float inside = Math.min(1, fill / 1.5f);
+            float blend = wet * wet * (3 - 2 * wet) * inside * inside * (3 - 2 * inside);
             float marsh = marshNoise(seed, x, z);
             float surface = table + 0.3f + 2.2f * Math.max(0, marsh - POOL_SHARE);
-            // Never below the water table, so pools are enclosed by land wherever the marsh ends.
-            height += blend * (Math.max(Math.min(height, surface), table + 0.3f) - height);
-            if (flat) {
+            height += blend * (Math.min(height, surface) - height);
+            // Never below the water table near pools, so they are enclosed wherever the marsh ends.
+            float guard = Math.min(1, wet * 4) * Math.min(1, fill * 2);
+            height += guard * (Math.max(height, table + 0.3f) - height);
+            if (flat && fill >= 1.5f) {
                 // Pools thin out toward any side where the level marsh floor ends.
                 float share = POOL_SHARE * poolTaper(plan, corner, tx, tz);
                 if (marsh < share) {
