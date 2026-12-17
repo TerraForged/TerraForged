@@ -29,6 +29,16 @@ public final class ChunkPlan {
     public static final byte COLD = 2;
     public static final byte VOLCANIC = 3;
 
+    /** Landforms of {@link #form}: none of note, badlands, marsh, sand sea, salt flat, karst, mesa and lava. */
+    public static final byte FORM_NONE = 0;
+    public static final byte FORM_BADLAND = 1;
+    public static final byte FORM_MARSH = 2;
+    public static final byte FORM_DUNES = 3;
+    public static final byte FORM_SALT = 4;
+    public static final byte FORM_KARST = 5;
+    public static final byte FORM_MESA = 6;
+    public static final byte FORM_LAVA = 7;
+
     public enum Habitat {
         OCEAN,
         SHORE,
@@ -106,6 +116,11 @@ public final class ChunkPlan {
     /** {@link Plant} ordinal of the plant floating on the water, in the block above it, or {@link #NO_COVER}. */
     public final byte[] afloat = new byte[AREA];
     public final byte[] habitat = new byte[AREA];
+    /** Mean temperature in deg C and the moisture what grows there feels, see {@link MacroMap#moisture}. */
+    public final float[] temperature = new float[AREA];
+    public final float[] moisture = new float[AREA];
+    /** The landform a column is part of, one of the FORM constants, for whoever names the country it lies in. */
+    public final byte[] form = new byte[AREA];
     /** The climate of each column's country: one of the ZONE constants, which chooses its weather and sounds. */
     public final byte[] zone = new byte[AREA];
     public final int[] tint = new int[AREA];
