@@ -1,0 +1,239 @@
+package com.terraforged.strathfall.world;
+
+/** Tunable world parameters. All distances are in blocks unless stated otherwise. */
+public final class Settings {
+    public static final int MIN_RESOLUTION = 128;
+    public static final int MAX_RESOLUTION = 4096;
+    /** Beyond this, single-precision heights can no longer hold the minimum downstream gradient. */
+    public static final int MAX_RELIEF = 2048;
+
+    /** Side length of the finite world. The world is centred on the origin and surrounded by ocean. */
+    public int worldSize = 16384;
+    /** Simulation cells per side. Must be a multiple of 4. Memory and build time grow with its square. */
+    public int mapResolution = 1024;
+
+    public int seaLevel = 100;
+    /** Typical elevation of inland lowlands above sea level. */
+    public int baseHeight = 25;
+    /** Y of the highest peaks. */
+    public int maxHeight = 420;
+    /** Depth of the abyssal ocean floor below sea level. */
+    public int oceanDepth = 72;
+    /**
+     * Height above sea level of the tallest tablelands; lower ones stand at about 0.4 and 0.7 of it. This,
+     * VolcanoHeight and HillHeight are each held to a share of the relief, so mountains stay the tallest things
+     * in a low world.
+     */
+    public int plateauHeight = 60;
+    /** Height of the fells of hill country above the valleys between them. */
+    public int hillHeight = 30;
+    /** Height of the tallest volcanic cones above the ground they stand on. */
+    public int volcanoHeight = 100;
+    /** Lowest generated Y; a bedrock floor sits here. */
+    public int bottom = 0;
+
+    public double landFraction = 0.36;
+    /** Horizontal multipliers on continent, mountain-range and local-detail feature sizes. */
+    public double continentScale = 1.0;
+    public double mountainScale = 1.0;
+    public double detailScale = 1.0;
+
+    /** Higher values make more of the drainage network carry visible water. */
+    public double riverDensity = 1.0;
+    public double riverWidth = 1.0;
+
+    /** Sea-level temperature (deg C) at the northern (-Z) and southern (+Z) world edges. */
+    public double temperatureNorth = -9.0;
+    public double temperatureSouth = 31.0;
+    public double rainfall = 1.0;
+    /** How closely trees stand within woodland. */
+    public double treeDensity = 0.8;
+    /** How much of the land that could grow forest actually does; the rest stays open. */
+    public double forestCover = 1.0;
+    /** Side in blocks of the cells that each hold at most one small ruin or Yeti camp; 0 places none. */
+    public int minorStructureSpacing = 512;
+    /** Side in blocks of the cells that each hold at most one outpost, challenge, temple or wreck; 0 places none. */
+    public int structureSpacing = 768;
+    /** Side in blocks of the cells that each hold at most one settlement; 0 places none. */
+    public int settlementSpacing = 1200;
+    /** Side in blocks of the cells that each hold at most one dungeon; 0 places none. */
+    public int dungeonSpacing = 512;
+    /** How many natural caves there are, as a multiple of the usual; 0 places none. */
+    public double caveDensity = 1.0;
+    /**
+     * Chance that a cave entrance cell with no hillside for an adit takes a decline into its level ground instead;
+     * 0 places only adits.
+     */
+    public double caveDeclineChance = 0.4;
+    /** Side in blocks of the cells that each hold at most one way down into the caves; 0 places none. */
+    public int caveEntranceSpacing = 100;
+    /**
+     * How far spawn keeps from the reach of any volcano, in blocks, and from lava fields a quarter as far; 0 for no
+     * distance. Where no spawn that far off suits, the distance is relaxed.
+     */
+    public int spawnVolcanoDistance = 2000;
+
+    /** A copy that can be changed without touching this one. */
+    public Settings copy() {
+        final Settings copy = new Settings();
+        copy.worldSize = worldSize;
+        copy.mapResolution = mapResolution;
+        copy.seaLevel = seaLevel;
+        copy.baseHeight = baseHeight;
+        copy.maxHeight = maxHeight;
+        copy.oceanDepth = oceanDepth;
+        copy.plateauHeight = plateauHeight;
+        copy.hillHeight = hillHeight;
+        copy.volcanoHeight = volcanoHeight;
+        copy.bottom = bottom;
+        copy.landFraction = landFraction;
+        copy.continentScale = continentScale;
+        copy.mountainScale = mountainScale;
+        copy.detailScale = detailScale;
+        copy.riverDensity = riverDensity;
+        copy.riverWidth = riverWidth;
+        copy.temperatureNorth = temperatureNorth;
+        copy.temperatureSouth = temperatureSouth;
+        copy.rainfall = rainfall;
+        copy.treeDensity = treeDensity;
+        copy.forestCover = forestCover;
+        copy.minorStructureSpacing = minorStructureSpacing;
+        copy.structureSpacing = structureSpacing;
+        copy.settlementSpacing = settlementSpacing;
+        copy.dungeonSpacing = dungeonSpacing;
+        copy.caveDensity = caveDensity;
+        copy.caveDeclineChance = caveDeclineChance;
+        copy.caveEntranceSpacing = caveEntranceSpacing;
+        copy.spawnVolcanoDistance = spawnVolcanoDistance;
+
+        return copy;
+    }
+
+    public Settings validate() {
+        if (mapResolution < MIN_RESOLUTION || mapResolution > MAX_RESOLUTION || (mapResolution & 3) != 0) {
+            throw new IllegalArgumentException("MapResolution must be a multiple of 4 in 128..4096");
+        }
+
+        if (worldSize < mapResolution * 4 || worldSize > mapResolution * 64) {
+            throw new IllegalArgumentException("WorldSize must be 4..64 blocks per map cell");
+        }
+
+        if (maxHeight < seaLevel + baseHeight + 32) {
+            throw new IllegalArgumentException("MaxHeight must be at least 32 above SeaLevel + BaseHeight");
+        }
+
+        if (seaLevel - oceanDepth <= bottom) {
+            throw new IllegalArgumentException("SeaLevel - OceanDepth must be above Bottom");
+        }
+
+        if (landFraction < 0.05 || landFraction > 0.9) {
+            throw new IllegalArgumentException("LandFraction must be 0.05..0.9");
+        }
+
+        if (maxHeight - seaLevel > MAX_RELIEF) {
+            throw new IllegalArgumentException("MaxHeight must be within " + MAX_RELIEF + " of SeaLevel");
+        }
+
+        if (oceanDepth < 8) {
+            throw new IllegalArgumentException("OceanDepth must be at least 8");
+        }
+
+        if (plateauHeight < 0 || volcanoHeight < 0 || hillHeight < 0) {
+            throw new IllegalArgumentException("PlateauHeight, VolcanoHeight and HillHeight must not be negative");
+        }
+
+        requireScale("ContinentScale", continentScale);
+        requireScale("MountainScale", mountainScale);
+        requireScale("DetailScale", detailScale);
+        requireScale("RiverDensity", riverDensity);
+        requireScale("RiverWidth", riverWidth);
+
+        if (!(rainfall >= 0.0 && rainfall <= 4.0) || !(treeDensity >= 0.0 && treeDensity <= 4.0)) {
+            throw new IllegalArgumentException("Rainfall and TreeDensity must be 0..4");
+        }
+
+        if (!(forestCover >= 0.0 && forestCover <= 3.0)) {
+            throw new IllegalArgumentException("ForestCover must be 0..3");
+        }
+
+        if (minorStructureSpacing != 0 && minorStructureSpacing < Structures.MIN_MINOR_SPACING) {
+            throw new IllegalArgumentException("MinorStructureSpacing must be 0 or at least "
+                    + Structures.MIN_MINOR_SPACING);
+        }
+
+        if (structureSpacing != 0 && structureSpacing < Structures.MIN_SPACING
+                || settlementSpacing != 0 && settlementSpacing < Structures.MIN_SPACING) {
+            throw new IllegalArgumentException("StructureSpacing and SettlementSpacing must be 0 or at least "
+                    + Structures.MIN_SPACING);
+        }
+
+        if (dungeonSpacing != 0 && dungeonSpacing < 2 * Structures.DUNGEON_REACH + 64) {
+            throw new IllegalArgumentException("DungeonSpacing must be 0 or at least " + (2 * Structures.DUNGEON_REACH + 64));
+        }
+
+        if (!(caveDensity >= 0.0 && caveDensity <= 2.0)) {
+            throw new IllegalArgumentException("CaveDensity must be 0..2");
+        }
+
+        if (!(caveDeclineChance >= 0.0 && caveDeclineChance <= 1.0)) {
+            throw new IllegalArgumentException("CaveDeclineChance must be 0..1");
+        }
+
+        if (caveEntranceSpacing != 0 && caveEntranceSpacing < 64) {
+            throw new IllegalArgumentException("CaveEntranceSpacing must be 0 or at least 64");
+        }
+
+        if (spawnVolcanoDistance < 0 || spawnVolcanoDistance > 8000) {
+            throw new IllegalArgumentException("SpawnVolcanoDistance must be 0..8000");
+        }
+
+        return this;
+    }
+
+    private static void requireScale(final String name, final double value) {
+        if (!(value >= 0.1 && value <= 10.0)) {
+            throw new IllegalArgumentException(name + " must be 0.1..10");
+        }
+    }
+
+    public double cellSize() {
+        return (double) worldSize / mapResolution;
+    }
+
+    public double halfSize() {
+        return worldSize * 0.5;
+    }
+
+    /** Blocks between sea level and the highest peaks. */
+    public double relief() {
+        return maxHeight - seaLevel;
+    }
+
+    /** PlateauHeight as applied: no more than 0.3 of the relief. */
+    public double plateauRise() {
+        return Math.min(plateauHeight, relief() * 0.3);
+    }
+
+    /** HillHeight as applied: no more than 0.12 of the relief. */
+    public double hillRise() {
+        return Math.min(hillHeight, relief() * 0.12);
+    }
+
+    /** VolcanoHeight as applied: no more than 0.4 of the relief. */
+    public double volcanoRise() {
+        return Math.min(volcanoHeight, relief() * 0.4);
+    }
+
+    /** Strength of block-scale crags, reduced in low-relief worlds so detail stays in proportion. */
+    public double detailStrength() {
+        return Math.max(0.45, Math.min(1.5, relief() / 540.0));
+    }
+
+    /**
+     * Height above sea level that the simulated map may reach. The margin below {@link #relief()} is what
+     * block-scale detail can add on top, so summits never have to be cut off at MaxHeight.
+     */
+    public double summit() {
+        return relief() - 4.0 - 14.0 * detailStrength();
+    }
+}

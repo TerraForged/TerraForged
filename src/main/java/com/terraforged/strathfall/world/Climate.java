@@ -1,0 +1,42 @@
+package com.terraforged.strathfall.world;
+
+/** Temperature model: a north-south gradient cooled by altitude. Precipitation lives on the {@link MacroMap}. */
+public final class Climate {
+    /** Total cooling between sea level and the highest configured peaks, in deg C. */
+    private static final double SUMMIT_COOLING = 30.0;
+    /** Regions run this much warmer or colder than their latitude and height alone would make them, at most. */
+    public static final double REGIONAL = 2.5;
+
+    private Climate() {}
+
+    public static double seaLevelTemperature(final Settings settings, final double z) {
+        final double t = Noise.clamp((z + settings.halfSize()) / settings.worldSize, 0.0, 1.0);
+        return Noise.lerp(settings.temperatureNorth, settings.temperatureSouth, t);
+    }
+
+    /** The temperature latitude and height alone give a place; the real one lies within {@link #REGIONAL} of it. */
+    public static double zonalTemperature(final Settings settings, final double z, final double heightAboveSea) {
+        final double cooling = Math.max(0.0, heightAboveSea) * SUMMIT_COOLING / settings.relief();
+
+        return seaLevelTemperature(settings, z) - cooling;
+    }
+
+    /** How much warmer or colder than its latitude and height a place runs, in deg C. */
+    public static double regional(final int seed, final double x, final double z) {
+        return REGIONAL * Noise.fbm(seed + 91, x / 1900.0, z / 1900.0, 3, 0.5);
+    }
+
+    /** Mean temperature in deg C at a position and height above sea level. */
+    public static double temperature(final Settings settings, final int seed, final double x, final double z,
+                                     final double heightAboveSea) {
+        return temperature(settings, z, regional(seed, x, z), heightAboveSea);
+    }
+
+    /** As above, for a caller that already has the place's {@link #regional} term. */
+    public static double temperature(final Settings settings, final double z, final double regional,
+                                     final double heightAboveSea) {
+        final double cooling = Math.max(0.0, heightAboveSea) * SUMMIT_COOLING / settings.relief();
+
+        return seaLevelTemperature(settings, z) + regional - cooling;
+    }
+}
