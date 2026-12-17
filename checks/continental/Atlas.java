@@ -72,13 +72,18 @@ public class Atlas {
             float height = sample.heightNoise * levels.maxY;
             if (!Float.isFinite(height) || !Float.isFinite(sample.riverNoise)) throw new AssertionError("Nonfinite terrain");
             int color;
-            if (sample.terrainType.isWetland()) color = sample.riverNoise == 0 ? 0x3f8f8a : 0x5f7a3c;
+            if (sample.terrainType.isWetland() && sample.riverNoise == 0) color = 0x3f8f8a;
             else if (sample.terrainType.isLake()) color = 0x19a5af;
             else if (sample.terrainType.isRiver()) color = 0x2387e6;
             else if (height < levels.seaLevel) color = 0x2364aa;
             else {
                 float value = Math.max(0, Math.min(1, (height - levels.seaLevel) / 260));
                 color = Color.HSBtoRGB(.29f - value * .22f, .55f - value * .3f, .35f + value * .6f);
+                if (sample.terrainType.isWetland()) {
+                    // Wetland ground: darker and greener, with two-block contour shading so relief shows.
+                    float shade = 0.88f + 0.035f * (Math.floorMod((int) Math.floor(height), 6) / 2);
+                    color = new Color((int) ((color >> 16 & 255) * shade * 0.93f), (int) ((color >> 8 & 255) * shade), (int) ((color & 255) * shade * 0.9f)).getRGB() & 0xffffff;
+                }
             }
             image.setRGB(x, z + HEADER, color);
         }
