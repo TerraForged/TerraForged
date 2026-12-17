@@ -100,11 +100,15 @@ public class ErodedNoiseGenerator implements INoiseGenerator {
 
     @Override
     public void generate(int seed, int chunkX, int chunkZ, Consumer<NoiseData> consumer) {
+        // Wait for the neighbours before taking this thread's scratch resource. A worker that blocks in
+        // join() may run other queued tasks on the same thread (Java 25 does this on Minecraft's worker
+        // pool), including another call to this method. Nothing thread-local may be live across the wait.
+        float[][] neighbours = awaitNeighbours(collectNeighbours(seed, chunkX, chunkZ));
+
         var resource = localResource.get();
 
-        collectNeighbours(seed, chunkX, chunkZ, resource);
         generateCenterChunk(seed, chunkX, chunkZ, resource);
-        awaitNeighbours(resource);
+        copyNeighbours(neighbours, resource);
 
         generateErosion(seed, chunkX, chunkZ, resource);
         generateRivers(seed, chunkX, chunkZ, resource);
@@ -112,7 +116,9 @@ public class ErodedNoiseGenerator implements INoiseGenerator {
         consumer.accept(resource.chunk);
     }
 
-    protected void collectNeighbours(int seed, int chunkX, int chunkZ, NoiseResource resource) {
+    protected CompletableFuture<float[]>[] collectNeighbours(int seed, int chunkX, int chunkZ) {
+        var neighbours = CHUNK_TASK_ALLOCATOR.apply(tileSize.chunkSize);
+
         for (int dz = tileSize.chunkMin; dz < tileSize.chunkMax; dz++) {
             for (int dx = tileSize.chunkMin; dx < tileSize.chunkMax; dx++) {
                 if (dx == 0 && dz == 0) continue;
@@ -121,9 +127,23 @@ public class ErodedNoiseGenerator implements INoiseGenerator {
 
                 int cx = chunkX + dx;
                 int cz = chunkZ + dz;
-                resource.chunkCache[tileIndex] = getChunk(seed, cx, cz);
+                neighbours[tileIndex] = getChunk(seed, cx, cz);
             }
         }
+
+        return neighbours;
+    }
+
+    protected float[][] awaitNeighbours(CompletableFuture<float[]>[] neighbours) {
+        var heights = new float[neighbours.length][];
+
+        for (int i = 0; i < neighbours.length; i++) {
+            if (neighbours[i] != null) {
+                heights[i] = neighbours[i].join();
+            }
+        }
+
+        return heights;
     }
 
     protected void generateCenterChunk(int seed, int chunkX, int chunkZ, NoiseResource resource) {
@@ -146,13 +166,12 @@ public class ErodedNoiseGenerator implements INoiseGenerator {
         }
     }
 
-    protected void awaitNeighbours(NoiseResource resource) {
+    protected void copyNeighbours(float[][] neighbours, NoiseResource resource) {
         for (int cz = tileSize.chunkMin; cz < tileSize.chunkMax; cz++) {
             for (int cx = tileSize.chunkMin; cx < tileSize.chunkMax; cx++) {
                 if (cx == 0 && cz == 0) continue;
 
-                int chunkIndex = tileSize.chunkIndexOfRel(cx, cz);
-                float[] chunk = resource.chunkCache[chunkIndex].join();
+                float[] chunk = neighbours[tileSize.chunkIndexOfRel(cx, cz)];
 
                 int relStartX = cx << 4;
                 int relStartZ = cz << 4;
