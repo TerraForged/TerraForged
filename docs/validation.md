@@ -119,3 +119,18 @@ The final Fabric runtime also confirmed both 64-chunk target regions, persisted 
 ## Continent silhouette refinement
 
 The revised silhouette fits seven overlapping elongated regions along a seeded spine before applying two-scale simplex erosion. Its positive land remains outside the ownership fade, preventing polygon-clipped coasts. The unchanged drainage and cache invariants passed across 75 plans / 1,248,075 nodes; 52 sampler cases and 232 lake-spill assertions also passed. NeoForge and Fabric buildAll passed. Three-seed overview, watershed and confluence renders are retained under `/workspace/scratch/continent-shapes-final-v2/`, with actual normal-preset scaling and no erosion or decoration.
+
+
+## Continuous continents, watershed_v2
+
+New worlds use the shared continuous elevation and drainage model described in [continuous generation](continental-generation.md). There are no coastline ownership masks or forced tile-edge oceans. Legacy and explicit V1 generators remain selectable for saved-world compatibility.
+
+Manual validation passed 75 drainage tiles across three seeds, 34,200 overlapping-node comparisons including certified lake levels, three enclosure fixtures, 102 actual sampler determinism cases and 563 pool-water assertions. These checks cover negative coordinates, reverse request order, cache pressure and concurrent queries. All are outside normal build tasks. The finite 24-edge flow estimate is not tested or presented as whole-catchment mass conservation.
+
+Actual sampler raster measurements on the same 100,000-block square show 54.77%, 54.77% and 49.80% land, compared with 23.48%, 24.13% and 22.42% previously. The largest four-connected sampled land regions are 24–38 times larger. Coarse raster connectivity is not an exact traversal guarantee. Final three-seed world, watershed and confluence images are retained in `/workspace/scratch/continental-atlas-final/`; they exclude erosion and Minecraft decoration. Local grid-direction artifacts remain visible.
+
+Both final loader builds passed. Artifact SHA-256: NeoForge `195425e08473d2918ff83cb5316d24c2c159f20bc7f957cfa6dc659a828436b2`; Fabric `c83386069d078dccb6ad3b53484b0c34063f1f26df7c92a2938cde58bfe92a70`.
+
+Final NeoForge generated 64 chunks around each river and pool target, saved `watershed_v2`, and exited cleanly. Saved columns show dry stone at spawn (0,0), Y111 with spawn Y112; river water at (-1034,-6619), Y91–93 over dirt Y90; and pool water at (-8274,-13445), Y112–113 over dirt Y111. The fixture lives under `/workspace/scratch/runtime-watershed-v2/`.
+
+Final Fabric also generated both 64-chunk target regions, preserved `watershed_v2`, and saved identical inspected spawn/river/pool columns. A copied V1 world reloaded under the final V2 jar, generated 64 chunks and retained explicit `watershed_v1`. All validation servers stopped cleanly. Logs are `/workspace/scratch/{neoforge,fabric}-watershed-v2-fresh-driver.log` and `/workspace/scratch/neoforge-watershed-v2-legacy-driver.log`.

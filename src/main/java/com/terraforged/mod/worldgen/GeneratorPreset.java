@@ -44,7 +44,7 @@ import net.minecraft.world.level.levelgen.WorldGenSettings;
 
 public class GeneratorPreset {
     public static Generator build(TerrainLevels levels, RegistryAccess registries) {
-        return build(levels, ContinentMode.WATERSHED_V1, registries);
+        return build(levels, ContinentMode.WATERSHED_V2, registries);
     }
 
     public static Generator build(TerrainLevels levels, ContinentMode mode, RegistryAccess registries) {

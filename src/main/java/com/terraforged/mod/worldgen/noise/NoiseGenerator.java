@@ -33,6 +33,7 @@ import com.terraforged.engine.world.terrain.TerrainType;
 import com.terraforged.mod.worldgen.asset.TerrainNoise;
 import com.terraforged.mod.worldgen.noise.continent.ContinentGenerator;
 import com.terraforged.mod.worldgen.noise.continent.ContinentNoise;
+import com.terraforged.mod.worldgen.noise.continent.ContinentalNoise;
 import com.terraforged.mod.worldgen.noise.continent.WatershedContinentNoise;
 import com.terraforged.mod.worldgen.noise.continent.ContinentPoints;
 import com.terraforged.mod.worldgen.noise.erosion.ErodedNoiseGenerator;
@@ -290,8 +291,10 @@ public class NoiseGenerator implements INoiseGenerator {
         settings.world.controlPoints.beach = 0.45f;
         settings.world.controlPoints.coast = 0.75f;
         settings.world.controlPoints.inland = 0.80f;
-        return mode == ContinentMode.WATERSHED_V1
-                ? new WatershedContinentNoise(levels, context)
-                : new ContinentNoise(levels, context);
+        return switch (mode) {
+            case LEGACY -> new ContinentNoise(levels, context);
+            case WATERSHED_V1 -> new WatershedContinentNoise(levels, context);
+            case WATERSHED_V2 -> new ContinentalNoise(levels, context);
+        };
     }
 }

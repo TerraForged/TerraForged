@@ -1,6 +1,6 @@
 # Watershed generation
 
-The `watershed_v1` generator plans complete bounded landmasses before sampling chunks. The normal preset selects it explicitly. A saved generator without a `continent` field retains `legacy` generation; the version is serialized with the generator.
+The `watershed_v1` generator plans complete bounded landmasses before sampling chunks. It is retained for explicitly saved V1 worlds. New normal-preset worlds use [continuous V2 generation](continental-generation.md). A saved generator without a `continent` field retains `legacy` generation; the version is serialized with the generator.
 
 ## World model
 

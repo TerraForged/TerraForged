@@ -5,7 +5,8 @@ import net.minecraft.util.StringRepresentable;
 
 public enum ContinentMode implements StringRepresentable {
     LEGACY("legacy"),
-    WATERSHED_V1("watershed_v1");
+    WATERSHED_V1("watershed_v1"),
+    WATERSHED_V2("watershed_v2");
 
     public static final Codec<ContinentMode> CODEC = StringRepresentable.fromEnum(ContinentMode::values);
     private final String name;
