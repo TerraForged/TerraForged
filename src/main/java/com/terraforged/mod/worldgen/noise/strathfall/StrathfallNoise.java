@@ -35,34 +35,26 @@ public class StrathfallNoise implements INoiseGenerator {
     private volatile Seeded seeded;
 
     /**
-     * The droplet erosion of the original generator, run over the simulated ground. Off unless the game is started
-     * with -Dterraforged.erosion=true; -Dterraforged.erosionDroplets sets how many droplets fall on a chunk.
+     * How deep the gullies of the hillsides are cut, as a share of their usual depth; nothing is cut at zero. Set
+     * when the game is started: -Dterraforged.gullies=1.0
      */
-    private static final boolean EROSION = Boolean.getBoolean("terraforged.erosion");
-    private static final int EROSION_DROPLETS = Integer.getInteger("terraforged.erosionDroplets", 350);
-    /** Erosion leaves the ground alone this near water, and comes to its full strength over the fade beyond. */
-    private static final float EROSION_CLEAR = 3F;
-    private static final float EROSION_FADE = 14F;
-    private static final com.terraforged.mod.worldgen.noise.erosion.NoiseTileSize TILE =
-            new com.terraforged.mod.worldgen.noise.erosion.NoiseTileSize(2);
+    private static final float GULLIES = Math.max(0F, Math.min(4F, Float.parseFloat(System.getProperty("terraforged.gullies", "1.0"))));
+    /** Columns read round a chunk to find slopes and how near water is. */
+    private static final int GULLY_MARGIN = 8;
+    private static final int GULLY_LENGTH = 16 + GULLY_MARGIN * 2;
+    /** Gullies leave the ground alone this near water, and come to their full depth over the fade beyond. */
+    private static final float GULLY_CLEAR = 2F;
+    private static final float GULLY_FADE = 6F;
+    /** The spacing of gullies and the blocks they cut on a steep slope, for the broad set and the fine one. */
+    private static final float[] GULLY_SPACING = {22F, 9F};
+    private static final float[] GULLY_DEPTH = {6F, 2.5F};
 
-    private final com.terraforged.mod.worldgen.noise.erosion.ErosionFilter erosion = EROSION ? erosionFilter() : null;
-    private final ThreadLocal<Eroding> localEroding = ThreadLocal.withInitial(Eroding::new);
+    private final ThreadLocal<Gullying> localGullying = ThreadLocal.withInitial(Gullying::new);
 
-    /** One thread's scratch for eroding a chunk. Never held across a wait. */
-    private static final class Eroding {
-        final float[] height = new float[TILE.regionSize];
-        final float[] before = new float[TILE.regionSize];
-        final float[] distance = new float[TILE.regionSize];
-        final com.terraforged.mod.worldgen.noise.erosion.ErosionFilter.Resource resource =
-                new com.terraforged.mod.worldgen.noise.erosion.ErosionFilter.Resource();
-        final com.terraforged.engine.util.FastRandom random = new com.terraforged.engine.util.FastRandom();
-    }
-
-    private static com.terraforged.mod.worldgen.noise.erosion.ErosionFilter erosionFilter() {
-        var settings = new com.terraforged.engine.settings.FilterSettings.Erosion();
-        settings.dropletsPerChunk = EROSION_DROPLETS;
-        return new com.terraforged.mod.worldgen.noise.erosion.ErosionFilter(TILE.regionLength, settings);
+    /** One thread's scratch for cutting a chunk's gullies. Never held across a wait. */
+    private static final class Gullying {
+        final float[] height = new float[GULLY_LENGTH * GULLY_LENGTH];
+        final float[] distance = new float[GULLY_LENGTH * GULLY_LENGTH];
     }
 
     private record Seeded(int seed, WorldAtlas atlas) {}
@@ -200,8 +192,8 @@ public class StrathfallNoise implements INoiseGenerator {
             }
         }
 
-        if (EROSION && inside) {
-            generateEroded(seed, chunkX, chunkZ, plan, consumer);
+        if (GULLIES > 0F && inside) {
+            generateGullied(seed, chunkX, chunkZ, plan, consumer);
             return;
         }
 
@@ -234,20 +226,23 @@ public class StrathfallNoise implements INoiseGenerator {
     }
 
     /**
-     * A chunk with droplet erosion run over it. The droplets fall on the chunk and the two rings of chunks round
-     * it, as in the original generator, so that gullies cross chunk borders. Water is not theirs to move: the
-     * ground keeps its simulated height in and beside rivers, lakes and the sea, and takes the erosion in full only
-     * well clear of them.
+     * A chunk with gullies cut into its slopes: the look of the original generator's erosion, drawn instead of
+     * simulated. Each column is lowered by a pattern of stripes that run straight down the slope it stands on, so
+     * hillsides are fluted into ridges and gullies that lead to the simulated valleys. The pattern depends only on
+     * where a column is and on the simulated ground, so chunks meet without a seam. Water is left alone: nothing is
+     * cut in or beside rivers, lakes and the sea, nor on ground too level to run off.
      */
-    private void generateEroded(int seed, int chunkX, int chunkZ, ChunkPlan centre, Consumer<NoiseData> consumer) {
+    private void generateGullied(int seed, int chunkX, int chunkZ, ChunkPlan centre, Consumer<NoiseData> consumer) {
         int startX = chunkX << 4;
         int startZ = chunkZ << 4;
+        int min = -GULLY_MARGIN;
+        int max = 16 + GULLY_MARGIN;
 
         // The plans under the tile are found first: building one takes time, and nothing thread-local is in use.
-        int planMinX = local(startX + TILE.min) >> 5;
-        int planMinZ = local(startZ + TILE.min) >> 5;
-        int planSpanX = (local(startX + TILE.max - 1) >> 5) - planMinX + 1;
-        int planSpanZ = (local(startZ + TILE.max - 1) >> 5) - planMinZ + 1;
+        int planMinX = local(startX + min) >> 5;
+        int planMinZ = local(startZ + min) >> 5;
+        int planSpanX = (local(startX + max - 1) >> 5) - planMinX + 1;
+        int planSpanZ = (local(startZ + max - 1) >> 5) - planMinZ + 1;
         var plans = new ChunkPlan[planSpanX * planSpanZ];
         var cache = atlas(seed).region(0, 0).plans();
         for (int pz = 0; pz < planSpanZ; pz++) {
@@ -256,29 +251,25 @@ public class StrathfallNoise implements INoiseGenerator {
             }
         }
 
-        var eroding = localEroding.get();
-        float[] height = eroding.height;
-        float[] before = eroding.before;
-        float[] distance = eroding.distance;
-        int length = TILE.regionLength;
+        var gullying = localGullying.get();
+        float[] height = gullying.height;
+        float[] distance = gullying.distance;
 
-        for (int dz = TILE.min; dz < TILE.max; dz++) {
-            for (int dx = TILE.min; dx < TILE.max; dx++) {
+        for (int dz = min; dz < max; dz++) {
+            for (int dx = min; dx < max; dx++) {
                 int x = local(startX + dx);
                 int z = local(startZ + dz);
                 var plan = plans[((z >> 5) - planMinZ) * planSpanX + (x >> 5) - planMinX];
                 int index = ChunkPlan.index(x & 31, z & 31);
-                int tile = TILE.indexOfRel(dx, dz);
+                int tile = (dz - min) * GULLY_LENGTH + dx - min;
                 boolean wet = plan.water[index] != com.terraforged.strathfall.world.Terrain.NO_WATER
                         || plan.lava[index] != com.terraforged.strathfall.world.Terrain.NO_WATER;
-                height[tile] = toHeightNoise(plan.ground[index]);
+                height[tile] = plan.ground[index];
                 distance[tile] = wet ? 0F : Float.MAX_VALUE;
             }
         }
 
-        System.arraycopy(height, 0, before, 0, height.length);
-        erosion.apply(seed, chunkX, chunkZ, TILE, eroding.resource, eroding.random, height);
-        distanceToWater(distance, length);
+        distanceToWater(distance, GULLY_LENGTH);
 
         var noiseData = localChunk.get();
         var sample = noiseData.getSample();
@@ -286,21 +277,76 @@ public class StrathfallNoise implements INoiseGenerator {
             for (int dx = -1; dx < 17; dx++) {
                 sample.reset();
 
-                int tile = TILE.indexOfRel(dx, dz);
-                float share = Math.max(0F, Math.min(1F, (distance[tile] - EROSION_CLEAR) / EROSION_FADE));
-                share = share * share * (3F - 2F * share);
-                float eroded = before[tile] + (height[tile] - before[tile]) * share;
-
+                int tile = (dz - min) * GULLY_LENGTH + dx - min;
                 if (dx >= 0 && dx < 16 && dz >= 0 && dz < 16) {
                     fill(centre, ChunkPlan.index((startX + dx) & 31, (startZ + dz) & 31), sample);
                 }
-                sample.heightNoise = eroded;
 
+                float share = Math.max(0F, Math.min(1F, (distance[tile] - GULLY_CLEAR) / GULLY_FADE));
+                float cut = 0F;
+                if (share > 0F) {
+                    // The slope is read across a few blocks, so that single steps of the ground do not turn it.
+                    float slopeX = (height[tile + 4] - height[tile - 4]) / 8F;
+                    float slopeZ = (height[tile + 4 * GULLY_LENGTH] - height[tile - 4 * GULLY_LENGTH]) / 8F;
+                    float slope = (float) Math.sqrt(slopeX * slopeX + slopeZ * slopeZ);
+                    float steep = Math.max(0F, Math.min(1F, (slope - 0.18F) / 0.7F));
+                    if (steep > 0F) {
+                        share = share * share * (3F - 2F * share);
+                        cut = gully(seed, startX + dx, startZ + dz, slopeX / slope, slopeZ / slope)
+                                * steep * share * GULLIES;
+                    }
+                }
+
+                sample.heightNoise = toHeightNoise(height[tile] - cut);
                 noiseData.setNoise(dx, dz, sample);
             }
         }
 
         consumer.accept(noiseData);
+    }
+
+    /**
+     * How many blocks a gully cuts at a column on a steep slope that falls along the given direction. Stripes are
+     * laid across the slope from pivots scattered over a grid and blended between them, so the flutes run down
+     * the slope, bend with it and fork where pivots disagree.
+     */
+    private static float gully(int seed, int x, int z, float downX, float downZ) {
+        float cut = 0F;
+        for (int octave = 0; octave < GULLY_SPACING.length; octave++) {
+            float spacing = GULLY_SPACING[octave];
+            float cell = spacing * 1.6F;
+            float px = x / cell;
+            float pz = z / cell;
+            int cellX = (int) Math.floor(px);
+            int cellZ = (int) Math.floor(pz);
+
+            float sum = 0F;
+            float weights = 0F;
+            for (int cz = cellZ - 1; cz <= cellZ + 1; cz++) {
+                for (int cx = cellX - 1; cx <= cellX + 1; cx++) {
+                    int hash = com.terraforged.strathfall.world.Noise.hash(seed + 7919 * (octave + 1), cx, cz);
+                    float pivotX = cx + ((hash & 1023) / 1023F);
+                    float pivotZ = cz + (((hash >> 10) & 1023) / 1023F);
+                    float offX = px - pivotX;
+                    float offZ = pz - pivotZ;
+                    float near = 1F - (offX * offX + offZ * offZ) / 2.25F;
+                    if (near <= 0F) continue;
+
+                    near *= near;
+                    // Distance across the slope from the pivot, in gully spacings.
+                    float across = (offX * -downZ + offZ * downX) * cell / spacing;
+                    sum += near * (float) Math.cos(across * (Math.PI * 2.0));
+                    weights += near;
+                }
+            }
+
+            if (weights > 0F) {
+                // Ridges keep the ground's own height and gullies are cut below it, narrow at the bottom.
+                float wave = 0.5F - 0.5F * sum / weights;
+                cut += GULLY_DEPTH[octave] * wave * wave;
+            }
+        }
+        return cut;
     }
 
     /** Turns a map of zero on water and a great number elsewhere into each column's distance from water. */
@@ -372,7 +418,7 @@ public class StrathfallNoise implements INoiseGenerator {
         };
     }
 
-    private float toHeightNoise(int ground) {
+    private float toHeightNoise(float ground) {
         return (ground + 0.5F) / levels.maxY;
     }
 }
