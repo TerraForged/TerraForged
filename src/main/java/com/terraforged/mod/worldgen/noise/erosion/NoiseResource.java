@@ -29,8 +29,6 @@ import com.terraforged.mod.util.storage.ObjectMap;
 import com.terraforged.mod.worldgen.noise.NoiseData;
 import com.terraforged.mod.worldgen.noise.NoiseSample;
 
-import java.util.concurrent.CompletableFuture;
-
 public class NoiseResource {
     public final FastRandom random = new FastRandom();
 
@@ -41,8 +39,6 @@ public class NoiseResource {
     public final NoiseSample sharedSample;
     public final ObjectMap<NoiseSample> chunkSample;
 
-    public final CompletableFuture<float[]>[] chunkCache;
-
     public NoiseResource() {
         this(NoiseTileSize.DEFAULT);
     }
@@ -52,8 +48,6 @@ public class NoiseResource {
         this.sharedSample = new NoiseSample();
         this.chunkSample = new ObjectMap<>(1, NoiseSample[]::new);
         this.chunkSample.fill(NoiseSample::new);
-        //noinspection unchecked
-        this.chunkCache = new CompletableFuture[tileSize.chunkSize];
     }
 
     public NoiseSample getSample(int dx, int dz) {
