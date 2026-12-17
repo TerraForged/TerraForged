@@ -97,6 +97,20 @@ public class Source extends BiomeSource {
         return CODEC;
     }
 
+    /**
+     * Searches for a biome, as the placing of strongholds and the locate command do. A search that starts in a
+     * region not yet simulated finds nothing, since simulating regions far from any player just to answer it would
+     * hold up the chunks players are waiting for.
+     */
+    @Override
+    public com.mojang.datafixers.util.Pair<net.minecraft.core.BlockPos, Holder<Biome>> findBiomeHorizontal(
+            int x, int y, int z, int radius, int interval, java.util.function.Predicate<Holder<Biome>> predicate,
+            net.minecraft.util.RandomSource random, boolean closest, Climate.Sampler sampler) {
+        if (noise instanceof StrathfallNoise strathfall && !strathfall.ready(seed, x, z)) return null;
+
+        return super.findBiomeHorizontal(x, y, z, radius, interval, predicate, random, closest, sampler);
+    }
+
     @Override
     public Holder<Biome> getNoiseBiome(int x, int y, int z, Climate.Sampler sampler) {
         return cache.computeIfAbsent(seed, PosUtil.pack(x, z), this::compute);
