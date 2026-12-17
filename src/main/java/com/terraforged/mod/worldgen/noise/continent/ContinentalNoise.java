@@ -91,7 +91,7 @@ public final class ContinentalNoise implements IContinentNoise {
         float fill = Math.max(0, basin - ground);
         if (fill > 0) {
             // Sediment-filled basin: raise the ground to the water table and flatten local detail.
-            float flat = Math.min(1, fill * 0.25f);
+            float flat = Math.min(1, fill * 0.125f);
             flat = flat * flat * (3 - 2 * flat);
             float base = ground + shift;
             height = base + fill + (height - base) * (1 - 0.85f * flat);
@@ -133,15 +133,20 @@ public final class ContinentalNoise implements IContinentNoise {
         if (wet > 0 && fill > 0) {
             table = table / wet + shift;
             // The marsh occupies the part of the basin floor that lay below the water table.
-            float inside = Math.min(1, fill / 1.5f);
+            float inside = Math.min(1, fill / 3f);
             float blend = wet * wet * (3 - 2 * wet) * inside * inside * (3 - 2 * inside);
             float marsh = marshNoise(seed, x, z);
-            float surface = table + 0.3f + 2.2f * Math.max(0, marsh - POOL_SHARE);
-            height += blend * (Math.min(height, surface) - height);
+            // Broad dry rises stand a few blocks above the water table between the wet hollows, and a share
+            // of the terrain's own relief is kept, so the floor is not a single level.
+            float broad = Math.max(0, (valueNoise(seed + 30011, x / 48.0, z / 48.0) - 0.5f) / 0.5f);
+            float rise = 6 * broad * broad * (3 - 2 * broad);
+            float surface = table + 0.3f + 2.2f * Math.max(0, marsh - POOL_SHARE) + rise;
+            surface += 0.3f * Math.max(0, height - surface);
+            height += blend * (surface - height);
             // Never below the water table near pools, so they are enclosed wherever the marsh ends.
             float guard = Math.min(1, wet * 4) * Math.min(1, fill * 2);
             height += guard * (Math.max(height, table + 0.3f) - height);
-            if (flat && fill >= 1.5f) {
+            if (flat && inside >= 1 && rise == 0) {
                 // Pools thin out toward any side where the level marsh floor ends.
                 float share = POOL_SHARE * poolTaper(plan, corner, tx, tz);
                 if (marsh < share) {
@@ -149,7 +154,7 @@ public final class ContinentalNoise implements IContinentNoise {
                     poolBed = table - 1.1f - 1.4f * (share - marsh) / POOL_SHARE;
                 }
             }
-            if (blend > 0.5f) sample.terrainType = TerrainType.WETLAND;
+            if (blend > 0.5f || pool) sample.terrainType = TerrainType.WETLAND;
         }
 
         if (!plan.nearRiver(corner)) {

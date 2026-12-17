@@ -53,7 +53,9 @@ public class Wetlands {
                     for (int dz = 1; dz < size - 1; dz++) for (int dx = 1; dx < size - 1; dx++) {
                         int k = dz * size + dx;
                         if (!pool[k]) continue;
-                        if (surface[k - 1] < surface[k] || surface[k + 1] < surface[k] || surface[k - size] < surface[k] || surface[k + size] < surface[k]) leaks++;
+                        if (surface[k - 1] < surface[k] || surface[k + 1] < surface[k] || surface[k - size] < surface[k] || surface[k + size] < surface[k]) {
+                            if (leaks++ < 3) System.out.printf("  leak at world %d,%d surface=%d neighbours=%d,%d,%d,%d pools=%b,%b,%b,%b%n", cx + dx - size / 2, cz + dz - size / 2, surface[k], surface[k - 1], surface[k + 1], surface[k - size], surface[k + size], pool[k - 1], pool[k + 1], pool[k - size], pool[k + size]);
+                        }
                     }
                 }
             }

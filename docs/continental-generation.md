@@ -30,7 +30,7 @@ Beside the channel the terrain is capped by a valley profile: a floodplain besid
 
 ## Wetlands
 
-Filled basin floors with a water table at or below 100 blocks are wetland. The ground settles to low hummocks just above the water table, and where the four surrounding nodes share one level a smooth noise opens shallow pools at exactly that level, thinning toward the edge of the level floor and absent inside river valleys. Wetland columns carry the wetland terrain type; pools are water columns. The biome sampler maps wetland to swamp in temperate climates and mangrove swamp in tropical ones, leaving other climates unchanged. Classification depends only on the plan and position, so biomes and terrain agree.
+Filled basin floors with a water table at or below 100 blocks are wetland. The ground blends toward the water table over the first three blocks of basin depth, keeping a share of the terrain relief, with low hummocks and broad dry rises up to six blocks high. Where the four surrounding nodes share one level a smooth noise opens shallow pools at exactly that level, thinning toward the edge of the level floor and absent inside river valleys. Wetland columns carry the wetland terrain type; pools are water columns. The biome sampler maps wetland to swamp in temperate climates and mangrove swamp in tropical ones, leaving other climates unchanged. Classification depends only on the plan and position, so biomes and terrain agree.
 
 ## Precision
 
