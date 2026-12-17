@@ -34,6 +34,15 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeGenerationSettings;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.levelgen.GenerationStep;
+import net.minecraft.data.worldgen.BiomeDefaultFeatures;
+import net.minecraft.data.worldgen.placement.AquaticPlacements;
+import net.minecraft.data.worldgen.placement.MiscOverworldPlacements;
+import net.minecraft.data.worldgen.placement.VegetationPlacements;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.level.biome.AmbientMoodSettings;
+import net.minecraft.world.level.biome.BiomeSpecialEffects;
+import net.minecraft.world.level.biome.MobSpawnSettings;
 import static com.terraforged.mod.TerraForged.BIOMES;
 
 
@@ -54,5 +63,163 @@ public interface ModBiomes {
         TerraForged.register(BIOMES, "oak_forest", ModBiome.create(Biomes.PLAINS, builder -> {
 //        builder.biomeCategory(Biome.BiomeCategory.FOREST);
         }));
+
+        registerCountry();
+    }
+
+    /**
+     * The biomes of the kinds of country the simulated worlds have and the game has no biome for. Their ground is
+     * laid by the generator from the simulation's soils; these give each its plants, colours, weather and beasts.
+     */
+    private static void registerCountry() {
+        // Cold open country clear of snow: russet and olive grass, berry bushes, mossy boulders, a few spruce.
+        TerraForged.register(BIOMES, "tundra", ModBiome.create(Biomes.SNOWY_PLAINS, builder -> {
+            var features = features();
+            features.addFeature(GenerationStep.Decoration.LOCAL_MODIFICATIONS, MiscOverworldPlacements.FOREST_ROCK);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.TREES_SNOWY);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_GRASS_TAIGA);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_DEAD_BUSH);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_BERRY_RARE);
+            BiomeDefaultFeatures.addDefaultMushrooms(features);
+
+            var spawns = new MobSpawnSettings.Builder();
+            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.RABBIT, 8, 2, 3));
+            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.FOX, 6, 1, 2));
+            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.WOLF, 4, 2, 4));
+            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.SHEEP, 6, 2, 4));
+            BiomeDefaultFeatures.commonSpawns(spawns);
+
+            builder.temperature(0.25F).downfall(0.5F).hasPrecipitation(true);
+            builder.specialEffects(effects(0x9A8A52, 0x7C8A4A, 0x3F76E4, 0x050533));
+            builder.generationSettings(features.build());
+            builder.mobSpawnSettings(spawns.build());
+        }));
+
+        // Level waterlogged ground: reeds and tall grass round shallow pools, hardly a tree.
+        TerraForged.register(BIOMES, "marsh", ModBiome.create(Biomes.SWAMP, builder -> {
+            var features = features();
+            BiomeDefaultFeatures.addSwampClayDisk(features);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.TREES_PLAINS);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.FLOWER_SWAMP);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_GRASS_NORMAL);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_TALL_GRASS_2);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_WATERLILY);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.BROWN_MUSHROOM_SWAMP);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_SUGAR_CANE_SWAMP);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, AquaticPlacements.SEAGRASS_SWAMP);
+
+            var spawns = new MobSpawnSettings.Builder();
+            BiomeDefaultFeatures.farmAnimals(spawns);
+            BiomeDefaultFeatures.commonSpawns(spawns);
+            spawns.addSpawn(MobCategory.MONSTER, new MobSpawnSettings.SpawnerData(EntityType.SLIME, 1, 1, 1));
+            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.FROG, 10, 2, 5));
+
+            builder.temperature(0.6F).downfall(0.9F).hasPrecipitation(true);
+            builder.specialEffects(effects(0x6E9A4A, 0x5E8A3A, 0x56766A, 0x1F2A22));
+            builder.generationSettings(features.build());
+            builder.mobSpawnSettings(spawns.build());
+        }));
+
+        // Marsh of cold country: sedge and fern, dun and olive, with a stunted spruce here and there.
+        TerraForged.register(BIOMES, "cold_marsh", ModBiome.create(Biomes.SWAMP, builder -> {
+            var features = features();
+            BiomeDefaultFeatures.addSwampClayDisk(features);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.TREES_SNOWY);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_LARGE_FERN);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_GRASS_TAIGA_2);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_TALL_GRASS_2);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.BROWN_MUSHROOM_SWAMP);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_SUGAR_CANE_SWAMP);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, AquaticPlacements.SEAGRASS_SWAMP);
+
+            var spawns = new MobSpawnSettings.Builder();
+            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.RABBIT, 6, 2, 3));
+            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.FOX, 4, 1, 2));
+            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.FROG, 6, 2, 4));
+            BiomeDefaultFeatures.commonSpawns(spawns);
+
+            builder.temperature(0.25F).downfall(0.8F).hasPrecipitation(true);
+            builder.specialEffects(effects(0x858A52, 0x6A7A46, 0x4C6A66, 0x1B2526));
+            builder.generationSettings(features.build());
+            builder.mobSpawnSettings(spawns.build());
+        }));
+
+        // Dry short grass turned straw and sage, open to the horizon.
+        TerraForged.register(BIOMES, "steppe", ModBiome.create(Biomes.PLAINS, builder -> {
+            var features = features();
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_GRASS_PLAIN);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_TALL_GRASS_2);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_DEAD_BUSH);
+            BiomeDefaultFeatures.addDefaultMushrooms(features);
+            BiomeDefaultFeatures.addDefaultExtraVegetation(features);
+
+            var spawns = new MobSpawnSettings.Builder();
+            BiomeDefaultFeatures.plainsSpawns(spawns);
+            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.RABBIT, 6, 2, 3));
+
+            builder.temperature(0.8F).downfall(0.2F).hasPrecipitation(true);
+            builder.specialEffects(effects(0xB9B26A, 0xA3A95C, 0x3F76E4, 0x050533));
+            builder.generationSettings(features.build());
+            builder.mobSpawnSettings(spawns.build());
+        }));
+
+        // Half bare ground beside the deserts: dead bushes, dun grass and cactus where there is sand.
+        TerraForged.register(BIOMES, "scrubland", ModBiome.create(Biomes.SAVANNA, builder -> {
+            var features = features();
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_GRASS_SAVANNA);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_DEAD_BUSH_2);
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_CACTUS_DESERT);
+            BiomeDefaultFeatures.addDefaultMushrooms(features);
+            BiomeDefaultFeatures.addDefaultExtraVegetation(features);
+
+            var spawns = new MobSpawnSettings.Builder();
+            BiomeDefaultFeatures.desertSpawns(spawns);
+
+            builder.temperature(1.6F).downfall(0.1F).hasPrecipitation(false);
+            builder.specialEffects(effects(0x9F9657, 0x8C8B4D, 0x3F76E4, 0x050533));
+            builder.generationSettings(features.build());
+            builder.mobSpawnSettings(spawns.build());
+        }));
+
+        // Ash and cooled lava on and round a volcano; next to nothing grows.
+        TerraForged.register(BIOMES, "volcanic_wastes", ModBiome.create(Biomes.STONY_PEAKS, builder -> {
+            var features = features();
+            features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_DEAD_BUSH);
+
+            var spawns = new MobSpawnSettings.Builder();
+            BiomeDefaultFeatures.commonSpawns(spawns);
+
+            builder.temperature(1.0F).downfall(0.2F).hasPrecipitation(false);
+            builder.specialEffects(effects(0x5D5C47, 0x4D4C3B, 0x3F76E4, 0x050533));
+            builder.generationSettings(features.build());
+            builder.mobSpawnSettings(spawns.build());
+        }));
+    }
+
+    /** The carvers, lakes, ores and springs every overworld biome has; a biome adds its own plants to these. */
+    private static BiomeGenerationSettings.Builder features() {
+        var lookup = VanillaRegistries.createLookup();
+        var features = new BiomeGenerationSettings.Builder(lookup.lookupOrThrow(Registries.PLACED_FEATURE), lookup.lookupOrThrow(Registries.CONFIGURED_CARVER));
+        BiomeDefaultFeatures.addDefaultCarversAndLakes(features);
+        BiomeDefaultFeatures.addDefaultCrystalFormations(features);
+        BiomeDefaultFeatures.addDefaultMonsterRoom(features);
+        BiomeDefaultFeatures.addDefaultUndergroundVariety(features);
+        BiomeDefaultFeatures.addDefaultSprings(features);
+        BiomeDefaultFeatures.addSurfaceFreezing(features);
+        BiomeDefaultFeatures.addDefaultOres(features);
+        BiomeDefaultFeatures.addDefaultSoftDisks(features);
+        return features;
+    }
+
+    private static BiomeSpecialEffects effects(int grass, int foliage, int water, int waterFog) {
+        return new BiomeSpecialEffects.Builder()
+                .fogColor(0xC0D8FF)
+                .skyColor(0x78A7FF)
+                .waterColor(water)
+                .waterFogColor(waterFog)
+                .grassColorOverride(grass)
+                .foliageColorOverride(foliage)
+                .ambientMoodSound(AmbientMoodSettings.LEGACY_CAVE_SETTINGS)
+                .build();
     }
 }

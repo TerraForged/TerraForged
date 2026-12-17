@@ -129,21 +129,56 @@ public class DataGen {
         TerraForged.LOG.info("Exporting registry: {}", registry.key());
         for (var entry : builtin) {
             try {
-                var value = registry.getOrThrow(entry.getKey());
-
-                var json = builtin.codec().encodeStart(ops, value)
-                        .mapError(s -> {
-                            logError(s);
-                            return s;
-                        })
-                        .result()
-                        .orElseThrow();
+                var value = registry.getOptional(entry.getKey()).orElseGet(entry::getValue);
+                var json = value instanceof net.minecraft.world.level.biome.Biome biome
+                        ? encodeBiome(biome, ops)
+                        : builtin.codec().encodeStart(ops, value).getOrThrow();
 
                 export(dir, registry.key(), entry.getKey().location(), json);
             } catch (Throwable t) {
                 throw new EncodingException(entry.getKey(), t);
             }
         }
+    }
+
+    /**
+     * Writes a biome. One defined in code takes its features and carvers from another set of registries than the one
+     * being written, so they are written by name.
+     */
+    private static JsonElement encodeBiome(net.minecraft.world.level.biome.Biome biome, DynamicOps<JsonElement> ops) {
+        var bare = new net.minecraft.world.level.biome.Biome.BiomeBuilder()
+                .temperature(biome.getBaseTemperature())
+                .downfall(CommonAPI.get().getDownfall(biome))
+                .hasPrecipitation(biome.hasPrecipitation())
+                .specialEffects(biome.getSpecialEffects())
+                .mobSpawnSettings(biome.getMobSettings())
+                .generationSettings(net.minecraft.world.level.biome.BiomeGenerationSettings.EMPTY)
+                .build();
+
+        var json = net.minecraft.world.level.biome.Biome.DIRECT_CODEC.encodeStart(ops, bare).getOrThrow().getAsJsonObject();
+        var source = biome.getGenerationSettings();
+
+        var features = new com.google.gson.JsonArray();
+        for (var step : source.features()) {
+            var names = new com.google.gson.JsonArray();
+            for (var feature : step) {
+                names.add(feature.unwrapKey().orElseThrow().location().toString());
+            }
+            features.add(names);
+        }
+        json.add("features", features);
+
+        var carvers = new com.google.gson.JsonObject();
+        for (var step : net.minecraft.world.level.levelgen.GenerationStep.Carving.values()) {
+            var names = new com.google.gson.JsonArray();
+            for (var carver : source.getCarvers(step)) {
+                names.add(carver.unwrapKey().orElseThrow().location().toString());
+            }
+            if (!names.isEmpty()) carvers.add(step.getSerializedName(), names);
+        }
+        json.add("carvers", carvers);
+
+        return json;
     }
 
     private void export(Path dir, ResourceKey<?> registry, ResourceLocation name, JsonElement json) {
