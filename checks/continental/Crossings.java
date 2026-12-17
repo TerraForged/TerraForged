@@ -11,7 +11,7 @@ public class Crossings {
                 DrainageTile tile=planner.get(seed,tx*32,tz*32);
                 for(int z=0;z<32;z++)for(int x=0;x<32;x++) {
                     int i=tile.index(tx*32+x,tz*32+z),p=tile.parent(i);
-                    if(p<0||tile.ocean(i)||tile.flow(i)<8)continue;
+                    if(p<0||tile.ocean(i)||!tile.river(i))continue;
                     int ax=tile.gridX(i),az=tile.gridZ(i),bx=tile.gridX(p),bz=tile.gridZ(p);
                     if(ax==bx||az==bz)continue;
                     edges++;

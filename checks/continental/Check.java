@@ -34,28 +34,43 @@ public class Check {
     }
 
     private static void lakes() throws Exception {
-        var sizeField = DrainagePlanner.class.getDeclaredField("SIZE");
-        sizeField.setAccessible(true);
-        int size = sizeField.getInt(null);
-        var method = DrainagePlanner.class.getDeclaredMethod("lakes", float[].class, byte[].class);
+        var method = DrainagePlanner.class.getDeclaredMethod("lakes", int.class, int.class, int.class, float[].class, int[].class, boolean[].class, int.class, int.class, float[].class, float[].class);
         method.setAccessible(true);
-        float[] height = new float[size * size];
-        byte[] direction = new byte[height.length];
-        Arrays.fill(height, 200);
-        int root = size / 2 * size + size / 2;
-        height[root] = 100;
-        direction[root] = 4;
-        float[] result = (float[]) method.invoke(null, height, direction);
-        if (Arrays.stream(box(result)).noneMatch(v -> v == 104)) throw new AssertionError("Closed bowl rejected");
-        for (int x = 1; x <= 8; x++) height[root + x] = 101;
-        result = (float[]) method.invoke(null, height, direction);
-        for (float value : result) if (Float.isFinite(value)) throw new AssertionError("Open boundary lake accepted");
-        Arrays.fill(height, 200);
-        height[root] = 100;
-        height[root + 1] = 99;
-        result = (float[]) method.invoke(null, height, direction);
-        for (float value : result) if (Float.isFinite(value)) throw new AssertionError("Lower root lake accepted");
-        System.out.println("certifiedLakeFixtures=3 passed");
+        int size = 96, border = 30, stored = size - border * 2, unit = DrainagePlanner.UNIT;
+        int root = size / 2 * size + size / 2, target = (size / 2 - border) * stored + size / 2 - border;
+        // The lake/wetland choice is seeded per basin, so scan seeds for one of each.
+        boolean lakeSeen = false, wetlandSeen = false;
+        for (int seed = 0; seed < 64; seed++) {
+            float[] height = new float[size * size];
+            int[] level = new int[height.length];
+            Arrays.fill(height, 200);
+            for (int i = 0; i < level.length; i++) level[i] = 200 * unit;
+            height[root] = 100; level[root] = 104 * unit;
+            float[] lake = new float[stored * stored], fill = new float[stored * stored];
+            method.invoke(null, seed, 0, 0, height, level, new boolean[height.length], size, border, lake, fill);
+            if (lake[target] == 104 && fill[target] == 0) lakeSeen = true;
+            else if (Float.isNaN(lake[target]) && fill[target] == 4) wetlandSeen = true;
+            else throw new AssertionError("Closed bowl is neither lake nor filled basin");
+            // Open basin: reaches the search radius, so it must be filled ground, never water.
+            for (int x = 1; x <= 8; x++) { height[root + x] = 101; level[root + x] = 104 * unit; }
+            method.invoke(null, seed, 0, 0, height, level, new boolean[height.length], size, border, lake, fill);
+            for (float value : lake) if (Float.isFinite(value)) throw new AssertionError("Open boundary lake accepted");
+            if (fill[target] != 4) throw new AssertionError("Open basin not filled");
+            // Inconsistent water levels inside one basin must not publish a lake.
+            Arrays.fill(height, 200);
+            for (int i = 0; i < level.length; i++) level[i] = 200 * unit;
+            height[root] = 100; level[root] = 104 * unit; height[root + 1] = 101; level[root + 1] = 103 * unit;
+            method.invoke(null, seed, 0, 0, height, level, new boolean[height.length], size, border, lake, fill);
+            for (float value : lake) if (Float.isFinite(value)) throw new AssertionError("Stepped basin published as a lake");
+            // An inland sea always has water at its fixed node.
+            boolean[] pinned = new boolean[height.length];
+            pinned[root] = true;
+            level[root + 1] = 104 * unit;
+            method.invoke(null, seed, 0, 0, height, level, pinned, size, border, lake, fill);
+            if (lake[target] != 104 || lake[target + 1] != 104) throw new AssertionError("Inland sea not published");
+        }
+        if (!lakeSeen || !wetlandSeen) throw new AssertionError("Seeded lake/wetland choice never varied");
+        System.out.println("basinFixtures=4 passed");
     }
 
     private static Float[] box(float[] input) {
@@ -65,18 +80,23 @@ public class Check {
     }
 
     private static void validate(DrainageTile tile) {
+        if (tile.anomalies() != 0) throw new AssertionError("Unplanned sink");
         for (int i = 0; i < DrainageTile.SIZE * DrainageTile.SIZE; i++) {
-            for (float value : new float[]{tile.height(i), tile.filled(i), tile.width(i), tile.tangentX(i), tile.tangentZ(i)}) if (!Float.isFinite(value)) throw new AssertionError("Nonfinite tile value");
-            if (tile.flow(i) < 0) throw new AssertionError("Negative flow");
+            for (float value : new float[]{tile.height(i), tile.width(i), tile.tangentX(i), tile.tangentZ(i), tile.fill(i)}) if (!Float.isFinite(value)) throw new AssertionError("Nonfinite tile value");
+            if (tile.flow(i) < 0 || tile.flow(i) > DrainagePlanner.FLOW_LIMIT) throw new AssertionError("Flow out of range");
             float lake = tile.lakeLevel(i);
-            if (!Float.isNaN(lake) && (!Float.isFinite(lake) || lake <= tile.filled(i) || tile.ocean(i))) throw new AssertionError("Invalid certified lake");
+            if (!Float.isNaN(lake) && (!Float.isFinite(lake) || lake != tile.waterLevel(i) || tile.ocean(i))) throw new AssertionError("Invalid lake");
+            if (tile.fill(i) < 0 || tile.fill(i) > 0 && !Float.isNaN(lake)) throw new AssertionError("Invalid basin fill");
             int x = i % DrainageTile.SIZE, z = i / DrainageTile.SIZE;
             if (x == 0 || z == 0 || x == DrainageTile.SIZE - 1 || z == DrainageTile.SIZE - 1) continue;
             int parent = tile.parent(i);
-            if (parent < 0) continue;
-            int comparison = Float.compare(tile.filled(parent), tile.filled(i));
-            boolean descendingTie = tile.gridZ(parent) < tile.gridZ(i) || tile.gridZ(parent) == tile.gridZ(i) && tile.gridX(parent) < tile.gridX(i);
-            if (comparison > 0 || comparison == 0 && !descendingTie) throw new AssertionError("Parent does not strictly descend potential");
+            boolean reached = tile.level(i) != DrainagePlanner.UNREACHED;
+            if (parent < 0) {
+                if (reached && !tile.ocean(i) && !tile.terminal(i)) throw new AssertionError("Reached land without a downstream neighbour");
+                continue;
+            }
+            if (tile.level(parent) > tile.level(i) || tile.level(parent) == tile.level(i) && tile.order(parent) >= tile.order(i)) throw new AssertionError("Parent is not strictly lower");
+            if (tile.flow(parent) < tile.flow(i)) throw new AssertionError("Flow decreases downstream");
             if (Math.abs(tile.gridX(parent) - tile.gridX(i)) > 1 || Math.abs(tile.gridZ(parent) - tile.gridZ(i)) > 1) throw new AssertionError("Nonadjacent parent");
         }
     }
@@ -97,12 +117,12 @@ public class Check {
     }
 
     private static int[] values(DrainageTile tile, int i) {
-        return new int[]{Float.floatToRawIntBits(tile.height(i)), Float.floatToRawIntBits(tile.filled(i)), tile.flow(i), Float.floatToRawIntBits(tile.width(i)), Float.floatToRawIntBits(tile.tangentX(i)), Float.floatToRawIntBits(tile.tangentZ(i)), Float.floatToRawIntBits(tile.lakeLevel(i)), (int) Double.doubleToRawLongBits(tile.riverX(i)), (int) (Double.doubleToRawLongBits(tile.riverX(i)) >>> 32), (int) Double.doubleToRawLongBits(tile.riverZ(i)), (int) (Double.doubleToRawLongBits(tile.riverZ(i)) >>> 32), Float.floatToRawIntBits(tile.waterfallPosition(i))};
+        return new int[]{Float.floatToRawIntBits(tile.height(i)), tile.level(i), (int) tile.order(i), (int) (tile.order(i) >>> 32), Float.floatToRawIntBits(tile.fill(i)), tile.terminal(i) ? 1 : 0, tile.flow(i), Float.floatToRawIntBits(tile.width(i)), Float.floatToRawIntBits(tile.tangentX(i)), Float.floatToRawIntBits(tile.tangentZ(i)), Float.floatToRawIntBits(tile.lakeLevel(i)), (int) Double.doubleToRawLongBits(tile.riverX(i)), (int) (Double.doubleToRawLongBits(tile.riverX(i)) >>> 32), (int) Double.doubleToRawLongBits(tile.riverZ(i)), (int) (Double.doubleToRawLongBits(tile.riverZ(i)) >>> 32), Float.floatToRawIntBits(tile.waterfallPosition(i))};
     }
 
     private static byte[] hash(DrainageTile tile) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        ByteBuffer buffer = ByteBuffer.allocate(48);
+        ByteBuffer buffer = ByteBuffer.allocate(64);
         for (int i = 0; i < DrainageTile.SIZE * DrainageTile.SIZE; i++) {
             buffer.clear();
             for (int value : values(tile, i)) buffer.putInt(value);
