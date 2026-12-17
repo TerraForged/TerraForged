@@ -2,11 +2,12 @@ set -eu
 cd "$(dirname "$0")/../.."
 check_dir="$(mktemp -d "$PWD/build-strathfall-check.XXXXXX")"
 trap 'rm -rf "$check_dir"' EXIT
-fastutil="${FASTUTIL_JAR:-$(find "$HOME/.gradle" -name 'fastutil-8*.jar' ! -name '*min*' 2>/dev/null | head -1)}"
-"${JAVA_HOME:+$JAVA_HOME/bin/}javac" -nowarn -proc:none -cp "$fastutil" -d "$check_dir" $(find src/main/java/com/terraforged/strathfall -name '*.java') checks/strathfall/*.java
+check_cp="build/moddev/artifacts/neoforge-21.1.268.jar:build/classes/java/main:libraries/Engine/build/classes/java/main:libraries/Noise2D/build/classes/java/main:libraries/Cereal/build/classes/java/main:$(paste -sd: build/moddev/dataLegacyClasspath.txt)"
+"${JAVA_HOME:+$JAVA_HOME/bin/}javac" -nowarn -proc:none -cp "$check_cp" -d "$check_dir" checks/strathfall/*.java
 mode="${1:---atlas}"
 case "$mode" in
 --atlas) main=AtlasRender ;;
+--blocks) main=BlockRender ;;
 *) exit 2 ;;
 esac
-"${JAVA_HOME:+$JAVA_HOME/bin/}java" -Xmx${CHECK_HEAP:-8G} -Djava.awt.headless=true -cp "$check_dir:$fastutil" "$main" "${@:2}"
+"${JAVA_HOME:+$JAVA_HOME/bin/}java" -Xmx${CHECK_HEAP:-8G} -Djava.awt.headless=true -cp "$check_dir:$check_cp" "$main" "${@:2}"

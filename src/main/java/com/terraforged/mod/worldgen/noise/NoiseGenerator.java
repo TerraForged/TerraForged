@@ -309,6 +309,7 @@ public class NoiseGenerator implements INoiseGenerator {
             case LEGACY -> new ContinentNoise(levels, context);
             case WATERSHED_V1 -> new WatershedContinentNoise(levels, context);
             case WATERSHED_V2 -> new ContinentalNoise(levels, context);
+            case STRATHFALL -> throw new IllegalArgumentException("The strathfall mode has a generator of its own");
         };
     }
 }

@@ -6,6 +6,9 @@ import com.terraforged.strathfall.world.Settings;
 import com.terraforged.strathfall.world.World;
 
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * An endless grid of simulated worlds. Each region is one {@link World} of {@link Settings#worldSize} blocks,
@@ -23,7 +26,9 @@ public final class WorldAtlas {
         /** World coordinates of the region's centre, which is the origin of its own coordinates. */
         public final long originX;
         public final long originZ;
+        private final CompletableFuture<Region> pending = new CompletableFuture<>();
         private volatile World world;
+        private volatile PlanCache plans;
         private volatile long used;
 
         private Region(final int regionX, final int regionZ, final int size) {
@@ -33,13 +38,30 @@ public final class WorldAtlas {
             this.originZ = (long) regionZ * size;
         }
 
-        /** The region's world, if it has been simulated already. */
-        public World peek() {
+        /** The region's world, or null until it has been simulated. */
+        public World world() {
             return world;
+        }
+
+        /** The plans of the region's columns, in the region's own coordinates. */
+        public PlanCache plans() {
+            return plans;
         }
     }
 
     private static final Region[] NONE = {};
+    /** Plans kept in each generation of a region's cache, about 40 KiB apiece. */
+    private static final int PLANS = 512;
+    /**
+     * Regions are simulated on one thread of their own, never on a caller's. The simulation runs parallel streams,
+     * and a pool worker that started one would take other work of its pool while it waited on them.
+     */
+    private static final ExecutorService BUILDER = Executors.newSingleThreadExecutor(runnable -> {
+        final Thread thread = new Thread(runnable, "TerraForged-Region");
+        thread.setDaemon(true);
+
+        return thread;
+    });
 
     private final int seed;
     private final Settings settings;
@@ -85,7 +107,7 @@ public final class WorldAtlas {
 
     /** The world at a block position, simulating its region first if need be. */
     public World at(final int blockX, final int blockZ) {
-        return region(regionOf(blockX), regionOf(blockZ));
+        return region(regionOf(blockX), regionOf(blockZ)).world;
     }
 
     /** True when a region is in memory, so asking for it will not wait on a simulation. */
@@ -93,15 +115,27 @@ public final class WorldAtlas {
         return find(regions, regionX, regionZ) != null;
     }
 
-    public World region(final int regionX, final int regionZ) {
+    /**
+     * A region, simulated. The first call for a region waits while it is simulated on the atlas's own thread, so
+     * a caller must not hold scratch state of its thread across this call: a pool worker may run other work
+     * while it waits.
+     */
+    public Region region(final int regionX, final int regionZ) {
         final Region found = find(regions, regionX, regionZ);
         if (found != null) {
             found.used = ++clock;
 
-            return found.world;
+            return found;
         }
 
-        return holder(regionX, regionZ).world;
+        return holder(regionX, regionZ).pending.join();
+    }
+
+    /** Starts simulating a region if it is not in memory, without waiting for it. */
+    public void prefetch(final int regionX, final int regionZ) {
+        if (find(regions, regionX, regionZ) == null) {
+            holder(regionX, regionZ);
+        }
     }
 
     /** The seed of a region's world. The region at the origin keeps the atlas's own seed. */
@@ -115,51 +149,48 @@ public final class WorldAtlas {
     }
 
     private Region holder(final int regionX, final int regionZ) {
-        Region region = null;
-
         synchronized (lock) {
-            // A region is listed before it is simulated, so a second thread waits for it and does not build it too.
+            // A region is listed before it is simulated, so a second caller waits for it and does not build it too.
             for (final Region listed : regions) {
                 if (listed.regionX == regionX && listed.regionZ == regionZ) {
-                    region = listed;
-                    break;
+                    listed.used = ++clock;
+
+                    return listed;
                 }
             }
 
-            if (region == null) {
-                region = new Region(regionX, regionZ, size);
-
-                final Region[] before = regions.clone();
-                Arrays.sort(before, (a, b) -> Long.compare(b.used, a.used));
-
-                final int kept = Math.min(before.length, capacity - 1);
-                final Region[] after = Arrays.copyOf(before, kept + 1);
-                after[kept] = region;
-                regions = after;
-            }
-
+            final Region region = new Region(regionX, regionZ, size);
             region.used = ++clock;
-        }
 
-        return awaited(region);
+            final Region[] before = regions.clone();
+            Arrays.sort(before, (a, b) -> Long.compare(b.used, a.used));
+
+            final int kept = Math.min(before.length, capacity - 1);
+            final Region[] after = Arrays.copyOf(before, kept + 1);
+            after[kept] = region;
+            regions = after;
+
+            BUILDER.execute(() -> simulate(region));
+
+            return region;
+        }
     }
 
-    private Region awaited(final Region region) {
-        if (region.world != null) return region;
-
-        synchronized (region) {
-            if (region.world == null) {
-                final Settings local = settings.copy();
-                if (turned(region.regionZ)) {
-                    local.temperatureNorth = settings.temperatureSouth;
-                    local.temperatureSouth = settings.temperatureNorth;
-                }
-
-                region.world = World.create(seedOf(region.regionX, region.regionZ), local, progress);
+    private void simulate(final Region region) {
+        try {
+            final Settings local = settings.copy();
+            if (turned(region.regionZ)) {
+                local.temperatureNorth = settings.temperatureSouth;
+                local.temperatureSouth = settings.temperatureNorth;
             }
-        }
 
-        return region;
+            final World world = World.create(seedOf(region.regionX, region.regionZ), local, progress);
+            region.plans = new PlanCache(world.planner, PLANS);
+            region.world = world;
+            region.pending.complete(region);
+        } catch (final Throwable failure) {
+            region.pending.completeExceptionally(failure);
+        }
     }
 
     private static Region find(final Region[] regions, final int regionX, final int regionZ) {

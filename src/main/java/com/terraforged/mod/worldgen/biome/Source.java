@@ -32,6 +32,7 @@ import com.terraforged.mod.util.storage.LossyCache;
 import com.terraforged.mod.worldgen.biome.util.BiomeMapManager;
 import com.terraforged.mod.worldgen.cave.CaveType;
 import com.terraforged.mod.worldgen.noise.INoiseGenerator;
+import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
@@ -61,8 +62,15 @@ public class Source extends BiomeSource {
         this.noise = noise;
         this.biomeMapManager = new BiomeMapManager(access);
         this.possibleBiomes = new ObjectLinkedOpenHashSet<>(biomeMapManager.getOverworldBiomes());
-        this.biomeSampler = new BiomeSampler(noise, biomeMapManager);
+        this.biomeSampler = createSampler(noise, biomeMapManager);
         this.caveBiomeSampler = new CaveBiomeSampler(800, biomeMapManager);
+    }
+
+    private static BiomeSampler createSampler(INoiseGenerator noise, BiomeMapManager biomeMapManager) {
+        if (noise instanceof StrathfallNoise strathfall) {
+            return new StrathfallBiomeSampler(strathfall, biomeMapManager);
+        }
+        return new BiomeSampler(noise, biomeMapManager);
     }
 
     public void withSeed(long seed) {
@@ -70,7 +78,7 @@ public class Source extends BiomeSource {
         this.biomeMapManager = new BiomeMapManager(registries);
         this.possibleBiomes.clear();
         this.possibleBiomes.addAll(biomeMapManager.getOverworldBiomes());
-        this.biomeSampler = new BiomeSampler(noise, biomeMapManager);
+        this.biomeSampler = createSampler(noise, biomeMapManager);
         this.caveBiomeSampler = new CaveBiomeSampler(800, biomeMapManager);
     }
 

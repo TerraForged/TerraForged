@@ -466,6 +466,11 @@ public final class Planner {
     }
 
     public ChunkPlan plan(final int chunkX, final int chunkZ) {
+        return plan(chunkX, chunkZ, true);
+    }
+
+    /** As {@link #plan(int, int)}, leaving out the trees, shrubs and boulders when {@code rooted} is false. */
+    public ChunkPlan plan(final int chunkX, final int chunkZ, final boolean rooted) {
         final Scratch s = scratch.get();
         final ChunkPlan plan = new ChunkPlan(chunkX, chunkZ);
         final int originX = chunkX << 5;
@@ -544,6 +549,9 @@ public final class Planner {
                 s.swamp[index] = (float) column.swamp;
                 s.marsh[index] = (float) column.marsh;
                 s.pool[index] = column.pool;
+                plan.temperature[index] = (float) column.temperature;
+                plan.moisture[index] = (float) column.moisture;
+                plan.form[index] = form(column);
 
                 plan.minGround = Math.min(plan.minGround, column.ground);
                 plan.maxGround = Math.max(plan.maxGround, column.ground);
@@ -580,9 +588,24 @@ public final class Planner {
         }
 
         // 4. Trees, shrubs, boulders and the sea's prefabs rooted in this chunk.
-        features(plan, s, originX, originZ);
+        if (rooted) {
+            features(plan, s, originX, originZ);
+        }
 
         return plan;
+    }
+
+    /** The landform a column is part of, as {@link ChunkPlan#form} has it. */
+    private static byte form(final Terrain.Column column) {
+        if (column.lavaGround) return ChunkPlan.FORM_LAVA;
+        if (column.salt > 0.5) return ChunkPlan.FORM_SALT;
+        if (column.badland > 0.5) return ChunkPlan.FORM_BADLAND;
+        if (column.tower > 0.5) return ChunkPlan.FORM_MESA;
+        if (column.dunes > 0.5) return ChunkPlan.FORM_DUNES;
+        if (column.karst > 0.5) return ChunkPlan.FORM_KARST;
+        if (column.marsh > 0.5) return ChunkPlan.FORM_MARSH;
+
+        return ChunkPlan.FORM_NONE;
     }
 
     /** The height a column stands at for the slope of its neighbours: its water's surface if {@code open}. */
