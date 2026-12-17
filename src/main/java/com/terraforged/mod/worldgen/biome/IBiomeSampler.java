@@ -62,8 +62,10 @@ public interface IBiomeSampler {
             float pz = z * levels.frequency;
 
             var sample = localSample.get().reset();
-            noiseGenerator.getContinent().sampleContinent(seed, px, pz, sample);
-            noiseGenerator.getContinent().sampleRiver(seed, px, pz, sample);
+            double cx = (double) x * levels.frequency;
+            double cz = (double) z * levels.frequency;
+            noiseGenerator.getContinent().sampleContinentExact(seed, cx, cz, sample);
+            noiseGenerator.getContinent().sampleRiverExact(seed, cx, cz, sample);
             climateNoise.sample(seed, px, pz, sample);
 
             return sample;

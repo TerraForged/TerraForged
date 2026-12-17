@@ -49,4 +49,9 @@ public interface INoiseGenerator {
     default float getNoiseCoord(int coord) {
         return coord * getLevels().frequency;
     }
+
+    /** Noise coordinate without the float rounding that grows with distance from the origin. */
+    default double getNoiseCoordExact(int coord) {
+        return (double) coord * getLevels().frequency;
+    }
 }

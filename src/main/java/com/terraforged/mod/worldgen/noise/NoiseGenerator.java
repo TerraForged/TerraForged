@@ -176,28 +176,42 @@ public class NoiseGenerator implements INoiseGenerator {
     }
 
     public void sampleContinentNoise(int seed, int x, int z, NoiseSample sample) {
-        float nx = getNoiseCoord(x);
-        float nz = getNoiseCoord(z);
-        continent.sampleContinent(seed, nx, nz, sample);
+        continent.sampleContinentExact(seed, getNoiseCoordExact(x), getNoiseCoordExact(z), sample);
     }
 
     public void sampleRiverNoise(int seed, int x, int z, NoiseSample sample) {
-        float nx = getNoiseCoord(x);
-        float nz = getNoiseCoord(z);
-        continent.sampleRiver(seed, nx, nz, sample);
+        continent.sampleRiverExact(seed, getNoiseCoordExact(x), getNoiseCoordExact(z), sample);
     }
 
     public NoiseSample sample(int seed, int x, int z, NoiseSample sample, TerrainBlender.Blender blender) {
         float nx = getNoiseCoord(x);
         float nz = getNoiseCoord(z);
-        sampleTerrain(seed, nx, nz, sample, blender);
-        sampleRiver(seed, nx, nz, sample);
+        sampleTerrain(seed, x, z, nx, nz, sample, blender);
+        continent.sampleRiverExact(seed, getNoiseCoordExact(x), getNoiseCoordExact(z), sample);
         return sample;
+    }
+
+    /** Terrain for a world column. The continent is sampled at exact coordinates, terrain detail in floats. */
+    public NoiseSample sampleTerrain(int seed, int x, int z, NoiseSample sample, TerrainBlender.Blender blender) {
+        return sampleTerrain(seed, x, z, getNoiseCoord(x), getNoiseCoord(z), sample, blender);
+    }
+
+    public NoiseSample sampleRiver(int seed, int x, int z, NoiseSample sample) {
+        continent.sampleRiverExact(seed, getNoiseCoordExact(x), getNoiseCoordExact(z), sample);
+        return sample;
+    }
+
+    private NoiseSample sampleTerrain(int seed, int x, int z, float nx, float nz, NoiseSample sample, TerrainBlender.Blender blender) {
+        continent.sampleContinentExact(seed, getNoiseCoordExact(x), getNoiseCoordExact(z), sample);
+        return blendTerrain(seed, nx, nz, sample, blender);
     }
 
     public NoiseSample sampleTerrain(int seed, float nx, float nz, NoiseSample sample, TerrainBlender.Blender blender) {
         continent.sampleContinent(seed, nx, nz, sample);
+        return blendTerrain(seed, nx, nz, sample, blender);
+    }
 
+    private NoiseSample blendTerrain(int seed, float nx, float nz, NoiseSample sample, TerrainBlender.Blender blender) {
         float continentNoise = sample.continentNoise;
         if (continentNoise < ContinentPoints.SHALLOW_OCEAN) {
             getOcean(seed, nx, nz, sample, blender);
