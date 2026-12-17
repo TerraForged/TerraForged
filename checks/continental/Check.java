@@ -69,12 +69,12 @@ public class Check {
             for (float value : new float[]{tile.height(i), tile.filled(i), tile.width(i), tile.tangentX(i), tile.tangentZ(i)}) if (!Float.isFinite(value)) throw new AssertionError("Nonfinite tile value");
             if (tile.flow(i) < 0) throw new AssertionError("Negative flow");
             float lake = tile.lakeLevel(i);
-            if (!Float.isNaN(lake) && (!Float.isFinite(lake) || lake <= tile.height(i) || tile.ocean(i))) throw new AssertionError("Invalid certified lake");
+            if (!Float.isNaN(lake) && (!Float.isFinite(lake) || lake <= tile.filled(i) || tile.ocean(i))) throw new AssertionError("Invalid certified lake");
             int x = i % DrainageTile.SIZE, z = i / DrainageTile.SIZE;
             if (x == 0 || z == 0 || x == DrainageTile.SIZE - 1 || z == DrainageTile.SIZE - 1) continue;
             int parent = tile.parent(i);
             if (parent < 0) continue;
-            int comparison = Float.compare(tile.height(parent), tile.height(i));
+            int comparison = Float.compare(tile.filled(parent), tile.filled(i));
             boolean descendingTie = tile.gridZ(parent) < tile.gridZ(i) || tile.gridZ(parent) == tile.gridZ(i) && tile.gridX(parent) < tile.gridX(i);
             if (comparison > 0 || comparison == 0 && !descendingTie) throw new AssertionError("Parent does not strictly descend potential");
             if (Math.abs(tile.gridX(parent) - tile.gridX(i)) > 1 || Math.abs(tile.gridZ(parent) - tile.gridZ(i)) > 1) throw new AssertionError("Nonadjacent parent");
@@ -97,12 +97,12 @@ public class Check {
     }
 
     private static int[] values(DrainageTile tile, int i) {
-        return new int[]{Float.floatToRawIntBits(tile.height(i)), Float.floatToRawIntBits(tile.filled(i)), tile.flow(i), Float.floatToRawIntBits(tile.width(i)), Float.floatToRawIntBits(tile.tangentX(i)), Float.floatToRawIntBits(tile.tangentZ(i)), Float.floatToRawIntBits(tile.lakeLevel(i))};
+        return new int[]{Float.floatToRawIntBits(tile.height(i)), Float.floatToRawIntBits(tile.filled(i)), tile.flow(i), Float.floatToRawIntBits(tile.width(i)), Float.floatToRawIntBits(tile.tangentX(i)), Float.floatToRawIntBits(tile.tangentZ(i)), Float.floatToRawIntBits(tile.lakeLevel(i)), (int) Double.doubleToRawLongBits(tile.riverX(i)), (int) (Double.doubleToRawLongBits(tile.riverX(i)) >>> 32), (int) Double.doubleToRawLongBits(tile.riverZ(i)), (int) (Double.doubleToRawLongBits(tile.riverZ(i)) >>> 32), Float.floatToRawIntBits(tile.waterfallPosition(i))};
     }
 
     private static byte[] hash(DrainageTile tile) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        ByteBuffer buffer = ByteBuffer.allocate(28);
+        ByteBuffer buffer = ByteBuffer.allocate(48);
         for (int i = 0; i < DrainageTile.SIZE * DrainageTile.SIZE; i++) {
             buffer.clear();
             for (int value : values(tile, i)) buffer.putInt(value);

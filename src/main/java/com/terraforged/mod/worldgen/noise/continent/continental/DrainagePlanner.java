@@ -3,12 +3,15 @@ package com.terraforged.mod.worldgen.noise.continent.continental;
 import com.terraforged.engine.util.pos.PosUtil;
 import com.terraforged.mod.worldgen.noise.continent.river.WatershedCache;
 
+import com.terraforged.noise.util.NoiseUtil;
+
 import java.util.Arrays;
 
 public final class DrainagePlanner {
     public static final int HORIZON = 24;
+    public static final int ROUTING_STEPS = 32;
     private static final int LAKE_RADIUS = 8;
-    private static final int BORDER = HORIZON + DrainageTile.HALO + 3;
+    private static final int BORDER = ROUTING_STEPS + HORIZON + DrainageTile.HALO + 3;
     private static final int SIZE = DrainageTile.CORE + BORDER * 2;
     private final ContinentalField field;
     private final WatershedCache<DrainageTile> cache = new WatershedCache<>(64);
@@ -26,6 +29,7 @@ public final class DrainagePlanner {
         int minX = originX - BORDER;
         int minZ = originZ - BORDER;
         float[] height = new float[SIZE * SIZE];
+        float[] resistance = new float[height.length];
         byte[] directions = new byte[height.length];
         int[] current = new int[height.length];
         int[] next = new int[height.length];
@@ -35,18 +39,52 @@ public final class DrainagePlanner {
                 int i = z * SIZE + x;
                 height[i] = field.elevation(seed, (double) (minX + x) * DrainageTile.STEP, (double) (minZ + z) * DrainageTile.STEP);
                 current[i] = height[i] > 63 ? 1 : 0;
+                int hash = NoiseUtil.hash(seed + 19377, NoiseUtil.hash(minX + x, minZ + z));
+                resistance[i] = 0.5f + (hash & 0x7fffffff) / (float) Integer.MAX_VALUE;
             }
+        }
+        float[] routing = height.clone();
+        float[] buffer = new float[height.length];
+        for (int i = 0; i < routing.length; i++) routing[i] = Math.max(63, routing[i]);
+        for (int iteration = 1; iteration <= ROUTING_STEPS; iteration++) {
+            for (int z = iteration; z < SIZE - iteration; z++) {
+                for (int x = iteration; x < SIZE - iteration; x++) {
+                    int i = z * SIZE + x;
+                    float value = routing[i];
+                    for (int dz = -1; dz <= 1; dz++) {
+                        for (int dx = -1; dx <= 1; dx++) {
+                            if (dx == 0 && dz == 0) continue;
+                            float distance = dx != 0 && dz != 0 ? 1.41421356f : 1;
+                            value = Math.min(value, routing[i + dz * SIZE + dx] + 0.05f * distance * (resistance[i] + resistance[i + dz * SIZE + dx]));
+                        }
+                    }
+                    buffer[i] = height[i] <= 63 ? 63 : Math.max(height[i] - 24, value);
+                }
+            }
+            float[] swap = routing;
+            routing = buffer;
+            buffer = swap;
         }
         for (int z = 1; z < SIZE - 1; z++) {
             for (int x = 1; x < SIZE - 1; x++) {
                 int i = z * SIZE + x;
                 if (height[i] <= 63) continue;
                 int best = i;
+                float bestScore = Float.POSITIVE_INFINITY;
                 for (int dz = -1; dz <= 1; dz++) {
                     for (int dx = -1; dx <= 1; dx++) {
+                        if (dx == 0 && dz == 0) continue;
                         int candidate = i + dz * SIZE + dx;
-                        int comparison = Float.compare(height[candidate], height[best]);
-                        if (comparison < 0 || comparison == 0 && candidate < best) best = candidate;
+                        if (routing[candidate] < routing[i]) {
+                            float distance = dx != 0 && dz != 0 ? 1.41421356f : 1;
+                            float score = routing[candidate] + 0.05f * distance * (resistance[i] + resistance[candidate]);
+                            if (score < bestScore || score == bestScore && candidate < best) {
+                                bestScore = score;
+                                best = candidate;
+                            }
+                        } else if (bestScore == Float.POSITIVE_INFINITY && routing[candidate] == routing[i] && candidate < best) {
+                            best = candidate;
+                        }
                     }
                 }
                 directions[i] = (byte) ((best / SIZE - z + 1) * 3 + best % SIZE - x + 1);
@@ -67,17 +105,39 @@ public final class DrainagePlanner {
         }
         int count = DrainageTile.SIZE * DrainageTile.SIZE;
         float[] storedHeight = new float[count];
+        float[] storedRouting = new float[count];
         int[] storedFlow = new int[count];
         byte[] storedDirections = new byte[count];
         for (int z = 0; z < DrainageTile.SIZE; z++) {
             int source = (z + BORDER - DrainageTile.HALO) * SIZE + BORDER - DrainageTile.HALO;
             int target = z * DrainageTile.SIZE;
             System.arraycopy(height, source, storedHeight, target, DrainageTile.SIZE);
+            System.arraycopy(routing, source, storedRouting, target, DrainageTile.SIZE);
             System.arraycopy(current, source, storedFlow, target, DrainageTile.SIZE);
             System.arraycopy(directions, source, storedDirections, target, DrainageTile.SIZE);
         }
-        float[] lakeLevels = lakes(height, directions);
-        return new DrainageTile(originX - DrainageTile.HALO, originZ - DrainageTile.HALO, storedHeight, storedFlow, storedDirections, lakeLevels);
+        int[] upstreamDirections = new int[count];
+        Arrays.fill(upstreamDirections, 4);
+        for (int z = 0; z < DrainageTile.SIZE; z++) {
+            for (int x = 0; x < DrainageTile.SIZE; x++) {
+                int index = (z + BORDER - DrainageTile.HALO) * SIZE + x + BORDER - DrainageTile.HALO;
+                int best = -1;
+                for (int dz = -1; dz <= 1; dz++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        if (dx == 0 && dz == 0) continue;
+                        int candidate = index + dz * SIZE + dx;
+                        int direction = directions[candidate];
+                        if (direction == 4 || candidate + (direction / 3 - 1) * SIZE + direction % 3 - 1 != index) continue;
+                        if (best < 0 || current[candidate] > current[best]
+                                || current[candidate] == current[best] && candidate < best) best = candidate;
+                    }
+                }
+                if (best >= 0) upstreamDirections[z * DrainageTile.SIZE + x] =
+                        (best / SIZE - index / SIZE + 1) * 3 + best % SIZE - index % SIZE + 1;
+            }
+        }
+        float[] lakeLevels = lakes(routing, directions);
+        return new DrainageTile(originX - DrainageTile.HALO, originZ - DrainageTile.HALO, storedHeight, storedRouting, storedFlow, storedDirections, lakeLevels, seed, upstreamDirections);
     }
     private static float[] lakes(float[] height, byte[] directions) {
         float[] levels = new float[DrainageTile.SIZE * DrainageTile.SIZE];

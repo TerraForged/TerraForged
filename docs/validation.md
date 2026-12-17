@@ -134,3 +134,13 @@ Both final loader builds passed. Artifact SHA-256: NeoForge `195425e08473d2918ff
 Final NeoForge generated 64 chunks around each river and pool target, saved `watershed_v2`, and exited cleanly. Saved columns show dry stone at spawn (0,0), Y111 with spawn Y112; river water at (-1034,-6619), Y91–93 over dirt Y90; and pool water at (-8274,-13445), Y112–113 over dirt Y111. The fixture lives under `/workspace/scratch/runtime-watershed-v2/`.
 
 Final Fabric also generated both 64-chunk target regions, preserved `watershed_v2`, and saved identical inspected spawn/river/pool columns. A copied V1 world reloaded under the final V2 jar, generated 64 chunks and retained explicit `watershed_v1`. All validation servers stopped cleanly. Logs are `/workspace/scratch/{neoforge,fabric}-watershed-v2-fresh-driver.log` and `/workspace/scratch/neoforge-watershed-v2-legacy-driver.log`.
+
+## Natural river geometry and weighted outlet routing
+
+Final weighted-routing builds passed on NeoForge and Fabric. Each loader generated three 64-chunk regions around a waterfall reach, confluence and ocean mouth in a fresh world, persisted `watershed_v2`, saved and exited cleanly. Saved columns confirm water at Y162 at the lip (2392,28878), water at Y120 at the base (2406,28866), confluence water at Y69 at (-999,-6596), and ocean-mouth ice at Y62 above water at Y61 at (-6826,-2689). Spawn (0,0) is dry stone at Y111, with spawn Y112.
+
+Both saved snapshots contain six falling-water blocks (`level=8`) near the drop, including (2399,160,28881) and (2400,156,28880), plus flowing levels 1/2 and source water. This establishes actual falling-water states rather than only stepped source-water surfaces. It does not establish a continuous 42-block falling sheet or long-duration fluid stability. These results supersede the earlier unweighted-routing runtime candidate.
+
+The matching manual diagnostics passed 75 tiles, 34,200 overlapping nodes, 102 sampler cases, 70 transition edges and 11,528 active diagonal edges. All 201 sampled points along the selected largest drop were rivers with nonincreasing water elevations. Transition fixtures had zero inland dry gaps; non-river samples were actual ocean. See [the manual checks](../checks/continental/README.md) for regional outlet metrics and benchmark limitations.
+
+Final artifacts: NeoForge SHA-256 `96e6fc817885c26d8bfd4ed7c58b48c87532016969177866d11c29f5282048a7`; Fabric `91560f31ba4a3dfe5990093f500f927803de02e625daa79cce79a5dd3eb25d5f`. Logs are `/workspace/scratch/{neoforge,fabric}-river-mode3-driver.log`; saved-state inspection scripts are `/workspace/scratch/inspect-mode3-falling-water.py` and `/workspace/scratch/inspect-river-mode3-columns.py`. All validation servers stopped.

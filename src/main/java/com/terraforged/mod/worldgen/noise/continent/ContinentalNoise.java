@@ -71,13 +71,13 @@ public final class ContinentalNoise implements IContinentNoise {
                 int index = plan.index(ix, iz);
                 int parent = plan.parent(index);
                 if (parent < 0 || plan.flow(index) < 8 || plan.ocean(index)) continue;
-                double ax = plan.x(index);
-                double az = plan.z(index);
-                double bx = plan.x(parent);
-                double bz = plan.z(parent);
+                double ax = plan.riverX(index);
+                double az = plan.riverZ(index);
+                double bx = plan.riverX(parent);
+                double bz = plan.riverZ(parent);
                 float startWidth = plan.width(index);
                 float endWidth = plan.width(parent);
-                double padding = Math.max(startWidth, endWidth) * 3 + plan.step() * (4.0 / 27.0);
+                double padding = Math.max(startWidth, endWidth) * 3 + plan.step() * (6.4 / 27.0);
                 if (x < Math.min(ax, bx) - padding || x > Math.max(ax, bx) + padding
                         || z < Math.min(az, bz) - padding || z > Math.max(az, bz) + padding) continue;
                 long nearest = projectCurve(plan, index, parent, x, z);
@@ -87,10 +87,12 @@ public final class ContinentalNoise implements IContinentNoise {
                 float valley = width * 3;
                 if (distanceSquared >= valley * valley) continue;
                 float distance = (float) Math.sqrt(distanceSquared);
-                float startLevel = Math.max(ContinentalField.SEA_LEVEL, plan.height(index));
-                float endLevel = Math.max(ContinentalField.SEA_LEVEL, plan.height(parent));
-                float level = startLevel + t * (endLevel - startLevel) + levels.seaLevel - ContinentalField.SEA_LEVEL;
+                float startLevel = waterLevel(plan, index);
+                float endLevel = waterLevel(plan, parent);
+                float progress = longitudinalProgress(t, startLevel - endLevel, plan.waterfallPosition(index), bx - ax, bz - az);
+                float level = startLevel + progress * (endLevel - startLevel) + levels.seaLevel - ContinentalField.SEA_LEVEL;
                 float alpha = Math.max(0, (distance - width) / (valley - width));
+                alpha = alpha * alpha * (3 - 2 * alpha);
                 target = Math.min(target, level - 3 + alpha * Math.max(0, height - level + 3));
                 mask = Math.min(mask, alpha);
                 if (distance <= width) waterTarget = Math.min(waterTarget, level);
@@ -102,6 +104,21 @@ public final class ContinentalNoise implements IContinentNoise {
             sample.baseNoise = (waterTarget - levels.seaLevel) / levels.baseHeight;
             sample.terrainType = TerrainType.RIVER;
         }
+    }
+
+    private static float waterLevel(DrainageTile plan, int index) {
+        float level = Math.max(ContinentalField.SEA_LEVEL, plan.filled(index));
+        float lake = plan.lakeLevel(index);
+        return Float.isFinite(lake) ? Math.max(level, lake) : level;
+    }
+
+    private static float longitudinalProgress(float t, float drop, float position, double dx, double dz) {
+        if (drop < 12) return t;
+        double length = Math.sqrt(dx * dx + dz * dz);
+        double width = Math.min(0.12, Math.max(0.02, 6 / length));
+        double fall = Math.max(0, Math.min(1, (t - position) / width + 0.5));
+        fall = fall * fall * (3 - 2 * fall);
+        return (float) (0.2 * t + 0.8 * fall);
     }
 
     private static float lakeLevel(DrainageTile plan, int gx, int gz, double x, double z, float ground) {
@@ -120,14 +137,24 @@ public final class ContinentalNoise implements IContinentNoise {
     }
 
     private static long projectCurve(DrainageTile plan, int index, int parent, double x, double z) {
-        double ax = plan.x(index);
-        double az = plan.z(index);
-        double bx = plan.x(parent);
-        double bz = plan.z(parent);
+        double ax = plan.riverX(index);
+        double az = plan.riverZ(index);
+        double bx = plan.riverX(parent);
+        double bz = plan.riverZ(parent);
         double tx0 = plan.tangentX(index);
         double tz0 = plan.tangentZ(index);
         double tx1 = plan.tangentX(parent);
         double tz1 = plan.tangentZ(parent);
+        double chordX = bx - ax;
+        double chordZ = bz - az;
+        if (tx0 * chordX + tz0 * chordZ < 0) {
+            tx0 = 0;
+            tz0 = 0;
+        }
+        if (tx1 * chordX + tz1 * chordZ < 0) {
+            tx1 = 0;
+            tz1 = 0;
+        }
         double previousX = ax;
         double previousZ = az;
         double nearest = Double.POSITIVE_INFINITY;

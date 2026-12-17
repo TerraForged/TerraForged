@@ -19,6 +19,13 @@ public class Atlas {
         field.set(levels, new NoiseLevels(true, 1, 62, 22, 480, 128));
         NoiseGenerator generator = new NoiseGenerator(levels, ModTerrains.Factory.getDefault(null), ContinentMode.WATERSHED_V2);
         int size = Integer.getInteger("atlas.size", SIZE);
+        if (args.length > 1) {
+            int seed = Integer.parseInt(args[1]);
+            double x = Double.parseDouble(args[2]), z = Double.parseDouble(args[3]);
+            int span = Integer.parseInt(args[4]);
+            ImageIO.write(render(generator, seed, levels, x, z, span, "Fixed-coordinate comparison", size), "PNG", output.resolve("crop.png").toFile());
+            return;
+        }
         for (int seed : new int[]{846731092, -17359241, 0}) {
             ImageIO.write(render(generator, seed, levels, 0, 0, 100000, "Continuous continents", size), "PNG", output.resolve("seed" + seed + "-world.png").toFile());
             double[] center = junction(generator, seed, levels);

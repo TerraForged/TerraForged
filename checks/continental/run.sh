@@ -10,7 +10,12 @@ case "$mode" in
 --metrics) main=CoarseMetrics ;;
 --sampler) main=SamplerCheck ;;
 --benchmark) main=Benchmark ;;
+--reach) main=Reach ;;
+--crossings) main=Crossings ;;
+--geometry) main=Geometry ;;
+--transitions) main=Transitions ;;
+--targets) main=Targets ;;
 --atlas) main=Atlas ;;
 *) exit 2 ;;
 esac
-"${JAVA_HOME:+$JAVA_HOME/bin/}java" -Xmx2G -Djava.awt.headless=true -Datlas.size="${ATLAS_SIZE:-768}" -cp "$check_dir:$check_cp" "$main" "${2:-build/continental-atlas}"
+"${JAVA_HOME:+$JAVA_HOME/bin/}java" -Xmx2G -Djava.awt.headless=true -Datlas.size="${ATLAS_SIZE:-768}" -cp "$check_dir:$check_cp" "$main" "${@:2}"
