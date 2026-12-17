@@ -18,15 +18,12 @@ import com.terraforged.strathfall.world.Settings;
 import java.util.function.Consumer;
 
 /**
- * Terrain from the simulated worlds of a {@link WorldAtlas}: heights, water and the lie of the land all come from
- * the plans of the region a chunk stands in. Nothing here is noise sampled per column, and no erosion pass
+ * Terrain from the one simulated world of a seed: heights, water and the lie of the land all come from its plans. Nothing here is noise sampled per column, and no erosion pass
  * follows, since the simulated map is eroded already.
  */
 public class StrathfallNoise implements INoiseGenerator {
-    /** Regions kept in memory. Four meet at a corner; the rest is room for a second player or a far lookup. */
-    private static final int REGIONS = 6;
-    /** A chunk this near the edge of its region starts the simulation of the region beyond. */
-    private static final int PREFETCH = 1536;
+    /** There is one simulated world to a seed. Beyond its edge the open ocean it ends in carries on for ever. */
+    private static final int REGIONS = 1;
 
     private final TerrainLevels levels;
     private final Settings settings;
@@ -82,27 +79,28 @@ public class StrathfallNoise implements INoiseGenerator {
      * called before any thread-local scratch is taken: a pool worker may run other chunks while it waits.
      */
     public WorldAtlas.Region region(int seed, int x, int z) {
-        var atlas = atlas(seed);
-        return atlas.region(atlas.regionOf(x), atlas.regionOf(z));
+        return atlas(seed).region(0, 0);
+    }
+
+    /** A block's place along one axis of the simulated world; blocks beyond the edge take the edge's. */
+    public int local(int block) {
+        int half = settings.worldSize >> 1;
+        return Math.max(-half, Math.min(half - 1, block));
     }
 
     /** Whether the region a block stands in has been simulated, so that asking about it will not wait. */
     public boolean ready(int seed, int x, int z) {
-        var atlas = atlas(seed);
-        return atlas.ready(atlas.regionOf(x), atlas.regionOf(z));
+        return atlas(seed).ready(0, 0);
     }
 
     /** The plan holding a block, and never null. See {@link #region} for when it may be called. */
     public ChunkPlan plan(int seed, int x, int z) {
-        var atlas = atlas(seed);
-        var region = atlas.region(atlas.regionOf(x), atlas.regionOf(z));
-        return region.plans().get(atlas.local(x) >> 5, atlas.local(z) >> 5);
+        return atlas(seed).region(0, 0).plans().get(local(x) >> 5, local(z) >> 5);
     }
 
     /** The index within its plan of a block. */
     public int planIndex(int seed, int x, int z) {
-        var atlas = atlas(seed);
-        return ChunkPlan.index(atlas.local(x) & 31, atlas.local(z) & 31);
+        return ChunkPlan.index(local(x) & 31, local(z) & 31);
     }
 
     public Settings getSettings() {
@@ -154,30 +152,36 @@ public class StrathfallNoise implements INoiseGenerator {
         int startZ = chunkZ << 4;
 
         // 1. Everything that can wait or take long comes first, before this thread's scratch is in use.
-        var atlas = atlas(seed);
-        var region = atlas.region(atlas.regionOf(startX), atlas.regionOf(startZ));
-        int localX = atlas.local(startX);
-        int localZ = atlas.local(startZ);
-        var plan = region.plans().get(localX >> 5, localZ >> 5);
-        prefetch(atlas, region, localX, localZ);
+        var region = atlas(seed).region(0, 0);
+        int half = settings.worldSize >> 1;
+        boolean inside = startX >= -half && startX + 16 <= half && startZ >= -half && startZ + 16 <= half;
+        var plan = inside ? region.plans().get(startX >> 5, startZ >> 5) : null;
+        if (!inside) {
+            // Beyond the edge every column repeats the nearest of the edge's, which may lie in several plans.
+            for (int dz = 0; dz < 16; dz += 15) {
+                for (int dx = 0; dx < 16; dx += 15) {
+                    plan(seed, startX + dx, startZ + dz);
+                }
+            }
+        }
 
         // 2. The chunk's own columns come from its plan. The ring round them is only read for slopes, and is
-        // sampled from the terrain alone, held inside the region where the chunk lies along its edge.
+        // sampled from the terrain alone.
         var noiseData = localChunk.get();
         var sample = noiseData.getSample();
         var column = localColumn.get();
         var terrain = region.world().terrain;
-        int half = atlas.regionSize() >> 1;
 
         for (int dz = -1; dz < 17; dz++) {
             for (int dx = -1; dx < 17; dx++) {
                 sample.reset();
 
+                int x = local(startX + dx);
+                int z = local(startZ + dz);
                 if (dx >= 0 && dx < 16 && dz >= 0 && dz < 16) {
-                    fill(plan, ChunkPlan.index((localX + dx) & 31, (localZ + dz) & 31), sample);
+                    var at = inside ? plan : region.plans().get(x >> 5, z >> 5);
+                    fill(at, ChunkPlan.index(x & 31, z & 31), sample);
                 } else {
-                    int x = Math.max(-half, Math.min(half - 1, localX + dx));
-                    int z = Math.max(-half, Math.min(half - 1, localZ + dz));
                     terrain.sample(x, z, column);
                     sample.heightNoise = toHeightNoise(column.ground);
                 }
@@ -187,17 +191,6 @@ public class StrathfallNoise implements INoiseGenerator {
         }
 
         consumer.accept(noiseData);
-    }
-
-    private void prefetch(WorldAtlas atlas, WorldAtlas.Region region, int localX, int localZ) {
-        int half = atlas.regionSize() >> 1;
-        int stepX = localX > half - PREFETCH ? 1 : localX < PREFETCH - half ? -1 : 0;
-        int stepZ = localZ > half - PREFETCH ? 1 : localZ < PREFETCH - half ? -1 : 0;
-        if (stepX == 0 && stepZ == 0) return;
-
-        if (stepX != 0) atlas.prefetch(region.regionX + stepX, region.regionZ);
-        if (stepZ != 0) atlas.prefetch(region.regionX, region.regionZ + stepZ);
-        if (stepX != 0 && stepZ != 0) atlas.prefetch(region.regionX + stepX, region.regionZ + stepZ);
     }
 
     /** Fills a sample from one column of a plan. Takes no time to speak of and never waits. */
