@@ -61,7 +61,7 @@ public class ContinentGenerator {
 
     private final LongCache<CellPoint> cellCache = LossyCache.concurrent(CELL_POINT_CACHE_SIZE, CellPoint[]::new);
 
-    private volatile Vec2f offset = null;
+    private volatile WorldOffset offset = null;
 
     public ContinentGenerator(ContinentConfig config, NoiseLevels levels, ControlPoints controlPoints) {
         this.levels = levels;
@@ -78,11 +78,19 @@ public class ContinentGenerator {
 
     public Vec2f getWorldOffset(int seed) {
         var offset = this.offset;
-        if (offset == null) {
-            this.offset = offset = computeWorldOffset(seed);
-        }
-        return offset;
+        if (offset != null && offset.seed == seed) return offset.value;
+        return updateWorldOffset(seed);
     }
+
+    private synchronized Vec2f updateWorldOffset(int seed) {
+        var offset = this.offset;
+        if (offset == null || offset.seed != seed) {
+            this.offset = offset = new WorldOffset(seed, computeWorldOffset(seed));
+        }
+        return offset.value;
+    }
+
+    private record WorldOffset(int seed, Vec2f value) {}
 
     public CellPoint getCell(int seed, int cx, int cy) {
         long index = PosUtil.pack(cx, cy);

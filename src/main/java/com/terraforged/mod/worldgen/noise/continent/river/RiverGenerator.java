@@ -153,8 +153,11 @@ public class RiverGenerator {
         var a = continent.getCell(seed, ax, ay);
         if (continent.shapeGenerator.getThresholdValue(a) <= 0) return RiverPieces.NONE;
 
-        var min = a;
-        float minValue = getBaseValue(a);
+        long downstream = selectDownstream(seed, ax, ay);
+        int minX = PosUtil.unpackLeft(downstream);
+        int minY = PosUtil.unpackRight(downstream);
+        var min = continent.getCell(seed, minX, minY);
+        float minValue = getBaseValue(min);
 
         float ah = getHeight(a.noise(), 0, 1);
         float ar = getRadius(a.noise(), 0, 1);
@@ -168,17 +171,9 @@ public class RiverGenerator {
 
             float value = getBaseValue(b);
 
-            // Track the lowest neighbour as the candidate to connect A to
-            if (value <= minValue) {
-                min = b;
-                minValue = value;
-                continue;
-            }
-
             if (value <= 0) continue;
 
-            // Check if B is higher and A is its lowest neighbour
-            if (connects(seed, ax, ay, bx, by, value)) {
+            if (selectDownstream(seed, bx, by) == index) {
                 float bh = getHeight(b.noise(), 0, 1);
                 float br = getRadius(b.noise(), 0, 1);
                 int hash = MathUtil.hash(seed + 827614, bx, by);
@@ -190,7 +185,7 @@ public class RiverGenerator {
         }
 
         // No lower-neighbour to connect to
-        if (min == a) {
+        if (downstream == index) {
             return pieces;
         }
 
@@ -264,24 +259,28 @@ public class RiverGenerator {
         pieces.addLake(new RiverNode(a.px, a.py, cx, cy, ah, ah, 1, 1, 0));
     }
 
-    private boolean connects(int seed, int ax, int ay, int bx, int by, float minValue) {
-        int minY = bx;
-        int minX = by;
+    private long selectDownstream(int seed, int x, int y) {
+        float sourceValue = getBaseValue(continent.getCell(seed, x, y));
+        float minValue = sourceValue;
+        int minX = x;
+        int minY = y;
 
         for (var dir : DIRS) {
-            int cx = bx + dir.x;
-            int cy = by + dir.y;
-            var c = continent.getCell(seed, cx, cy);
-            float value = getBaseValue(c);
-
-            if (value < minValue) {
-                minX = cx;
-                minY = cy;
+            int nx = x + dir.x;
+            int ny = y + dir.y;
+            float value = getBaseValue(continent.getCell(seed, nx, ny));
+            boolean lower = value < minValue;
+            boolean downstreamTie = value == minValue && value < sourceValue;
+            boolean plateauTie = value == minValue && value == sourceValue
+                    && (nx < minX || nx == minX && ny < minY);
+            if (lower || downstreamTie || plateauTie) {
                 minValue = value;
+                minX = nx;
+                minY = ny;
             }
         }
 
-        return minX == ax && minY == ay;
+        return PosUtil.pack(minX, minY);
     }
 
     private boolean hasLake(CellPoint cell, int hash) {

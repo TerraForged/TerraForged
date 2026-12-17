@@ -93,3 +93,12 @@ Evidence is retained under `/workspace/scratch/determinism-position-final/`, `/w
 Final Fabric startup and save/reload each confirmed all 64 requested chunks, saved 193 full chunks with `terraforged:generator` and seed `846731092`, and exited cleanly. Reload preserved all biome cells. Twenty-six block cells in four chunks changed only through scheduled fluid/bubble-column updates; no terrain-material transitions were found. FULL-world ticking is not part of the exact pre-tick stage comparison.
 
 Final determinism artifacts: NeoForge SHA-256 `4efe19e94f7326a2378749e778712323509aa03ae10c0bfe24cded100e9b2621`; Fabric `768754be31e075532beb176b05076686542512443c5359bd289559a94a41efaa`. All validation servers stopped, and temporary CPU/watchdog changes in the shared fixture were restored.
+
+
+## River routing and seed-offset review
+
+Both NeoForge and Fabric `buildAll` artifacts passed after the shared downstream selector and seed-aware world-offset cache changes. Manual actual-class routing fixtures passed reciprocal midpoint position/height/radius checks, equal-height plateau termination, local sinks, unique downhill routing, coastal extension and source culling. Across three seeds, 2,401 cells each matched fresh reverse traversal and reconstruction after 8,192 distant cache-pressure requests per seed. Sampled graph checks found no cycles or nonadjacent edges. The existing river-sample reset regression passed all 32 cases.
+
+The actual pre-fix river generator fails the controlled phantom incoming-midpoint fixture. The offset regression passes A-B-A and concurrent multi-seed calls against fresh generators; the pre-fix generator fails on the second seed. Both regressions are manual and excluded from normal build tasks. No new server-world or visual atlas run was performed for this review, and no generation-throughput improvement is claimed.
+
+Artifacts: NeoForge SHA-256 `a4ed02f1f0e2c82fdcdc681e2d1c4e8d1d56ec64294c812b17eb722739923d18`; Fabric `56c44897e3521a6f2d243639d6deba512b730b82a258b793b8ed1ad260e8e1d6`.
