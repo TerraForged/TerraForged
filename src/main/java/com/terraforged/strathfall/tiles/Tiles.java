@@ -940,7 +940,7 @@ public final class Tiles {
      * from side to side of the seam. Where the two tiles' valleys do not line up, the water crosses from one to
      * the other along that line: passed evenly across the whole seam, it ran dead straight down the border.
      */
-    public double passWidth = Double.parseDouble(System.getProperty("passWidth", "0.4"));
+    public double passWidth = 0.4;
     private static final double WANDER_LENGTH = 700.0;
 
     /** Where the line lies at a place along a border, from -1 to 1 across the seam: the same for every seam and corner there. */

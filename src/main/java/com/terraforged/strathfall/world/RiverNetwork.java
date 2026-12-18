@@ -58,7 +58,7 @@ public final class RiverNetwork {
     private static final double BANK_HEIGHT = 0.7;
     private static final double LEVEE_REACH = 2.5;
     /** How far a stream along the edge of a piece of an endless world's ground is bent off it, in cells. */
-    private static final double EDGE_BEND = Double.parseDouble(System.getProperty("edgeBendCells", "1.1"));
+    private static final double EDGE_BEND = 1.1;
     /** The length in blocks of the bends. */
     private static final double EDGE_WAVE = 110.0;
 

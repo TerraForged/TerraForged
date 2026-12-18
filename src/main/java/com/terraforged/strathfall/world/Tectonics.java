@@ -21,10 +21,10 @@ public final class Tectonics {
     private static final double BASIN_SHELTER = 0.8;
 
     /** In an endless world: how much broader the continents are than the coastal field, and the weight of each. */
-    private static final double MACRO_BREADTH = Double.parseDouble(System.getProperty("macroBreadth", "4.5"));
-    private static final double MACRO_WEIGHT = Double.parseDouble(System.getProperty("macroWeight", "1.0"));
-    private static final double STRAIT_WEIGHT = Double.parseDouble(System.getProperty("straitWeight", "0.1"));
-    private static final double COAST_WEIGHT = Double.parseDouble(System.getProperty("coastWeight", "0.3"));
+    private static final double MACRO_BREADTH = 4.5;
+    private static final double MACRO_WEIGHT = 1.0;
+    private static final double STRAIT_WEIGHT = 0.1;
+    private static final double COAST_WEIGHT = 0.3;
     /** True when the land has no edge: the fields run on for ever and a world is a window onto them. */
     private final boolean unbounded;
 

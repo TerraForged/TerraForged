@@ -36,10 +36,10 @@ public final class Regions {
     public final int blocks;
 
     private final Map<Long, Tiles.Piece> patches = lru(PATCHES);
-    private static final int WATER_PASSES = Integer.getInteger("waterPasses", 3);
+    private static final int WATER_PASSES = 3;
     @SuppressWarnings("unchecked")
     private final Map<Long, float[]>[] waters = new Map[WATER_PASSES];
-    private static final int ICE_PASSES = Integer.getInteger("icePasses", 3);
+    private static final int ICE_PASSES = 3;
     @SuppressWarnings("unchecked")
     private final Map<Long, float[]>[] iceCaches = new Map[ICE_PASSES];
     private final Map<Long, Tiles.Coarse> coarse = lru(TILES);
@@ -177,7 +177,7 @@ public final class Regions {
         window.originZ = (wz + 0.5) * blocks;
         window.climateSpan = settings.worldSize;
         window.gradeCells = GRADE;
-        window.edgeCells = Integer.getInteger("edgeBend", 1) > 0 ? tiles.patch : 0;
+        window.edgeCells = tiles.patch;
 
         return window;
     }
