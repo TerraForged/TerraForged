@@ -153,6 +153,8 @@ public final class StrathfallOptions {
                 Math.min(levels.maxY - 24, levels.seaLevel + (int) get(MOUNTAIN_HEIGHT)));
         settings.plateauHeight = (int) get(PLATEAU_HEIGHT);
         settings.hillHeight = (int) get(HILL_HEIGHT);
+        // Low hills on about two fifths of the level country: -Dterraforged.plainHills=10
+        settings.plainHills = Math.max(0, Math.min(40, Integer.getInteger("terraforged.plainHills", 10)));
         settings.volcanoHeight = (int) get(VOLCANO_HEIGHT);
 
         settings.riverDensity = get(RIVER_DENSITY);
