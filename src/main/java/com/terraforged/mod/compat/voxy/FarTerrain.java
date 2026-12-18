@@ -314,7 +314,7 @@ public final class FarTerrain {
                 if (engine == null) return;
 
                 var world = noise.region(seed, blockX, blockZ).world();
-                int made = builders.get().build(engine, world, sampler, flora, seed, planX, planZ, skip, minY, maxY, seaLevel);
+                int made = builders.get().build(engine, world, sampler, flora, noise, seed, planX, planZ, skip, minY, maxY, seaLevel);
                 sections.addAndGet(made);
                 plans.incrementAndGet();
             }

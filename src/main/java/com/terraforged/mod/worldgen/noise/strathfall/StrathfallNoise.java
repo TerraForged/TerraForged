@@ -328,6 +328,55 @@ public class StrathfallNoise implements INoiseGenerator {
     }
 
     /**
+     * How far chunks lower each column of a square of them for their gullies, for ground that is seen without its
+     * chunks being made. Only the square itself is known: slopes by its edge are read from the nearest columns inside
+     * it, and water beyond the edge is not seen, so the cut may differ from a chunk's within a few blocks of the edge.
+     *
+     * @param height   each column's ground with its fraction, as a plan holds them, a row of {@code length} at a time
+     * @param distance zero where a column is wet and anything greater elsewhere; it is used as scratch
+     * @param cut      where each column's cut is written
+     */
+    public void gullies(int seed, int originX, int originZ, int length, float[] height, float[] distance, float[] cut) {
+        java.util.Arrays.fill(cut, 0, length * length, 0F);
+        if (gullies <= 0F) return;
+
+        for (int i = 0; i < length * length; i++) {
+            if (distance[i] != 0F) distance[i] = Float.MAX_VALUE;
+        }
+        distanceToWater(distance, length);
+
+        int last = length - 1;
+        for (int z = 0; z < length; z++) {
+            for (int x = 0; x < length; x++) {
+                int at = z * length + x;
+                float share = Math.max(0F, Math.min(1F, (distance[at] - GULLY_CLEAR) / GULLY_FADE));
+                if (share <= 0F) continue;
+
+                // As in a chunk: across a dozen blocks and three rows each way, here kept inside the square.
+                float slopeX = 0F;
+                float slopeZ = 0F;
+                for (int side = -2; side <= 2; side += 2) {
+                    int row = Math.max(0, Math.min(last, z + side)) * length;
+                    int col = Math.max(0, Math.min(last, x + side));
+                    int east = Math.min(last, x + 6), west = Math.max(0, x - 6);
+                    int south = Math.min(last, z + 6), north = Math.max(0, z - 6);
+                    slopeX += (height[row + east] - height[row + west]) * 12F / Math.max(1, east - west);
+                    slopeZ += (height[south * length + col] - height[north * length + col]) * 12F / Math.max(1, south - north);
+                }
+                slopeX /= 36F;
+                slopeZ /= 36F;
+                float slope = (float) Math.sqrt(slopeX * slopeX + slopeZ * slopeZ);
+                float steep = Math.max(0F, Math.min(1F, (slope - 0.3F) / 0.9F));
+                steep = steep * steep * (3F - 2F * steep);
+                if (steep <= 0F) continue;
+
+                share = share * share * (3F - 2F * share);
+                cut[at] = gully(seed, originX + x, originZ + z, slopeX / slope, slopeZ / slope) * steep * share * gullies;
+            }
+        }
+    }
+
+    /**
      * How many blocks a gully cuts at a column on a steep slope that falls along the given direction. Stripes are
      * laid across the slope from pivots scattered over a grid and blended between them, so the flutes run down
      * the slope, bend with it and fork where pivots disagree.
