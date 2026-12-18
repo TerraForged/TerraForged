@@ -112,6 +112,11 @@ public class StrathfallNoise implements INoiseGenerator {
         }
     }
 
+    /** Where players start in an endless world, as block {x, z}, or null where the game should choose. */
+    public int[] spawn(int seed) {
+        return ENDLESS ? atlas(seed).spawn() : null;
+    }
+
     /**
      * The region a block stands in. This waits while a region is simulated for the first time, so it is always
      * called before any thread-local scratch is taken: a pool worker may run other chunks while it waits.
