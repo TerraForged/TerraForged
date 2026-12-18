@@ -38,13 +38,13 @@ public final class StrathfallSurface {
         soil(Blocks.PACKED_MUD, Soil.MUD_DRY);
         soil(Blocks.SAND, Soil.SAND, Soil.SAND_WHITE, Soil.GRAVEL_SAND_WHITE);
         soil(Blocks.RED_SAND, Soil.SAND_RED);
-        soil(Blocks.GRAVEL, Soil.GRAVEL, Soil.GRAVEL_SAND, Soil.PEBBLES, Soil.PEBBLES_FROZEN);
+        // Volcanic sands and gravels are laid as plain gravel: nothing black lies on a bar or a beach.
+        soil(Blocks.GRAVEL, Soil.GRAVEL, Soil.GRAVEL_SAND, Soil.PEBBLES, Soil.PEBBLES_FROZEN, Soil.SAND_ASH, Soil.GRAVEL_VOLCANIC, Soil.GRAVEL_BASALT);
         soil(Blocks.MOSSY_COBBLESTONE, Soil.GRAVEL_MOSSY);
         soil(Blocks.SNOW_BLOCK, Soil.SNOW);
         soil(Blocks.PODZOL, Soil.NEEDLES);
         soil(Blocks.CLAY, Soil.CLAY_OCEAN, Soil.OOZE);
         soil(Blocks.TUFF, Soil.ASH);
-        soil(Blocks.BLACKSTONE, Soil.SAND_ASH, Soil.GRAVEL_VOLCANIC);
         // Cooled lava is dark rock. Only the crust that still glows, on the upper flows of an erupting cone, is
         // magma: as the cooled rock too it lay scattered block by block over every lava field.
         soil(Blocks.SMOOTH_BASALT, Soil.MAGMA);
@@ -60,7 +60,7 @@ public final class StrathfallSurface {
         soil(Blocks.TUBE_CORAL_BLOCK, Soil.CORAL_BLUE, Soil.CORAL_CYAN);
         soil(Blocks.DEAD_BRAIN_CORAL_BLOCK, Soil.CORAL_WHITE, Soil.CORAL_DEAD);
         soil(Blocks.MOSS_BLOCK, Soil.MOSS);
-        soil(Blocks.SMOOTH_BASALT, Soil.GRAVEL_BASALT, Soil.BASALT);
+        soil(Blocks.SMOOTH_BASALT, Soil.BASALT);
         // Scree and bare rock take the stone of the strata they lie on.
 
         rock(Blocks.STONE, Rock.STONE);

@@ -40,10 +40,10 @@ public class StrathfallNoise implements INoiseGenerator {
     private volatile Seeded seeded;
 
     /**
-     * How deep the gullies of the hillsides are cut, as a share of their usual depth; nothing is cut at zero. Set
-     * when the game is started: -Dterraforged.gullies=1.0
+     * How deep the gullies of the hillsides are cut, as a share of their usual depth; nothing is cut at zero. The
+     * erosion option of the world's settings.
      */
-    private static final float GULLIES = Math.max(0F, Math.min(4F, Float.parseFloat(System.getProperty("terraforged.gullies", "1.0"))));
+    private final float gullies;
     /** Columns read round a chunk to find slopes and how near water is. */
     private static final int GULLY_MARGIN = 8;
     private static final int GULLY_LENGTH = 16 + GULLY_MARGIN * 2;
@@ -51,8 +51,8 @@ public class StrathfallNoise implements INoiseGenerator {
     private static final float GULLY_CLEAR = 2F;
     private static final float GULLY_FADE = 6F;
     /** The spacing of gullies and the blocks they cut on a steep slope, for the broad set and the fine one. */
-    private static final float[] GULLY_SPACING = {22F, 9F};
-    private static final float[] GULLY_DEPTH = {6F, 2.5F};
+    private static final float[] GULLY_SPACING = {46F};
+    private static final float[] GULLY_DEPTH = {3F};
 
     private final ThreadLocal<Gullying> localGullying = ThreadLocal.withInitial(Gullying::new);
 
@@ -72,6 +72,7 @@ public class StrathfallNoise implements INoiseGenerator {
         this.levels = levels;
         this.settings = options.settings(levels);
         this.endless = options.endless();
+        this.gullies = (float) options.get(StrathfallOptions.EROSION);
         this.land = options.get(StrathfallOptions.LAND_FRACTION);
         this.continent = new StrathfallContinent(this, levels);
     }
@@ -168,7 +169,9 @@ public class StrathfallNoise implements INoiseGenerator {
 
     @Override
     public float getHeightNoise(int seed, int x, int z) {
-        return toHeightNoise(plan(seed, x, z).ground[planIndex(seed, x, z)]);
+        var plan = plan(seed, x, z);
+        int index = planIndex(seed, x, z);
+        return toHeightNoise(plan.ground[index] + plan.fraction[index]);
     }
 
     @Override
@@ -195,7 +198,7 @@ public class StrathfallNoise implements INoiseGenerator {
             }
         }
 
-        if (GULLIES > 0F && inside) {
+        if (gullies > 0F && inside) {
             generateGullied(seed, chunkX, chunkZ, plan, consumer);
             return;
         }
@@ -218,7 +221,7 @@ public class StrathfallNoise implements INoiseGenerator {
                     fill(at, ChunkPlan.index(x & 31, z & 31), sample);
                 } else {
                     terrain.sample(x, z, column);
-                    sample.heightNoise = toHeightNoise(column.ground);
+                    sample.heightNoise = toHeightNoise(column.ground + (float) Math.min(0.999, column.surface - Math.floor(column.surface)));
                 }
 
                 noiseData.setNoise(dx, dz, sample);
@@ -267,7 +270,7 @@ public class StrathfallNoise implements INoiseGenerator {
                 int tile = (dz - min) * GULLY_LENGTH + dx - min;
                 boolean wet = plan.water[index] != com.terraforged.strathfall.world.Terrain.NO_WATER
                         || plan.lava[index] != com.terraforged.strathfall.world.Terrain.NO_WATER;
-                height[tile] = plan.ground[index];
+                height[tile] = plan.ground[index] + plan.fraction[index];
                 distance[tile] = wet ? 0F : Float.MAX_VALUE;
             }
         }
@@ -288,15 +291,23 @@ public class StrathfallNoise implements INoiseGenerator {
                 float share = Math.max(0F, Math.min(1F, (distance[tile] - GULLY_CLEAR) / GULLY_FADE));
                 float cut = 0F;
                 if (share > 0F) {
-                    // The slope is read across a few blocks, so that single steps of the ground do not turn it.
-                    float slopeX = (height[tile + 4] - height[tile - 4]) / 8F;
-                    float slopeZ = (height[tile + 4 * GULLY_LENGTH] - height[tile - 4 * GULLY_LENGTH]) / 8F;
+                    // The slope is read across a dozen blocks and three rows each way, so that single steps of
+                    // the ground do not turn it and neighbouring columns agree on which way is down.
+                    float slopeX = 0F;
+                    float slopeZ = 0F;
+                    for (int side = -2; side <= 2; side += 2) {
+                        slopeX += height[tile + 6 + side * GULLY_LENGTH] - height[tile - 6 + side * GULLY_LENGTH];
+                        slopeZ += height[tile + 6 * GULLY_LENGTH + side] - height[tile - 6 * GULLY_LENGTH + side];
+                    }
+                    slopeX /= 36F;
+                    slopeZ /= 36F;
                     float slope = (float) Math.sqrt(slopeX * slopeX + slopeZ * slopeZ);
-                    float steep = Math.max(0F, Math.min(1F, (slope - 0.18F) / 0.7F));
+                    float steep = Math.max(0F, Math.min(1F, (slope - 0.3F) / 0.9F));
+                    steep = steep * steep * (3F - 2F * steep);
                     if (steep > 0F) {
                         share = share * share * (3F - 2F * share);
                         cut = gully(seed, startX + dx, startZ + dz, slopeX / slope, slopeZ / slope)
-                                * steep * share * GULLIES;
+                                * steep * share * gullies;
                     }
                 }
 
@@ -344,9 +355,9 @@ public class StrathfallNoise implements INoiseGenerator {
             }
 
             if (weights > 0F) {
-                // Ridges keep the ground's own height and gullies are cut below it, narrow at the bottom.
+                // Ridges keep the ground's own height and gullies are cut below it, rounded at top and bottom.
                 float wave = 0.5F - 0.5F * sum / weights;
-                cut += GULLY_DEPTH[octave] * wave * wave;
+                cut += GULLY_DEPTH[octave] * wave * wave * (3F - 2F * wave);
             }
         }
         return cut;
@@ -387,7 +398,7 @@ public class StrathfallNoise implements INoiseGenerator {
         boolean wet = water != com.terraforged.strathfall.world.Terrain.NO_WATER;
         boolean sea = StrathfallBiomes.sea(plan, index, levels.seaLevel);
 
-        sample.heightNoise = toHeightNoise(ground);
+        sample.heightNoise = toHeightNoise(ground + plan.fraction[index]);
         sample.baseNoise = 0F;
         sample.riverNoise = 1F;
 
@@ -421,7 +432,9 @@ public class StrathfallNoise implements INoiseGenerator {
         };
     }
 
-    private float toHeightNoise(float ground) {
-        return (ground + 0.5F) / levels.maxY;
+    /** A height in blocks, counted to the surface itself and not to the block it lies in, as the generator holds it. */
+    private float toHeightNoise(float surface) {
+        // Never so near the bottom of its block that rounding could put it in the block below.
+        return (float) ((Math.floor(surface) + Math.max(0.02, surface - Math.floor(surface))) / levels.maxY);
     }
 }

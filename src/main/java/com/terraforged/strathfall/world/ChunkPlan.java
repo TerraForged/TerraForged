@@ -117,6 +117,8 @@ public final class ChunkPlan {
     public final byte[] afloat = new byte[AREA];
     public final byte[] habitat = new byte[AREA];
     /** Mean temperature in deg C and the moisture what grows there feels, see {@link MacroMap#moisture}. */
+    /** How far the surface stands above the bottom of its top block, in [0, 1): what snow lying on it fills up. */
+    public final float[] fraction = new float[AREA];
     public final float[] temperature = new float[AREA];
     public final float[] moisture = new float[AREA];
     /** The landform a column is part of, one of the FORM constants, for whoever names the country it lies in. */
