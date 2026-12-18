@@ -556,7 +556,14 @@ public final class Terrain {
         double peak = 0.0;
         if (hills > 0.01) {
             final double swell = Noise.fbm(seed + 160, wx / (340.0 * detailLength), wz / (340.0 * detailLength), 2, 0.5);
-            final double top = Noise.smoothstep(-0.3, 0.3, swell);
+            // Most fells are worn hills: a long rise to a rounded crest, with spurs and hollows down their sides.
+            // Here and there one keeps the steep sides and level top of a dome.
+            final double spurs = Noise.eroded(seed + 167, wx / (210.0 * detailLength), wz / (210.0 * detailLength),
+                    3, 0.45, 0.5, out.gradient);
+            final double worn = Noise.smoothstep(-0.65, 0.95, swell + 0.75 * spurs);
+            final double domed = Noise.smoothstep(0.3, 0.55,
+                    Noise.simplex(seed + 168, wx / (1300.0 * detailLength), wz / (1300.0 * detailLength)));
+            final double top = Noise.lerp(worn * (0.7 + 0.3 * worn) * 1.15, Noise.smoothstep(-0.3, 0.3, swell), domed);
             final double dale = Noise.smoothstep(4.0, DALE_WIDTH, cell.bilinear(rivers.waterDistance));
 
             peak = top * Noise.smoothstep(0.5, 0.8, Noise.simplex(seed + 161, wx / (520.0 * detailLength), wz / (520.0 * detailLength)));
