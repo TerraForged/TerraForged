@@ -651,7 +651,10 @@ public final class Erosion {
                 final int neighbour = nj * nx + ni;
                 if (done[neighbour]) continue;
 
-                final double step = grid.dx * ((k & 1) == 0 ? 1.0 : DIAGONAL);
+                // The rise across filled ground varies from node to node, by each node's place in the world, so
+                // that water crosses a filled hollow by a wandering, gathering path and not as straight spokes.
+                final int jitter = Noise.hash(7919 + 977 * grid.level, grid.i0 + ni, grid.j0 + nj) & 255;
+                final double step = grid.dx * ((k & 1) == 0 ? 1.0 : DIAGONAL) * (1.0 + 1.5 * jitter / 255.0);
                 final float spill = (float) (level + MIN_GRADIENT * step);
                 if (grid.h[neighbour] < spill) {
                     grid.h[neighbour] = spill;
