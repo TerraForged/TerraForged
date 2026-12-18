@@ -1113,6 +1113,45 @@ public final class Erosion {
         return Noise.lerp(RAIN_LEVELS[band], RAIN_LEVELS[band + 1], t) * settings.rainfall;
     }
 
+    /**
+     * Rain as what grows feels it, before it is ranked: spread over the land round about and bent north and
+     * south, as the finite simulation does it. {@code rain} is the ranked rain on the grid's nodes.
+     */
+    public float[] spread(final Grid grid, final float[] rain) {
+        final int nx = grid.nx;
+        final int nz = grid.nz;
+        final float[] wet = new float[nx * nz];
+        final float[] land = new float[nx * nz];
+        for (int index = 0; index < wet.length; index++) {
+            if (!grid.ocean[index]) {
+                wet[index] = rain[index];
+                land[index] = 1f;
+            }
+        }
+
+        final int reach = Math.max(1, (int) Math.round(175.0 / grid.dx));
+        blur(wet, nx, nz, reach, 3);
+        blur(land, nx, nz, reach, 3);
+
+        final float[] moisture = rain.clone();
+        IntStream.range(0, nz).parallel().forEach(j -> {
+            for (int i = 0; i < nx; i++) {
+                final int index = j * nx + i;
+                if (grid.ocean[index]) continue;
+
+                final double bend = 350.0 * Noise.fbm(seed + 64, grid.x(i) / 2400.0, grid.z(j) / 2400.0, 3, 0.5);
+                final double row = Noise.clamp(j + bend / grid.dx, 0.0, nz - 1.0);
+                final int j0 = Math.min(nz - 2, (int) row);
+                final double t = row - j0;
+                final double share = Noise.lerp(land[j0 * nx + i], land[(j0 + 1) * nx + i], t);
+                moisture[index] = (float) (share > 0.05 ? Noise.lerp(wet[j0 * nx + i], wet[(j0 + 1) * nx + i], t) / share
+                        : land[index] > 0.05f ? wet[index] / land[index] : rain[index]);
+            }
+        });
+
+        return moisture;
+    }
+
     /** Water carried by each node: its own rain and all that drains to it, with what enters at pinned nodes. */
     public static float[] discharge(final Grid grid, final float[] precipitation) {
         return discharge(grid, precipitation, null);

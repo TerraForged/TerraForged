@@ -19,8 +19,14 @@ public final class Tiles {
         public double summit;
         /** Raw rain figures of land, sorted: where a figure falls among them is its rank. */
         public float[] rain;
+        /** Spread rain figures of land, sorted, for ranking moisture the same way. */
+        public float[] moist;
 
         public double rank(final double raw) {
+            return rank(rain, raw);
+        }
+
+        public static double rank(final float[] rain, final double raw) {
             final int position = Arrays.binarySearch(rain, (float) raw);
             final int at = position < 0 ? -position - 1 : position;
             if (at <= 0) return 0.0;
@@ -176,9 +182,12 @@ public final class Tiles {
 
         float[] rain = new float[0];
         int fallen = 0;
+        final float[][] wets = new float[raws.length][];
+        int at = 0;
         for (final Raw raw : raws) {
             final Grid grid = raw.levels[2];
             final float[] wet = erosion.precipitation(grid, blocks(grid, result));
+            wets[at++] = wet;
             final int margin = margin(2);
             final int cells = size >> 2;
             rain = Arrays.copyOf(rain, fallen + cells * cells);
@@ -194,9 +203,49 @@ public final class Tiles {
 
         result.rain = Arrays.copyOf(rain, fallen);
         Arrays.sort(result.rain);
+
+        float[] moist = new float[fallen];
+        int spreadCount = 0;
+        for (int t = 0; t < raws.length; t++) {
+            final Grid grid = raws[t].levels[2];
+            final float[] spread = erosion.spread(grid, ranked(wets[t], result));
+            final int margin = margin(2);
+            final int cells = size >> 2;
+            for (int j = 0; j < cells; j++) {
+                for (int i = 0; i < cells; i++) {
+                    final int index = (j + margin) * grid.nx + i + margin;
+                    if (!grid.ocean[index]) {
+                        moist[spreadCount++] = spread[index];
+                    }
+                }
+            }
+        }
+        result.moist = Arrays.copyOf(moist, spreadCount);
+        Arrays.sort(result.moist);
         calibration = result;
 
         return result;
+    }
+
+    private float[] ranked(final float[] wet, final Calibration cal) {
+        final float[] rain = new float[wet.length];
+        for (int index = 0; index < wet.length; index++) {
+            rain[index] = (float) erosion.ranked(cal.rank(wet[index]));
+        }
+
+        return rain;
+    }
+
+    /** Moisture on a tile's rain grid: its ranked rain spread, then ranked again onto the rain's own shares. */
+    private float[] moisture(final Grid grid, final float[] wet, final Calibration cal) {
+        final float[] spread = erosion.spread(grid, ranked(wet, cal));
+        if (cal.moist == null || cal.moist.length == 0) return spread;
+
+        for (int index = 0; index < spread.length; index++) {
+            spread[index] = (float) erosion.ranked(Calibration.rank(cal.moist, spread[index]));
+        }
+
+        return spread;
     }
 
     private float[] blocks(final Grid grid, final Calibration cal) {
@@ -260,6 +309,8 @@ public final class Tiles {
         /** Raw rain on the window at level 2. */
         public Grid rainGrid;
         public float[] wet;
+        /** Moisture on the same grid, ranked; heat has not dried it yet. */
+        public float[] moist;
         /** The window in blocks, every node with a way down. */
         public Grid floor;
         public long millis;
@@ -278,6 +329,7 @@ public final class Tiles {
         coarse.floor = erosion.floor(coarse.grid, calibration.highest, calibration.summit);
         coarse.rainGrid = raw.levels[2];
         coarse.wet = erosion.precipitation(raw.levels[2], blocks(raw.levels[2], calibration));
+        coarse.moist = moisture(raw.levels[2], coarse.wet, calibration);
         coarse.millis = (System.nanoTime() - start) / 1_000_000;
 
         return coarse;
@@ -449,15 +501,19 @@ public final class Tiles {
         final int stranded = erosion.settle(grid);
 
         final float[] rain = new float[grid.h.length];
+        final float[] moisture = new float[grid.h.length];
         for (int j = 0; j < grid.nz; j++) {
             for (int i = 0; i < grid.nx; i++) {
                 final double fallen = coarse.rainGrid.sample(coarse.wet, (grid.i0 + i + 0.5) * 0.25 - 0.5,
                         (grid.j0 + j + 0.5) * 0.25 - 0.5);
                 rain[j * grid.nx + i] = (float) erosion.ranked(cal.rank(fallen));
+                moisture[j * grid.nx + i] = (float) coarse.rainGrid.sample(coarse.moist, (grid.i0 + i + 0.5) * 0.25 - 0.5,
+                        (grid.j0 + j + 0.5) * 0.25 - 0.5);
             }
         }
 
         final Piece piece = new Piece(grid, rain, Erosion.discharge(grid, rain));
+        piece.moisture = moisture;
         piece.stranded = stranded;
         piece.raw = simulated;
 
@@ -474,6 +530,8 @@ public final class Tiles {
         public final Grid grid;
         public final float[] rain;
         public final float[] discharge;
+        /** For a patch: moisture for what grows, before heat dries it. */
+        public float[] moisture;
         /** Nodes the tiles send water in by that could not be given a way down. */
         public int stranded;
         /** The seam's heights as simulated, before they were turned into blocks. */

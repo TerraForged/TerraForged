@@ -17,6 +17,8 @@ import java.util.stream.IntStream;
 public final class RegionRender {
     private static final int[] LAND = {0x6f9a5a, 0x8fae62, 0xb9bd76, 0xb09a68, 0x94785a, 0x8a7f78, 0xb9b6b2, 0xf4f4f4};
 
+    private static final int[] RAIN = {0xd8b46a, 0xe6dc9a, 0xa8d08a, 0x4fa77a, 0x2a7a8c, 0x23407c};
+
     public static void main(final String[] args) throws Exception {
         final String out = args[0];
         final int seed = Integer.parseInt(args[1]);
@@ -59,6 +61,9 @@ public final class RegionRender {
         final int z0 = crop == null ? oz : Integer.parseInt(crop.split(",")[1]) - span / 2;
         // -Dforce=n reads every column from the nth window, to see what it makes of its margin.
         final int force = Integer.getInteger("force", -1);
+        // -Dlayer=moisture or precipitation tints the land by that field of the windows' maps.
+        final String layer = System.getProperty("layer");
+        final float[] soak = new float[pixels * pixels];
         IntStream.range(0, pixels).parallel().forEach(py -> {
             final Terrain.Column column = new Terrain.Column();
             for (int px = 0; px < pixels; px++) {
@@ -67,6 +72,11 @@ public final class RegionRender {
                 final World world = force >= 0 ? worlds[force] : worlds[((z - oz) / regions.blocks) * across + (x - ox) / regions.blocks];
                 world.terrain.sample(x, z, column);
                 ground[py * pixels + px] = (float) column.surface;
+                if (layer != null) {
+                    final var map = world.map;
+                    final float[] field = layer.equals("moisture") ? map.moisture : map.precipitation;
+                    soak[py * pixels + px] = map.bilinear(field, map.gridX(x), map.gridZ(z));
+                }
                 wet[py * pixels + px] = (byte) (column.water > column.ground ? (column.river ? 2 : column.lake ? 3 : 1) : 0);
             }
         });
@@ -95,6 +105,10 @@ public final class RegionRender {
                     final double t = Math.max(0.0, Math.min(0.999, (h - sea) / (double) (settings.maxHeight - sea)));
                     final double at = Math.sqrt(t) * (LAND.length - 1);
                     colour = shade(mix(LAND[(int) at], LAND[Math.min(LAND.length - 1, (int) at + 1)], at - (int) at), shade);
+                    if (layer != null) {
+                        final double wetness = Math.max(0.0, Math.min(0.999, soak[index] / 1.2)) * (RAIN.length - 1);
+                        colour = shade(mix(RAIN[(int) wetness], RAIN[(int) wetness + 1], wetness - (int) wetness), 0.5 + 0.5 * shade);
+                    }
                 }
                 image.setRGB(px + 8, py + 8, colour);
             }
