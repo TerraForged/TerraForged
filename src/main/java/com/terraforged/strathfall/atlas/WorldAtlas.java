@@ -114,6 +114,14 @@ public final class WorldAtlas {
         this.endless = endless;
     }
 
+    /** Where players start in an endless world, as block {x, z}; null in a grid of finite worlds. */
+    public int[] spawn() {
+        if (endless == null) return null;
+
+        // On the builder's thread, like every simulation: see BUILDER.
+        return CompletableFuture.supplyAsync(endless::spawn, BUILDER).join();
+    }
+
     /** True when the regions are windows of one endless world, addressed in world coordinates. */
     public boolean endless() {
         return endless != null;
