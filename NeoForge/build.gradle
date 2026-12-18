@@ -1,0 +1,58 @@
+plugins {
+    id "java"
+    id "net.neoforged.moddev"
+}
+
+apply from: rootProject.file("common.gradle")
+
+sourceSets {
+    main.java { srcDirs += "main/java" }
+    main.resources { srcDirs += "main/resources" }
+}
+
+evaluationDependsOn(":Engine")
+evaluationDependsOn(":Noise2D")
+evaluationDependsOn(":Cereal")
+
+neoForge {
+    version = neoforge_version
+    accessTransformers.from(file("main/resources/META-INF/accesstransformer.cfg"))
+    runs {
+        client {
+            client()
+        }
+        server {
+            server()
+            programArgument "nogui"
+        }
+        data {
+            data()
+            programArguments.addAll "--mod", "terraforged", "--server", "--output", rootProject.file(providers.gradleProperty("dataOutput").getOrElse("generated")).absolutePath
+            jvmArgument "-Ddatagen"
+        }
+        configureEach {
+            gameDirectory = rootProject.file("run/neoforge-1.21.1")
+            if (providers.gradleProperty("terraforgedDev").getOrElse("true").toBoolean()) {
+                jvmArgument "-Ddev"
+            }
+        }
+    }
+    mods {
+        terraforged {
+            sourceSet sourceSets.main
+            sourceSet project(":Engine").sourceSets.main
+            sourceSet project(":Noise2D").sourceSets.main
+            sourceSet project(":Cereal").sourceSets.main
+        }
+    }
+}
+
+base {
+    archivesName = "${archives_base_name}-neoforge-${minecraft_version}"
+}
+
+processResources {
+    filesMatching("terraforged.mixins.json") {
+        filter { line -> line.contains('"refmap"') ? null : line }
+    }
+}

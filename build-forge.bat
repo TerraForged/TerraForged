@@ -1,1 +1,1 @@
-gradlew clean build & exit
+gradlew clean buildNeoForge & exit

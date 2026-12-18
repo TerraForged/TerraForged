@@ -1,7 +1,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 : "${JAVA_HOME:?Set JAVA_HOME to JDK 21}"
-RIVER_CLASSPATH="build/moddev/artifacts/neoforge-21.1.268.jar:build/classes/java/main:libraries/Engine/build/classes/java/main:libraries/Noise2D/build/classes/java/main:libraries/Cereal/build/classes/java/main:$(paste -sd: build/moddev/dataLegacyClasspath.txt)"
+RIVER_CLASSPATH="NeoForge/build/moddev/artifacts/neoforge-21.1.268.jar:NeoForge/build/classes/java/main:libraries/Engine/build/classes/java/main:libraries/Noise2D/build/classes/java/main:libraries/Cereal/build/classes/java/main:$(paste -sd: NeoForge/build/moddev/dataLegacyClasspath.txt)"
 check_dir="$(mktemp -d "$PWD/build-river-topology.XXXXXX")"
 trap 'rm -rf "$check_dir"' EXIT
 if [ "${1:-}" = "--baseline" ]; then

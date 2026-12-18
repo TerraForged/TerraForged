@@ -10,7 +10,8 @@ version = mod_version + mod_classifier
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 sourceSets {
-    main.resources { srcDirs += rootProject.file(project.name == "TerraForged-Fabric" ? "../generated/resources" : "generated/resources") }
+    main.java { srcDirs += rootProject.file("src/main/java") }
+    main.resources { srcDirs += [rootProject.file("src/main/resources"), rootProject.file("generated/resources")] }
 }
 
 configurations {
@@ -28,14 +29,7 @@ jar {
     dependsOn configurations.library
     from { configurations.library.collect { it.isDirectory() ? it : zipTree(it) } }
     duplicatesStrategy = "EXCLUDE"
-}
-
-jar {
-    archiveBaseName = "${archives_base_name}-${minecraft_version}"
+    from(rootProject.file("LICENSE")) { into "META-INF/licenses/TerraForged" }
 }
 
 sourceSets.test.java.setSrcDirs([])
-
-jar {
-    from(rootProject.file(project.name == "TerraForged-Fabric" ? "../LICENSE" : "LICENSE")) { into "META-INF/licenses/TerraForged" }
-}
