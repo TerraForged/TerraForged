@@ -40,10 +40,10 @@ public class StrathfallNoise implements INoiseGenerator {
     private volatile Seeded seeded;
 
     /**
-     * How deep the gullies of the hillsides are cut, as a share of their usual depth; nothing is cut at zero. Set
-     * when the game is started: -Dterraforged.gullies=1.0
+     * How deep the gullies of the hillsides are cut, as a share of their usual depth; nothing is cut at zero. The
+     * erosion option of the world's settings.
      */
-    private static final float GULLIES = Math.max(0F, Math.min(4F, Float.parseFloat(System.getProperty("terraforged.gullies", "1.0"))));
+    private final float gullies;
     /** Columns read round a chunk to find slopes and how near water is. */
     private static final int GULLY_MARGIN = 8;
     private static final int GULLY_LENGTH = 16 + GULLY_MARGIN * 2;
@@ -72,6 +72,7 @@ public class StrathfallNoise implements INoiseGenerator {
         this.levels = levels;
         this.settings = options.settings(levels);
         this.endless = options.endless();
+        this.gullies = (float) options.get(StrathfallOptions.EROSION);
         this.land = options.get(StrathfallOptions.LAND_FRACTION);
         this.continent = new StrathfallContinent(this, levels);
     }
@@ -197,7 +198,7 @@ public class StrathfallNoise implements INoiseGenerator {
             }
         }
 
-        if (GULLIES > 0F && inside) {
+        if (gullies > 0F && inside) {
             generateGullied(seed, chunkX, chunkZ, plan, consumer);
             return;
         }
@@ -306,7 +307,7 @@ public class StrathfallNoise implements INoiseGenerator {
                     if (steep > 0F) {
                         share = share * share * (3F - 2F * share);
                         cut = gully(seed, startX + dx, startZ + dz, slopeX / slope, slopeZ / slope)
-                                * steep * share * GULLIES;
+                                * steep * share * gullies;
                     }
                 }
 
