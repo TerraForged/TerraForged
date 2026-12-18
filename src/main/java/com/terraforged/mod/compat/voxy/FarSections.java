@@ -26,7 +26,7 @@ import java.util.Arrays;
  * game would lay on it, filled as far down as any slope beside it shows, the water, ice and lava on it, each
  * column's biome, and snow where the biome is cold enough for it. Woods are stood in for: where a biome grows
  * trees, plain ones of its kind are set about as thickly as it grows them, though not where the game will plant
- * its own. Caves, structures and whatever else the game adds to a chunk after its ground are not here.
+ * its own, and grass and fern stand here and there on open turf. Caves, structures and whatever else the game adds to a chunk after its ground are not here.
  *
  * <p>One is kept by each thread that builds.
  */
@@ -35,16 +35,24 @@ final class FarSections {
     private static final BlockState LAVA = Blocks.LAVA.defaultBlockState();
     private static final BlockState ICE = Blocks.ICE.defaultBlockState();
     private static final BlockState SNOW = Blocks.SNOW.defaultBlockState();
+    private static final BlockState GRASS = Blocks.SHORT_GRASS.defaultBlockState();
+    private static final BlockState FERN = Blocks.FERN.defaultBlockState();
+    /** Of 256 columns of open turf, how many have grass or fern standing on them. */
+    private static final int TUFTS = 84;
     /** Biomes are named once for each square of this many columns, as the game itself keeps them. */
     private static final int BIOME_CELL = 4;
     private static final int BIOME_CELLS = FarColumns.SIZE / BIOME_CELL;
     private static final int TREE_CELL = 4;
+    /** Columns a tree's leaves may reach out from its trunk. */
+    private static final int REACH = 3;
     /** By soil: whether a tree may stand on it. */
     private static final boolean[] ROOTED = new boolean[Soil.VALUES.length];
+    private static final boolean[] GRASSY = new boolean[Soil.VALUES.length];
 
     static {
         for (var soil : Soil.VALUES) {
             String name = soil.name();
+            GRASSY[soil.ordinal()] = name.startsWith("GRASS");
             ROOTED[soil.ordinal()] = name.startsWith("GRASS") || name.startsWith("DIRT") || name.equals("NEEDLES")
                     || name.equals("MOSS") || name.equals("MUD");
         }
@@ -59,11 +67,11 @@ final class FarSections {
     private final boolean[] cold = new boolean[ChunkPlan.AREA];
     private final Reference2ObjectOpenHashMap<Holder<Biome>, Wood> woods = new Reference2ObjectOpenHashMap<>();
     private final Wood[] wood = new Wood[BIOME_CELLS * BIOME_CELLS];
-    /** For each column: the tree it holds leaves or the trunk of, the heights its leaves fill, and its trunk's top. */
-    private final Wood[] tree = new Wood[ChunkPlan.AREA];
-    private final int[] leafFrom = new int[ChunkPlan.AREA];
-    private final int[] leafTo = new int[ChunkPlan.AREA];
-    private final int[] trunkTo = new int[ChunkPlan.AREA];
+    /** The trees whose leaves reach into the plan, six numbers each: x and z in the plan, ground, trunk's top, cell, hash. */
+    private int[] trees = new int[6 * 128];
+    private final Wood[] kinds = new Wood[128];
+    private int treeCount;
+    private final Terrain.Column column = new Terrain.Column();
     /** Y of the highest block of anything in each column, trees among it. */
     private final int[] cover = new int[ChunkPlan.AREA];
     private Object mapper;
@@ -130,7 +138,7 @@ final class FarSections {
             }
         }
 
-        plant(seed, originX, originZ);
+        plant(world, seed, originX, originZ);
 
         int sections = 0;
         for (int chunk = 0; chunk < 4; chunk++) {
@@ -184,28 +192,16 @@ final class FarSections {
                 boolean snowy = cold[index] && bare && plan.top[index] != Soil.ICE.ordinal() && plan.top[index] != Soil.ICE_CLEAR.ordinal();
                 boolean frozen = cold[index] && water != Terrain.NO_WATER && top == water;
 
-                var grown = tree[index];
-                if (grown != null) {
-                    int biomeOf = biome[((startZ + dz) / BIOME_CELL) * BIOME_CELLS + (startX + dx) / BIOME_CELL];
-                    int at = (dz << 4) | dx;
-                    long leaves = id(grown.leaves, biomeOf);
-                    for (int y = Math.max(leafFrom[index], base); y <= Math.min(leafTo[index], base + 15); y++) {
-                        data[((y - base) << 8) | at] = leaves;
-                        solid++;
-                    }
-                    long log = id(grown.log, biomeOf);
-                    for (int y = Math.max(ground + 1, base); y <= Math.min(trunkTo[index], base + 15); y++) {
-                        if (data[((y - base) << 8) | at] == air) solid++;
-                        data[((y - base) << 8) | at] = log;
-                    }
-                }
-
-                int from = Math.max(columns.floor[index], base);
-                int to = Math.min(snowy ? top + 1 : top, base + 15);
-                if (from > to) continue;
-
                 int x = originX + startX + dx;
                 int z = originZ + startZ + dz;
+                // Grass or fern stands on about a third of the open turf, which is less than the game grows but
+                // enough to break up the flat green of it from far off.
+                boolean tufted = bare && !snowy && GRASSY[plan.top[index]] && (Noise.hash(4409, x, z) & 0xff) < TUFTS;
+
+                int from = Math.max(columns.floor[index], base);
+                int to = Math.min(snowy || tufted ? top + 1 : top, base + 15);
+                if (from > to) continue;
+
                 int biomeId = biome[((startZ + dz) / BIOME_CELL) * BIOME_CELLS + (startX + dx) / BIOME_CELL];
                 if (from <= ground) plan.strata(index, strata);
 
@@ -216,7 +212,7 @@ final class FarSections {
                     if (y <= ground) {
                         state = StrathfallSurface.ground(plan, index, x, z, y, strata);
                     } else if (y > top) {
-                        state = SNOW;
+                        state = snowy ? SNOW : wood[((startZ + dz) / BIOME_CELL) * BIOME_CELLS + (startX + dx) / BIOME_CELL].shape == Shape.CONE ? FERN : GRASS;
                     } else {
                         state = StrathfallSurface.ice(plan, index, y);
                         if (state == null) {
@@ -239,7 +235,7 @@ final class FarSections {
             }
         }
 
-        return solid;
+        return solid + trees(startX, startZ, base);
     }
 
     private long id(BlockState state, int biomeId) throws Throwable {
@@ -253,99 +249,178 @@ final class FarSections {
     }
 
     /**
-     * Sets trees about the plan: at most one to each square of four columns, each kept two columns in from the
-     * plan's edge so that all of its leaves lie in the plan. They stand only on open soil.
+     * Lists the trees whose leaves reach into the plan: at most one to each square of four columns, at a place that
+     * depends on the square alone, so that the plan next door lists the same trees along the edge it shares. A tree
+     * rooted beyond the edge is judged by the column of the plan nearest it. They stand only on open soil.
      */
-    private void plant(int seed, int originX, int originZ) {
+    private void plant(World world, int seed, int originX, int originZ) {
         var plan = columns.plan;
-        Arrays.fill(tree, null);
-        Arrays.fill(trunkTo, Integer.MIN_VALUE);
+        treeCount = 0;
         System.arraycopy(columns.top, 0, cover, 0, cover.length);
 
-        for (int cellZ = 0; cellZ < FarColumns.SIZE; cellZ += TREE_CELL) {
-            for (int cellX = 0; cellX < FarColumns.SIZE; cellX += TREE_CELL) {
+        for (int cellZ = -TREE_CELL; cellZ < FarColumns.SIZE + TREE_CELL; cellZ += TREE_CELL) {
+            for (int cellX = -TREE_CELL; cellX < FarColumns.SIZE + TREE_CELL; cellX += TREE_CELL) {
                 int hash = Noise.hash(seed + 9151, originX + cellX, originZ + cellZ);
-                int x = Math.max(2, Math.min(FarColumns.SIZE - 3, cellX + (hash & 3)));
-                int z = Math.max(2, Math.min(FarColumns.SIZE - 3, cellZ + ((hash >> 2) & 3)));
-                int index = ChunkPlan.index(x, z);
+                int x = cellX + (hash & 3);
+                int z = cellZ + ((hash >> 2) & 3);
+                int nearX = Math.max(0, Math.min(FarColumns.SIZE - 1, x));
+                int nearZ = Math.max(0, Math.min(FarColumns.SIZE - 1, z));
+                int near = ChunkPlan.index(nearX, nearZ);
+                int cell = (nearZ / BIOME_CELL) * BIOME_CELLS + nearX / BIOME_CELL;
 
-                var grown = wood[(z / BIOME_CELL) * BIOME_CELLS + x / BIOME_CELL];
-                if (grown.chance <= 0F || ((hash >>> 8) & 0xffff) >= grown.chance * 65536F) continue;
-                if (columns.top[index] != plan.ground[index] || !ROOTED[plan.top[index]] || trunkTo[index] != Integer.MIN_VALUE) continue;
+                var kind = wood[cell];
+                if (kind.chance <= 0F || ((hash >>> 8) & 0xffff) >= kind.chance * 65536F) continue;
+                if (!ROOTED[plan.top[near]] || treeCount == kinds.length) continue;
 
-                int height = grown.height + ((hash >>> 24) & 0x7f) % (grown.spread + 1);
-                int crown = plan.ground[index] + height;
-                trunkTo[index] = crown;
-                if (tree[index] == null) {
-                    tree[index] = grown;
-                    leafFrom[index] = crown + 1;
-                    leafTo[index] = crown;
+                int ground;
+                if (x == nearX && z == nearZ) {
+                    if (columns.top[near] != plan.ground[near]) continue;
+                    ground = plan.ground[near];
+                } else {
+                    world.terrain.sample(originX + x, originZ + z, column);
+                    if (column.water != Terrain.NO_WATER || column.lava != Terrain.NO_WATER) continue;
+                    ground = column.ground;
                 }
 
-                for (int dz = -2; dz <= 2; dz++) {
-                    for (int dx = -2; dx <= 2; dx++) {
-                        boolean outer = Math.abs(dx) == 2 || Math.abs(dz) == 2;
-                        if (outer && Math.abs(dx) == Math.abs(dz)) continue;
+                int crown = ground + kind.height + ((hash >>> 24) & 0x7f) % (kind.spread + 1);
+                int at = treeCount * 6;
+                trees[at] = x;
+                trees[at + 1] = z;
+                trees[at + 2] = ground;
+                trees[at + 3] = crown;
+                trees[at + 4] = cell;
+                trees[at + 5] = hash;
+                kinds[treeCount++] = kind;
 
-                        // Broad leaves crown the trunk; a conifer's hang from near the ground, widest at the foot.
-                        int from = grown.conifer ? plan.ground[index] + 2 : crown - 1;
-                        int to = outer ? (grown.conifer ? from + Math.max(1, height / 3) : crown) : crown + 1;
-                        leaves(ChunkPlan.index(x + dx, z + dz), grown, from, to);
+                for (int tz = Math.max(0, z - REACH); tz <= Math.min(FarColumns.SIZE - 1, z + REACH); tz++) {
+                    for (int tx = Math.max(0, x - REACH); tx <= Math.min(FarColumns.SIZE - 1, x + REACH); tx++) {
+                        int index = ChunkPlan.index(tx, tz);
+                        cover[index] = Math.max(cover[index], crown + 1);
                     }
                 }
             }
         }
     }
 
-    private void leaves(int index, Wood grown, int from, int to) {
-        // Clear of the ground and of any snow on it.
-        from = Math.max(from, columns.top[index] + 2);
-        if (from > to) return;
+    /** Sets what the listed trees have of leaves and trunk in one chunk's section. Returns how many blocks it set. */
+    private int trees(int startX, int startZ, int base) throws Throwable {
+        int set = 0;
+        for (int tree = 0; tree < treeCount; tree++) {
+            int at = tree * 6;
+            int x = trees[at] - startX;
+            int z = trees[at + 1] - startZ;
+            int ground = trees[at + 2];
+            int crown = trees[at + 3];
+            if (x < -REACH || z < -REACH || x > 15 + REACH || z > 15 + REACH || crown + 1 < base || ground > base + 15) continue;
 
-        if (tree[index] == null || leafTo[index] < leafFrom[index]) {
-            tree[index] = grown;
-            leafFrom[index] = from;
-            leafTo[index] = to;
-        } else {
-            leafFrom[index] = Math.min(leafFrom[index], from);
-            leafTo[index] = Math.max(leafTo[index], to);
+            var kind = kinds[tree];
+            int biomeId = biome[trees[at + 4]];
+            long leaves = id(kind.leaves, biomeId);
+            int hash = trees[at + 5];
+
+            for (int y = Math.max(base, ground + 2); y <= Math.min(base + 15, crown + 1); y++) {
+                int width = kind.shape.width(crown + 1 - y, y - ground);
+                if (width < 0) continue;
+
+                for (int dz = Math.max(-width, -z); dz <= Math.min(width, 15 - z); dz++) {
+                    for (int dx = Math.max(-width, -x); dx <= Math.min(width, 15 - x); dx++) {
+                        if (!kind.shape.leafy(width, Math.abs(dx), Math.abs(dz), hash + y * 31 + dx * 7 + dz * 13)) continue;
+
+                        int index = ChunkPlan.index(startX + x + dx, startZ + z + dz);
+                        // Clear of the ground and of any snow on it.
+                        if (y <= columns.top[index] + 1) continue;
+
+                        int cell = ((y - base) << 8) | ((z + dz) << 4) | (x + dx);
+                        if (data[cell] == air) {
+                            data[cell] = leaves;
+                            set++;
+                        }
+                    }
+                }
+            }
+
+            if (x < 0 || z < 0 || x > 15 || z > 15) continue;
+
+            long log = id(kind.log, biomeId);
+            for (int y = Math.max(base, ground + 1); y <= Math.min(base + 15, crown); y++) {
+                int cell = ((y - base) << 8) | (z << 4) | x;
+                if (data[cell] == air) set++;
+                data[cell] = log;
+            }
         }
-        cover[index] = Math.max(cover[index], leafTo[index]);
+
+        return set;
+    }
+
+    /** How a tree's leaves are laid, a level at a time from the top down. */
+    private enum Shape {
+        /** A round crown on a bare trunk: two wide levels under two narrow ones. */
+        ROUND,
+        /** A lighter crown of the same height, its levels cut to diamonds. */
+        SLIM,
+        /** A cone of tiers that widen and draw in by turns down to near the ground. */
+        CONE,
+        /** A flat spreading top. */
+        FLAT;
+
+        /** How many columns out from the trunk the leaves reach {@code down} blocks under the top, or -1 for none. */
+        int width(int down, int up) {
+            return switch (this) {
+                case ROUND, SLIM -> down < 2 ? 1 : down < 4 ? 2 : -1;
+                case FLAT -> down == 0 ? 1 : down == 1 ? 2 : -1;
+                case CONE -> {
+                    if (up < 2) yield -1;
+                    if (down == 0) yield 0;
+
+                    // Wider every third level down, and drawn in a column on every other level, which makes the tiers.
+                    int wide = Math.min(3, 1 + (down - 1) / 3);
+                    yield (down & 1) == 0 ? wide - 1 : wide;
+                }
+            };
+        }
+
+        boolean leafy(int width, int dx, int dz, int hash) {
+            return switch (this) {
+                case ROUND, FLAT -> width < 2 || dx + dz < 4 && (dx + dz < 3 || (Noise.hash(77, hash, width) & 3) != 0) || dx < 2 && dz < 2;
+                case SLIM -> dx + dz <= width && (width < 2 || dx + dz < 2 || (Noise.hash(77, hash, width) & 3) != 0);
+                case CONE -> dx + dz <= width;
+            };
+        }
     }
 
     /**
      * The trees that stand in for a biome's woods: their blocks, the share of squares of four columns that hold
      * one, the least height of a trunk and how much taller it may be.
      */
-    private record Wood(BlockState log, BlockState leaves, float chance, int height, int spread, boolean conifer) {
-        static final Wood NONE = new Wood(null, null, 0F, 0, 0, false);
+    private record Wood(BlockState log, BlockState leaves, float chance, int height, int spread, Shape shape) {
+        static final Wood NONE = new Wood(null, null, 0F, 0, 0, Shape.ROUND);
 
         static Wood of(Holder<Biome> biome) {
             String name = biome.unwrapKey().map(key -> key.location().getPath()).orElse("");
 
-            if (name.contains("birch")) return of(Blocks.BIRCH_LOG, Blocks.BIRCH_LEAVES, 0.7F, 5, 2, false);
-            if (name.contains("dark_forest")) return of(Blocks.DARK_OAK_LOG, Blocks.DARK_OAK_LEAVES, 0.95F, 5, 2, false);
-            if (name.contains("bamboo_jungle")) return of(Blocks.JUNGLE_LOG, Blocks.JUNGLE_LEAVES, 0.35F, 7, 5, false);
-            if (name.contains("sparse_jungle")) return of(Blocks.JUNGLE_LOG, Blocks.JUNGLE_LEAVES, 0.2F, 6, 4, false);
-            if (name.contains("jungle")) return of(Blocks.JUNGLE_LOG, Blocks.JUNGLE_LEAVES, 0.9F, 7, 6, false);
-            if (name.contains("mangrove")) return of(Blocks.MANGROVE_LOG, Blocks.MANGROVE_LEAVES, 0.6F, 5, 3, false);
-            if (name.contains("cherry")) return of(Blocks.CHERRY_LOG, Blocks.CHERRY_LEAVES, 0.5F, 5, 2, false);
-            if (name.contains("old_growth")) return of(Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, 0.7F, 10, 6, true);
-            if (name.contains("taiga") || name.contains("grove")) return of(Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, 0.6F, 6, 3, true);
-            if (name.contains("windswept_forest")) return of(Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, 0.4F, 6, 3, true);
-            if (name.contains("flower_forest")) return of(Blocks.OAK_LOG, Blocks.OAK_LEAVES, 0.45F, 4, 2, false);
-            if (name.contains("wooded_badlands")) return of(Blocks.OAK_LOG, Blocks.OAK_LEAVES, 0.2F, 4, 2, false);
-            if (name.contains("forest")) return of(Blocks.OAK_LOG, Blocks.OAK_LEAVES, 0.75F, 4, 2, false);
-            if (name.contains("savanna")) return of(Blocks.ACACIA_LOG, Blocks.ACACIA_LEAVES, 0.1F, 5, 2, false);
-            if (name.contains("swamp")) return of(Blocks.OAK_LOG, Blocks.OAK_LEAVES, 0.25F, 4, 2, false);
-            if (name.contains("plains") || name.contains("meadow")) return of(Blocks.OAK_LOG, Blocks.OAK_LEAVES, 0.01F, 4, 2, false);
+            if (name.contains("birch")) return of(Blocks.BIRCH_LOG, Blocks.BIRCH_LEAVES, 0.7F, 5, 2, Shape.ROUND);
+            if (name.contains("dark_forest")) return of(Blocks.DARK_OAK_LOG, Blocks.DARK_OAK_LEAVES, 0.9F, 6, 2, Shape.ROUND);
+            if (name.contains("bamboo_jungle")) return of(Blocks.JUNGLE_LOG, Blocks.JUNGLE_LEAVES, 0.3F, 8, 6, Shape.ROUND);
+            if (name.contains("sparse_jungle")) return of(Blocks.JUNGLE_LOG, Blocks.JUNGLE_LEAVES, 0.2F, 6, 4, Shape.ROUND);
+            if (name.contains("jungle")) return of(Blocks.JUNGLE_LOG, Blocks.JUNGLE_LEAVES, 0.85F, 8, 8, Shape.ROUND);
+            if (name.contains("mangrove")) return of(Blocks.MANGROVE_LOG, Blocks.MANGROVE_LEAVES, 0.6F, 6, 3, Shape.ROUND);
+            if (name.contains("cherry")) return of(Blocks.CHERRY_LOG, Blocks.CHERRY_LEAVES, 0.4F, 6, 2, Shape.FLAT);
+            if (name.contains("old_growth")) return of(Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, 0.5F, 12, 8, Shape.CONE);
+            if (name.contains("taiga") || name.contains("grove")) return of(Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, 0.5F, 7, 3, Shape.CONE);
+            if (name.contains("windswept_forest")) return of(Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES, 0.35F, 7, 3, Shape.CONE);
+            if (name.contains("flower_forest")) return of(Blocks.OAK_LOG, Blocks.OAK_LEAVES, 0.4F, 5, 2, Shape.ROUND);
+            if (name.contains("wooded_badlands")) return of(Blocks.OAK_LOG, Blocks.OAK_LEAVES, 0.2F, 5, 2, Shape.ROUND);
+            if (name.contains("forest")) return of(Blocks.OAK_LOG, Blocks.OAK_LEAVES, 0.6F, 5, 2, Shape.ROUND);
+            if (name.contains("savanna")) return of(Blocks.ACACIA_LOG, Blocks.ACACIA_LEAVES, 0.1F, 5, 2, Shape.FLAT);
+            if (name.contains("swamp")) return of(Blocks.OAK_LOG, Blocks.OAK_LEAVES, 0.25F, 5, 2, Shape.ROUND);
+            if (name.contains("plains") || name.contains("meadow")) return of(Blocks.OAK_LOG, Blocks.OAK_LEAVES, 0.01F, 5, 2, Shape.ROUND);
 
             return NONE;
         }
 
-        private static Wood of(Block log, Block leaves, float chance, int height, int spread, boolean conifer) {
+        private static Wood of(Block log, Block leaves, float chance, int height, int spread, Shape shape) {
             return new Wood(log.defaultBlockState(), leaves.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true),
-                    chance, height, spread, conifer);
+                    chance, height, spread, shape);
         }
     }
 }
