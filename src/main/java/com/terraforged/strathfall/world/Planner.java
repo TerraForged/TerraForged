@@ -549,6 +549,7 @@ public final class Planner {
                 s.swamp[index] = (float) column.swamp;
                 s.marsh[index] = (float) column.marsh;
                 s.pool[index] = column.pool;
+                plan.fraction[index] = (float) Math.min(0.999, column.surface - Math.floor(column.surface));
                 plan.temperature[index] = (float) column.temperature;
                 plan.moisture[index] = (float) column.moisture;
                 plan.form[index] = form(column);
