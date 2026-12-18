@@ -1,9 +1,12 @@
 package com.terraforged.strathfall.world;
 
+import com.terraforged.strathfall.world.MacroMap.Canyon;
+import com.terraforged.strathfall.world.MacroMap.Seamount;
 import com.terraforged.strathfall.world.MacroMap.Volcano;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.PriorityQueue;
 import java.util.stream.IntStream;
@@ -173,8 +176,9 @@ public final class MacroBuilder {
                                     final float[] coastDistance, final float[] table, final float[] hills,
                                     final float[] downs, final int[] receiver, final float[] precipitation,
                                     final float[] spread, final float[] discharge,
-                                    final List<Volcano> volcanoes, final float[] glacial) {
+                                    final List<Volcano> volcanoes, final float[] glacial, final SeaPlan sea) {
         final int n = window.mapResolution;
+        final double[] relief = new double[n * n];
         final Grid grid = new Grid(n, window.cellSize());
         final int baseI = (int) Math.round(window.originX / grid.dx);
         final int baseJ = (int) Math.round(window.originZ / grid.dx);
@@ -234,7 +238,8 @@ public final class MacroBuilder {
                 final double x = grid.position(i) + window.originX;
                 final double z = grid.position(j) + window.originZ;
                 if (ocean[index]) {
-                    final double depth = Seafloor.depth(world, coastDistance[index], Seafloor.relief(seed, x, z), 1.0, 1.0);
+                    relief[index] = Seafloor.relief(seed, x, z);
+                    final double depth = Seafloor.depth(world, coastDistance[index], relief[index], 1.0, 1.0);
                     grid.h[index] = (float) -Noise.clamp(depth, 0.6, world.oceanDepth);
                     continue;
                 }
@@ -280,10 +285,79 @@ public final class MacroBuilder {
 
         final float[] none = new float[n * n];
 
+        // The sea floor's own landforms, as the tiles planned them. A seamount is left out where the sea it was
+        // planned in has since been remade as land or shallows; both it and its ground lie in every window it
+        // could reach the middle of, so they all leave it out together.
+        final double half = n * grid.dx * 0.5;
+        final List<Seamount> mounts = new ArrayList<>();
+        for (final Seamount mount : sea.seamounts()) {
+            final int i = (int) Math.floor((mount.x() - window.originX + half) / grid.dx);
+            final int j = (int) Math.floor((mount.z() - window.originZ + half) / grid.dx);
+            if (i < 0 || j < 0 || i >= n || j >= n) continue;
+            if (ocean[j * n + i] && coastDistance[j * n + i] > mount.radius() * Seamount.REACH) {
+                mounts.add(mount);
+            }
+        }
+        mounts.sort(Comparator.comparingDouble(Seamount::x).thenComparingDouble(Seamount::z));
+        final List<Canyon> canyons = new ArrayList<>(sea.canyons());
+        canyons.sort(Comparator.comparingDouble((Canyon canyon) -> canyon.x(0)).thenComparingDouble(canyon -> canyon.z(0)));
+
+        final Seafloor seafloor = new Seafloor(seed, world, tectonics, n, grid.dx, grid.h, ocean, coastDistance,
+                window.originX, window.originZ, 0.0, seed);
+        final float[] weight = seafloor.sculpt(mounts, canyons, relief);
+        final float[] seaSlope = slope(grid);
+        final float[] seaBroadSlope = seaSlope.clone();
+        blur(seaBroadSlope, n, Math.max(1, (int) Math.round(BROAD_SLOPE / grid.dx)), 2);
+        for (int index = 0; index < weight.length; index++) {
+            if (weight[index] <= 0f) continue;
+
+            slope[index] += (seaSlope[index] - slope[index]) * weight[index];
+            broadSlope[index] += (seaBroadSlope[index] - broadSlope[index]) * weight[index];
+        }
+
         return new MacroMap(seed, window, grid.h, precipitation, moisture, discharge, coast, slope, broadSlope,
                 receiver, calm, table, hills, downs, glacial, volcanic, broadVolcanic, none, new byte[n * n],
                 volcanoes.toArray(new Volcano[0]),
-                List.of(), List.of(), List.of(), List.of());
+                List.of(), seafloor.seamounts(), List.of(), seafloor.canyons());
+    }
+
+    /** The seamounts and canyons of a stretch of sea floor, for {@link #assemble} to build. */
+    public record SeaPlan(List<Seamount> seamounts, List<Canyon> canyons) {
+        public static final SeaPlan NONE = new SeaPlan(List.of(), List.of());
+    }
+
+    /**
+     * Plans the seamount chains and canyons of one tile of an endless world, on a square grid of {@code n} nodes
+     * with its middle at {@code cx, cz}: the chains that start, and the canyons that head, within the middle
+     * {@code core} blocks of it. The plan is drawn on the plain sea floor the distances offshore give, sculpted
+     * as a whole world's would be.
+     */
+    public static SeaPlan planSea(final int seed, final Settings world, final Tectonics tectonics, final int n,
+                                  final double dx, final double cx, final double cz, final double core,
+                                  final int salt, final boolean[] ocean, final float[] coastDistance,
+                                  final float[] discharge) {
+        final float[] h = new float[n * n];
+        final double[] relief = new double[n * n];
+        final double half = n * dx * 0.5;
+        IntStream.range(0, n).parallel().forEach(j -> {
+            for (int i = 0; i < n; i++) {
+                final int index = j * n + i;
+                if (!ocean[index]) {
+                    h[index] = 1f;
+                    continue;
+                }
+
+                relief[index] = Seafloor.relief(seed, centre(i, dx, half) + cx, centre(j, dx, half) + cz);
+                final double depth = Seafloor.depth(world, coastDistance[index], relief[index], 1.0, 1.0);
+                h[index] = (float) -Noise.clamp(depth, 0.6, world.oceanDepth);
+            }
+        });
+
+        final Seafloor seafloor = new Seafloor(seed, world, tectonics, n, dx, h, ocean, coastDistance, cx, cz, core,
+                salt);
+        seafloor.sculpt(discharge, new Volcano[0], List.of(), relief);
+
+        return new SeaPlan(seafloor.seamounts(), seafloor.canyons());
     }
 
     private MacroMap build() {

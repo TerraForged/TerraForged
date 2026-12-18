@@ -202,8 +202,30 @@ public final class Regions {
             }
         }
 
+        // The seamounts and canyons likewise, from the tiles that planned them.
+        final double far = 1600.0;
+        final java.util.List<MacroMap.Seamount> seamounts = new java.util.ArrayList<>();
+        final java.util.List<MacroMap.Canyon> canyons = new java.util.ArrayList<>();
+        for (int tz = (int) Math.floor((j0 * cell - far) / tile); tz <= (int) Math.floor(((j0 + n) * cell + far) / tile); tz++) {
+            for (int tx = (int) Math.floor((i0 * cell - far) / tile); tx <= (int) Math.floor(((i0 + n) * cell + far) / tile); tx++) {
+                final MacroBuilder.SeaPlan sea = world.coarse(tx, tz).sea;
+                for (final MacroMap.Seamount mount : sea.seamounts()) {
+                    if (mount.x() > i0 * cell && mount.x() < (i0 + n) * cell && mount.z() > j0 * cell && mount.z() < (j0 + n) * cell) {
+                        seamounts.add(mount);
+                    }
+                }
+                for (final MacroMap.Canyon canyon : sea.canyons()) {
+                    if (canyon.x(0) + far > i0 * cell && canyon.x(0) - far < (i0 + n) * cell
+                            && canyon.z(0) + far > j0 * cell && canyon.z(0) - far < (j0 + n) * cell) {
+                        canyons.add(canyon);
+                    }
+                }
+            }
+        }
+
         return MacroBuilder.assemble(seed, settings(wx, wz), settings, tiles.erosion.tectonics, height, ocean, coast,
-                table, hills, downs, receiver, rain, moisture, discharge, volcanoes, glacial);
+                table, hills, downs, receiver, rain, moisture, discharge, volcanoes, glacial,
+                new MacroBuilder.SeaPlan(seamounts, canyons));
     }
 
     /** A window's world: its map with rivers, terrain and a planner over it. */

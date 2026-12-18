@@ -99,6 +99,11 @@ public final class RegionRender {
                 if (wet[index] == 1) {
                     final double depth = Math.min(1.0, (sea - h) / 40.0);
                     colour = mix(0x8fc7d6, 0x13325c, depth);
+                    // -Dsea=true shades the sea floor as relief, over the whole of its depth.
+                    if (System.getProperty("sea") != null) {
+                        final double deep = Math.min(1.0, (sea - h) / settings.oceanDepth);
+                        colour = shade(mix(0x9fd4dc, 0x162f5e, Math.sqrt(deep)), Math.max(0.55, Math.min(1.5, 1.0 + (shade - 1.0) * 2.5)));
+                    }
                 } else if (wet[index] != 0) {
                     colour = wet[index] == 2 ? 0x2f6fc5 : 0x4f9cc0;
                 } else {
