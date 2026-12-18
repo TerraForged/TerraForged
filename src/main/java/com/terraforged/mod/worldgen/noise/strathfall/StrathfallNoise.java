@@ -55,8 +55,8 @@ public class StrathfallNoise implements INoiseGenerator {
     private static final float GULLY_CLEAR = 2F;
     private static final float GULLY_FADE = 6F;
     /** The spacing of gullies and the blocks they cut on a steep slope, for the broad set and the fine one. */
-    private static final float[] GULLY_SPACING = {22F, 9F};
-    private static final float[] GULLY_DEPTH = {6F, 2.5F};
+    private static final float[] GULLY_SPACING = {30F, 14F};
+    private static final float[] GULLY_DEPTH = {3.5F, 1F};
 
     private final ThreadLocal<Gullying> localGullying = ThreadLocal.withInitial(Gullying::new);
 
@@ -305,11 +305,19 @@ public class StrathfallNoise implements INoiseGenerator {
                 float share = Math.max(0F, Math.min(1F, (distance[tile] - GULLY_CLEAR) / GULLY_FADE));
                 float cut = 0F;
                 if (share > 0F) {
-                    // The slope is read across a few blocks, so that single steps of the ground do not turn it.
-                    float slopeX = (height[tile + 4] - height[tile - 4]) / 8F;
-                    float slopeZ = (height[tile + 4 * GULLY_LENGTH] - height[tile - 4 * GULLY_LENGTH]) / 8F;
+                    // The slope is read across a dozen blocks and three rows each way, so that single steps of
+                    // the ground do not turn it and neighbouring columns agree on which way is down.
+                    float slopeX = 0F;
+                    float slopeZ = 0F;
+                    for (int side = -2; side <= 2; side += 2) {
+                        slopeX += height[tile + 6 + side * GULLY_LENGTH] - height[tile - 6 + side * GULLY_LENGTH];
+                        slopeZ += height[tile + 6 * GULLY_LENGTH + side] - height[tile - 6 * GULLY_LENGTH + side];
+                    }
+                    slopeX /= 36F;
+                    slopeZ /= 36F;
                     float slope = (float) Math.sqrt(slopeX * slopeX + slopeZ * slopeZ);
-                    float steep = Math.max(0F, Math.min(1F, (slope - 0.18F) / 0.7F));
+                    float steep = Math.max(0F, Math.min(1F, (slope - 0.3F) / 0.9F));
+                    steep = steep * steep * (3F - 2F * steep);
                     if (steep > 0F) {
                         share = share * share * (3F - 2F * share);
                         cut = gully(seed, startX + dx, startZ + dz, slopeX / slope, slopeZ / slope)
@@ -361,9 +369,9 @@ public class StrathfallNoise implements INoiseGenerator {
             }
 
             if (weights > 0F) {
-                // Ridges keep the ground's own height and gullies are cut below it, narrow at the bottom.
+                // Ridges keep the ground's own height and gullies are cut below it, rounded at top and bottom.
                 float wave = 0.5F - 0.5F * sum / weights;
-                cut += GULLY_DEPTH[octave] * wave * wave;
+                cut += GULLY_DEPTH[octave] * wave * wave * (3F - 2F * wave);
             }
         }
         return cut;
