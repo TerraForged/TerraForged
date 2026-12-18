@@ -162,7 +162,8 @@ public final class MacroBuilder {
      * water leaves the window has {@link MacroMap#OUTLET}.
      *
      * <p>Only what can be told from the window itself is filled in, so that two windows agree where they overlap:
-     * there are no volcanoes, glacial troughs or sculpted sea floor, and moisture is the rain dried by heat.
+     * there are no volcanoes, glacial troughs or sculpted sea floor. {@code spread} is the rain spread and ranked as
+     * moisture; heat dries it here.
      */
     public static final int UNROUTED = -2;
 
@@ -170,13 +171,13 @@ public final class MacroBuilder {
                                     final Tectonics tectonics, final float[] height, final boolean[] ocean,
                                     final float[] coastDistance, final float[] table, final float[] hills,
                                     final float[] downs, final int[] receiver, final float[] precipitation,
-                                    final float[] discharge) {
+                                    final float[] spread, final float[] discharge) {
         final int n = window.mapResolution;
         final Grid grid = new Grid(n, window.cellSize());
         final int baseI = (int) Math.round(window.originX / grid.dx);
         final int baseJ = (int) Math.round(window.originZ / grid.dx);
         final float[] coast = new float[n * n];
-        final float[] moisture = precipitation.clone();
+        final float[] moisture = spread.clone();
         final float[] calm = new float[n * n];
 
         System.arraycopy(ocean, 0, grid.ocean, 0, n * n);
@@ -242,7 +243,7 @@ public final class MacroBuilder {
                 final double temperature = Climate.temperature(window, seed, x, z, grid.h[index]);
                 final double heat = HEAT_DRYING * Noise.smoothstep(HEAT_FROM, HEAT_FULL, temperature)
                         * (1.0 - 0.8 * Noise.smoothstep(23.0, 28.0, temperature));
-                final double rain = precipitation[index];
+                final double rain = spread[index];
                 moisture[index] = (float) (rain * (1.0 - heat * (1.0 - Noise.smoothstep(HEAT_SPARES - 0.3, HEAT_SPARES, rain))));
             }
         });

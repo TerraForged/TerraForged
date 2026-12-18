@@ -585,7 +585,7 @@ public final class TileRender {
 
     /** The fixed figures are measured once for a seed and kept beside the renders. */
     static void calibrate(final Tiles tiles, final int seed) throws Exception {
-        final File file = new File(System.getProperty("calibration", "build/tiling") + "/calibration-" + seed + "-" + tiles.size + ".bin");
+        final File file = new File(System.getProperty("calibration", "build/tiling") + "/calibration2-" + seed + "-" + tiles.size + ".bin");
         if (file.exists()) {
             try (DataInputStream in = new DataInputStream(new FileInputStream(file))) {
                 final Tiles.Calibration cal = new Tiles.Calibration();
@@ -594,6 +594,10 @@ public final class TileRender {
                 cal.rain = new float[in.readInt()];
                 for (int i = 0; i < cal.rain.length; i++) {
                     cal.rain[i] = in.readFloat();
+                }
+                cal.moist = new float[in.readInt()];
+                for (int i = 0; i < cal.moist.length; i++) {
+                    cal.moist[i] = in.readFloat();
                 }
                 tiles.calibration = cal;
             }
@@ -607,6 +611,10 @@ public final class TileRender {
                 data.writeDouble(cal.summit);
                 data.writeInt(cal.rain.length);
                 for (final float value : cal.rain) {
+                    data.writeFloat(value);
+                }
+                data.writeInt(cal.moist.length);
+                for (final float value : cal.moist) {
                     data.writeFloat(value);
                 }
             }
