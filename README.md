@@ -6,7 +6,7 @@ The repository contains the mod and its owned Engine, Noise2D and Cereal librari
 
 ## Build and run
 
-Use the checked-in Gradle wrapper with a JDK 21 installed; `gradle/gradle-daemon-jvm.properties` makes the build run on it whichever JDK launches the wrapper. The first build downloads Minecraft, mappings and loader tooling.
+Use the checked-in Gradle wrapper with JDK 21 and JDK 25 installed. `gradle/gradle-daemon-jvm.properties` runs Gradle itself on JDK 21 whichever JDK launches the wrapper; the code is compiled with the JDK 25 toolchain to Java 21 bytecode. The first build downloads Minecraft, mappings and loader tooling.
 
 | Task | Command |
 | --- | --- |

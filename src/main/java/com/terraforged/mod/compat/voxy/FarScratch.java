@@ -204,7 +204,7 @@ final class FarScratch implements WorldGenLevel {
 
     @Override
     public EnvironmentAttributeReader environmentAttributes() {
-        return world.environmentAttributes();
+        return EnvironmentAttributeReader.EMPTY;
     }
 
     @Override

@@ -73,7 +73,7 @@ public interface ModBiomes {
      */
     private static void registerCountry() {
         // Cold open country clear of snow: russet and olive grass, berry bushes, mossy boulders, a few spruce.
-        TerraForged.register(BIOMES, "tundra", ModBiome.create(Biomes.SNOWY_PLAINS, builder -> {
+        TerraForged.register(BIOMES, "tundra", ModBiome.createPlain(Biomes.SNOWY_PLAINS, builder -> {
             var features = features();
             features.addFeature(GenerationStep.Decoration.LOCAL_MODIFICATIONS, MiscOverworldPlacements.FOREST_ROCK);
             features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.TREES_SNOWY);
@@ -96,7 +96,7 @@ public interface ModBiomes {
         }));
 
         // Level waterlogged ground: reeds and tall grass round shallow pools, hardly a tree.
-        TerraForged.register(BIOMES, "marsh", ModBiome.create(Biomes.SWAMP, builder -> {
+        TerraForged.register(BIOMES, "marsh", ModBiome.createPlain(Biomes.SWAMP, builder -> {
             var features = features();
             BiomeDefaultFeatures.addSwampClayDisk(features);
             features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.TREES_PLAINS);
@@ -121,7 +121,7 @@ public interface ModBiomes {
         }));
 
         // Marsh of cold country: sedge and fern, dun and olive, with a stunted spruce here and there.
-        TerraForged.register(BIOMES, "cold_marsh", ModBiome.create(Biomes.SWAMP, builder -> {
+        TerraForged.register(BIOMES, "cold_marsh", ModBiome.createPlain(Biomes.SWAMP, builder -> {
             var features = features();
             BiomeDefaultFeatures.addSwampClayDisk(features);
             features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.TREES_SNOWY);
@@ -145,7 +145,7 @@ public interface ModBiomes {
         }));
 
         // Dry short grass turned straw and sage, open to the horizon.
-        TerraForged.register(BIOMES, "steppe", ModBiome.create(Biomes.PLAINS, builder -> {
+        TerraForged.register(BIOMES, "steppe", ModBiome.createPlain(Biomes.PLAINS, builder -> {
             var features = features();
             features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_GRASS_PLAIN);
             features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_TALL_GRASS_2);
@@ -164,7 +164,7 @@ public interface ModBiomes {
         }));
 
         // Half bare ground beside the deserts: dead bushes, dun grass and cactus where there is sand.
-        TerraForged.register(BIOMES, "scrubland", ModBiome.create(Biomes.SAVANNA, builder -> {
+        TerraForged.register(BIOMES, "scrubland", ModBiome.createPlain(Biomes.SAVANNA, builder -> {
             var features = features();
             features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_GRASS_SAVANNA);
             features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_DEAD_BUSH_2);
@@ -182,7 +182,7 @@ public interface ModBiomes {
         }));
 
         // Ash and cooled lava on and round a volcano; next to nothing grows.
-        TerraForged.register(BIOMES, "volcanic_wastes", ModBiome.create(Biomes.STONY_PEAKS, builder -> {
+        TerraForged.register(BIOMES, "volcanic_wastes", ModBiome.createPlain(Biomes.STONY_PEAKS, builder -> {
             var features = features();
             features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_DEAD_BUSH);
 

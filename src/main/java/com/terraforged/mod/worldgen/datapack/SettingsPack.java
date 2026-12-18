@@ -42,7 +42,11 @@ public final class SettingsPack {
 
         var pack = new JsonObject();
         pack.addProperty("description", "TerraForged world settings");
-        pack.addProperty("pack_format", 48);
+        var format = new com.google.gson.JsonArray();
+        format.add(net.minecraft.SharedConstants.DATA_PACK_FORMAT_MAJOR);
+        format.add(net.minecraft.SharedConstants.DATA_PACK_FORMAT_MINOR);
+        pack.add("min_format", format);
+        pack.addProperty("max_format", net.minecraft.SharedConstants.DATA_PACK_FORMAT_MAJOR);
         var meta = new JsonObject();
         meta.add("pack", pack);
 

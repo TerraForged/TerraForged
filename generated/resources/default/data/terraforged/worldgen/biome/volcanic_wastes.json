@@ -53,14 +53,7 @@
   "attributes": {
     "minecraft:visual/fog_color": "#c0d8ff",
     "minecraft:visual/sky_color": "#78a7ff",
-    "minecraft:visual/water_fog_color": "#050533",
-    "minecraft:audio/background_music": {
-      "default": {
-        "sound": "minecraft:music.overworld.stony_peaks",
-        "max_delay": 24000,
-        "min_delay": 12000
-      }
-    }
+    "minecraft:visual/water_fog_color": "#050533"
   },
   "effects": {
     "foliage_color": "#4d4c3b",
