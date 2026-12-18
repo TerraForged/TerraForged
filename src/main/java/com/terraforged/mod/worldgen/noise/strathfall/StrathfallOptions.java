@@ -59,6 +59,10 @@ public final class StrathfallOptions {
     public static final Option HILL_HEIGHT = new Option("hill_height", "heights", 0, 120, 1, 35, true);
     /** Blocks that the low hills scattered over level country rise. Nothing leaves the plains flat. */
     public static final Option PLAIN_HILLS = new Option("plain_hills", "heights", 0, 40, 1, 20, true);
+    /** About this share of the level country carries low hills; the rest stays flat. */
+    public static final Option PLAIN_HILL_SHARE = new Option("plain_hill_share", "heights", 0.0, 1.0, 0.05, 0.4, false);
+    /** About this share of hill country carries hills; the rest of it lies open. */
+    public static final Option HILL_SHARE = new Option("hill_share", "heights", 0.0, 1.0, 0.05, 1.0, false);
     /** How deep the gullies are cut into steep ground, as a share of the usual depth. Nothing leaves slopes smooth. */
     public static final Option EROSION = new Option("erosion", "heights", 0.0, 3.0, 0.05, 1.0, false);
     public static final Option VOLCANO_HEIGHT = new Option("volcano_height", "heights", 0, 240, 4, 128, true);
@@ -85,7 +89,7 @@ public final class StrathfallOptions {
 
     public static final List<Option> OPTIONS = List.of(
             ENDLESS, WORLD_SIZE, LAND_FRACTION, CONTINENT_SCALE, MOUNTAIN_SCALE, DETAIL_SCALE,
-            MOUNTAIN_HEIGHT, MOUNTAIN_STEEPNESS, BASE_HEIGHT, PLATEAU_HEIGHT, HILL_HEIGHT, PLAIN_HILLS, EROSION, VOLCANO_HEIGHT, OCEAN_DEPTH,
+            MOUNTAIN_HEIGHT, MOUNTAIN_STEEPNESS, BASE_HEIGHT, PLATEAU_HEIGHT, HILL_HEIGHT, HILL_SHARE, PLAIN_HILLS, PLAIN_HILL_SHARE, EROSION, VOLCANO_HEIGHT, OCEAN_DEPTH,
             RIVER_DENSITY, RIVER_WIDTH, TIDAL_REACH,
             TEMPERATURE_NORTH, TEMPERATURE_SOUTH, CLIMATE_WANDER, RAINFALL, FOREST_COVER,
             CAVE_DENSITY, CAVE_ENTRANCES);
@@ -160,6 +164,8 @@ public final class StrathfallOptions {
         settings.plateauHeight = (int) get(PLATEAU_HEIGHT);
         settings.hillHeight = (int) get(HILL_HEIGHT);
         settings.plainHills = (int) get(PLAIN_HILLS);
+        settings.plainHillShare = get(PLAIN_HILL_SHARE);
+        settings.hillShare = get(HILL_SHARE);
         settings.volcanoHeight = (int) get(VOLCANO_HEIGHT);
 
         settings.riverDensity = get(RIVER_DENSITY);
