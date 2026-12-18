@@ -2,6 +2,10 @@ package com.terraforged.strathfall.tiles;
 
 import com.terraforged.strathfall.world.Settings;
 
+import java.util.ArrayList;
+import java.util.List;
+import com.terraforged.strathfall.world.MacroMap;
+import com.terraforged.strathfall.world.Noise;
 import java.util.Arrays;
 
 /**
@@ -227,6 +231,54 @@ public final class Tiles {
         return result;
     }
 
+    /**
+     * Raises the cones of the volcanoes over a tile's level 1 window, in its simulated heights, so that the finer
+     * work and the drainage are done over them like any other ground. A cone is built where the finite simulation
+     * would build it: where there is room for it under the highest summits. Returns those centred in the tile.
+     */
+    private List<MacroMap.Volcano> erupt(final Grid grid, final int tx, final int tz) {
+        final Calibration cal = calibration;
+        final List<MacroMap.Volcano> built = new ArrayList<>();
+        final double ceiling = erosion.settings.summit() - 1.0;
+        final double tile = size * erosion.cell(0);
+
+        for (final MacroMap.Volcano site : erosion.sites(grid.x(0), grid.z(0), grid.x(grid.nx - 1), grid.z(grid.nz - 1))) {
+            final int ci = (int) Math.floor(site.x() / grid.dx) - grid.i0;
+            final int cj = (int) Math.floor(site.z() / grid.dx) - grid.j0;
+            if (!grid.holds(ci, cj) || grid.ocean[cj * grid.nx + ci]) continue;
+
+            final int centre = cj * grid.nx + ci;
+            final double base = erosion.blocks(grid.h[centre], grid.coast[centre], grid.table[centre], cal.highest, cal.summit);
+            final double rise = Math.min(site.rise(), ceiling - base);
+            if (rise < Erosion.MIN_CONE) continue;
+
+            final int reach = (int) Math.ceil(site.radius() / grid.dx) + 1;
+            for (int j = Math.max(0, cj - reach); j <= Math.min(grid.nz - 1, cj + reach); j++) {
+                for (int i = Math.max(0, ci - reach); i <= Math.min(grid.nx - 1, ci + reach); i++) {
+                    final int index = j * grid.nx + i;
+                    final double distance = erosion.onCone(site, grid.x(i), grid.z(j));
+                    if (grid.ocean[index] || grid.pin[index] || distance >= 1.0) continue;
+
+                    final double cone = Math.pow((1.0 - Math.max(distance, Erosion.SUMMIT_SHARE)) / (1.0 - Erosion.SUMMIT_SHARE),
+                            Erosion.CONE_POWER);
+                    final double footing = base * (1.0 - Noise.smoothstep(Erosion.FOOT_RUN, 1.0, distance));
+                    final double wanted = footing + rise * cone;
+                    if (wanted > erosion.blocks(grid.h[index], grid.coast[index], grid.table[index], cal.highest, cal.summit)) {
+                        grid.h[index] = (float) erosion.unblocks(wanted, grid.h[index], grid.coast[index], grid.table[index],
+                                cal.highest, cal.summit);
+                    }
+                }
+            }
+
+            if (Math.floor(site.x() / tile) == tx && Math.floor(site.z() / tile) == tz) {
+                built.add(new MacroMap.Volcano(site.x(), site.z(), site.radius(), rise, false, site.active(), site.seed(),
+                        base + rise, site.radius() * Erosion.SUMMIT_SHARE));
+            }
+        }
+
+        return built;
+    }
+
     private float[] ranked(final float[] wet, final Calibration cal) {
         final float[] rain = new float[wet.length];
         for (int index = 0; index < wet.length; index++) {
@@ -311,6 +363,8 @@ public final class Tiles {
         public float[] wet;
         /** Moisture on the same grid, ranked; heat has not dried it yet. */
         public float[] moist;
+        /** The volcanoes built with their centres in this tile. */
+        public List<MacroMap.Volcano> volcanoes = List.of();
         /** The window in blocks, every node with a way down. */
         public Grid floor;
         public long millis;
@@ -326,6 +380,7 @@ public final class Tiles {
         final Raw raw = nested(tx, tz, calibration.summit * erosion.tableShare(), 1);
         final Coarse coarse = new Coarse(tx, tz);
         coarse.grid = raw.levels[1];
+        coarse.volcanoes = erupt(coarse.grid, tx, tz);
         coarse.floor = erosion.floor(coarse.grid, calibration.highest, calibration.summit);
         coarse.rainGrid = raw.levels[2];
         coarse.wet = erosion.precipitation(raw.levels[2], blocks(raw.levels[2], calibration));

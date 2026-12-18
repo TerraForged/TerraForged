@@ -184,8 +184,24 @@ public final class Regions {
             }
         }
 
+        // The volcanoes that reach into the window, from the tiles their centres lie in.
+        final double cell = tiles.erosion.cell(0);
+        final double tile = tiles.size * cell;
+        final double reach = 520.0;
+        final java.util.List<MacroMap.Volcano> volcanoes = new java.util.ArrayList<>();
+        for (int tz = (int) Math.floor((j0 * cell - reach) / tile); tz <= (int) Math.floor(((j0 + n) * cell + reach) / tile); tz++) {
+            for (int tx = (int) Math.floor((i0 * cell - reach) / tile); tx <= (int) Math.floor(((i0 + n) * cell + reach) / tile); tx++) {
+                for (final MacroMap.Volcano volcano : world.coarse(tx, tz).volcanoes) {
+                    if (volcano.x() + reach > i0 * cell && volcano.x() - reach < (i0 + n) * cell
+                            && volcano.z() + reach > j0 * cell && volcano.z() - reach < (j0 + n) * cell) {
+                        volcanoes.add(volcano);
+                    }
+                }
+            }
+        }
+
         return MacroBuilder.assemble(seed, settings(wx, wz), settings, tiles.erosion.tectonics, height, ocean, coast,
-                table, hills, downs, receiver, rain, moisture, discharge);
+                table, hills, downs, receiver, rain, moisture, discharge, volcanoes);
     }
 
     /** A window's world: its map with rivers, terrain and a planner over it. */
