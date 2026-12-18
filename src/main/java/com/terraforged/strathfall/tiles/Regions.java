@@ -36,8 +36,9 @@ public final class Regions {
     public final int blocks;
 
     private final Map<Long, Tiles.Piece> patches = lru(PATCHES);
-    private final Map<Long, float[]> waters = lru(PATCHES);
-    private final Map<Long, float[]> firstWaters = lru(PATCHES);
+    private static final int WATER_PASSES = Integer.getInteger("waterPasses", 3);
+    @SuppressWarnings("unchecked")
+    private final Map<Long, float[]>[] waters = new Map[WATER_PASSES];
     private final Map<Long, float[]> ices = lru(PATCHES);
     private final Map<Long, float[]> firstIces = lru(PATCHES);
     private final Map<Long, Tiles.Coarse> coarse = lru(TILES);
@@ -114,12 +115,12 @@ public final class Regions {
     }
 
     /**
-     * A patch's water, with what its neighbours send it: see {@link Tiles#water}. It is worked out twice over.
-     * The first time each neighbour sends what it counted on its own; the second time, what it counted the first
-     * time, so that a river which crosses a corner of one patch on its way to the next is not lost there.
+     * A patch's water, with what its neighbours send it: see {@link Tiles#water}. It is worked out three times over.
+     * The first time each neighbour sends what it counted on its own; each later time, what it counted the time
+     * before, so that a river which crosses a corner of one patch, or two, on its way to the next is not lost.
      */
     private float[] water(final int px, final int pz) {
-        return water(px, pz, true);
+        return water(px, pz, WATER_PASSES);
     }
 
     private float[] ice(final int px, final int pz, final boolean second) {
@@ -139,15 +140,17 @@ public final class Regions {
         return ice;
     }
 
-    private float[] water(final int px, final int pz, final boolean second) {
-        final Map<Long, float[]> cache = second ? waters : firstWaters;
+    private float[] water(final int px, final int pz, final int pass) {
+        if (waters[pass - 1] == null) waters[pass - 1] = lru(PATCHES);
+
+        final Map<Long, float[]> cache = waters[pass - 1];
         float[] water = cache.get(key(px, pz));
         if (water == null) {
             final Tiles.Piece[] around = new Tiles.Piece[9];
             final float[][] sent = new float[9][];
             for (int k = 0; k < 9; k++) {
                 around[k] = patch(px + k % 3 - 1, pz + k / 3 - 1);
-                sent[k] = k == 4 ? null : second ? water(px + k % 3 - 1, pz + k / 3 - 1, false) : around[k].discharge;
+                sent[k] = k == 4 ? null : pass > 1 ? water(px + k % 3 - 1, pz + k / 3 - 1, pass - 1) : around[k].discharge;
             }
             water = tiles.water(around, sent);
             cache.put(key(px, pz), water);
