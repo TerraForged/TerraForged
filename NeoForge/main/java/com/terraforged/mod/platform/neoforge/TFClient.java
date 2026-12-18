@@ -38,6 +38,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public class TFClient extends Stage {
     public static final TFClient STAGE = new TFClient();
 
+    static final String FAR_TERRAIN_KEY = "farTerrainDistance";
     private static final ModConfigSpec SPEC;
     private static final ModConfigSpec.IntValue FAR_TERRAIN;
     private static volatile boolean loaded;
@@ -47,7 +48,7 @@ public class TFClient extends Stage {
         FAR_TERRAIN = builder
                 .comment("How many blocks out from the player the ground is shown from far off when Voxy is installed. 0 turns it off.")
                 .translation("terraforged.configuration.farTerrainDistance")
-                .defineInRange("farTerrainDistance", FarTerrain.DEFAULT_DISTANCE, 0, FarTerrain.MAX_DISTANCE);
+                .defineInRange(FAR_TERRAIN_KEY, FarTerrain.DEFAULT_DISTANCE, 0, FarTerrain.MAX_DISTANCE);
         SPEC = builder.build();
     }
 
@@ -58,7 +59,8 @@ public class TFClient extends Stage {
         // The player's own options, kept apart from any world and shown on the mod's entry in the list of mods.
         var container = ModLoadingContext.get().getActiveContainer();
         container.registerConfig(ModConfig.Type.CLIENT, SPEC);
-        container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+        container.registerExtensionPoint(IConfigScreenFactory.class,
+                (mod, parent) -> new ConfigurationScreen(mod, parent, TFConfigScreen::new));
         TFMain.EVENT_BUS.addListener((ModConfigEvent.Loading event) -> loaded = event.getConfig().getSpec() == SPEC || loaded);
         TFMain.EVENT_BUS.addListener((ModConfigEvent.Unloading event) -> loaded = event.getConfig().getSpec() != SPEC && loaded);
         FarTerrain.distance = () -> loaded ? FAR_TERRAIN.getAsInt() : FarTerrain.DEFAULT_DISTANCE;
