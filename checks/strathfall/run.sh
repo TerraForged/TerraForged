@@ -2,7 +2,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 check_dir="$(mktemp -d "$PWD/build-strathfall-check.XXXXXX")"
 trap 'rm -rf "$check_dir"' EXIT
-check_cp="build/moddev/artifacts/neoforge-21.1.268.jar:build/classes/java/main:libraries/Engine/build/classes/java/main:libraries/Engine/src/main/resources:libraries/Noise2D/build/classes/java/main:libraries/Cereal/build/classes/java/main:$(paste -sd: build/moddev/dataLegacyClasspath.txt)"
+check_cp="NeoForge/build/moddev/artifacts/neoforge-21.1.268.jar:NeoForge/build/classes/java/main:libraries/Engine/build/classes/java/main:libraries/Engine/src/main/resources:libraries/Noise2D/build/classes/java/main:libraries/Cereal/build/classes/java/main:$(paste -sd: NeoForge/build/moddev/dataLegacyClasspath.txt)"
 "${JAVA_HOME:+$JAVA_HOME/bin/}javac" -nowarn -proc:none -cp "$check_cp" -d "$check_dir" checks/strathfall/*.java
 mode="${1:---atlas}"
 case "$mode" in

@@ -1,70 +1,27 @@
 plugins {
-    id "java"
-    id "net.neoforged.moddev" version "2.0.150"
+    id "base"
+    id "net.neoforged.moddev" version "2.0.150" apply false
+    id "fabric-loom" version "1.7.4" apply false
 }
 
-apply from: file("common.gradle")
-
-sourceSets {
-    main.java { srcDirs += "NeoForge/main/java" }
-    main.resources { srcDirs += "NeoForge/main/resources" }
+tasks.register("buildNeoForge", Copy) {
+    from project(":NeoForge").tasks.named("jar")
+    into layout.buildDirectory.dir("libs")
 }
 
-evaluationDependsOn(":Engine")
-evaluationDependsOn(":Noise2D")
-evaluationDependsOn(":Cereal")
-
-neoForge {
-    version = neoforge_version
-    accessTransformers.from(file("NeoForge/main/resources/META-INF/accesstransformer.cfg"))
-    runs {
-        client {
-            client()
-        }
-        server {
-            server()
-            programArgument "nogui"
-        }
-        data {
-            data()
-            programArguments.addAll "--mod", "terraforged", "--server", "--output", file(providers.gradleProperty("dataOutput").getOrElse("generated")).absolutePath
-            jvmArgument "-Ddatagen"
-        }
-        configureEach {
-            gameDirectory = file("run/neoforge-1.21.1")
-            if (providers.gradleProperty("terraforgedDev").getOrElse("true").toBoolean()) {
-                jvmArgument "-Ddev"
-            }
-        }
-    }
-    mods {
-        terraforged {
-            sourceSet sourceSets.main
-            sourceSet project(":Engine").sourceSets.main
-            sourceSet project(":Noise2D").sourceSets.main
-            sourceSet project(":Cereal").sourceSets.main
-        }
-    }
+tasks.register("buildFabric", Copy) {
+    from project(":Fabric").tasks.named("remapJar")
+    into layout.buildDirectory.dir("libs")
 }
 
-tasks.register("buildFabric", Exec) {
-    commandLine "bash", rootProject.file("gradlew"), "-p", "Fabric", "build"
+tasks.named("assemble") {
+    dependsOn "buildNeoForge", "buildFabric"
+}
+
+tasks.named("build") {
+    dependsOn ":NeoForge:build", ":Fabric:build"
 }
 
 tasks.register("buildAll") {
-    dependsOn "build", "buildFabric"
-}
-
-base {
-    archivesName = "${archives_base_name}-neoforge-${minecraft_version}"
-}
-
-jar {
-    archiveBaseName = "${archives_base_name}-neoforge-${minecraft_version}"
-}
-
-processResources {
-    filesMatching("terraforged.mixins.json") {
-        filter { line -> line.contains('"refmap"') ? null : line }
-    }
+    dependsOn "build"
 }

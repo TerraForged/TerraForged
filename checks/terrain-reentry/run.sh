@@ -2,7 +2,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 check_dir="$(mktemp -d "$PWD/build-reentry-check.XXXXXX")"
 trap 'rm -rf "$check_dir"' EXIT
-check_cp="build/moddev/artifacts/neoforge-21.1.268.jar:build/classes/java/main:build/resources/main:libraries/Engine/build/classes/java/main:libraries/Noise2D/build/classes/java/main:libraries/Cereal/build/classes/java/main:$(paste -sd: build/moddev/dataLegacyClasspath.txt)"
+check_cp="NeoForge/build/moddev/artifacts/neoforge-21.1.268.jar:NeoForge/build/classes/java/main:NeoForge/build/resources/main:libraries/Engine/build/classes/java/main:libraries/Noise2D/build/classes/java/main:libraries/Cereal/build/classes/java/main:$(paste -sd: NeoForge/build/moddev/dataLegacyClasspath.txt)"
 check_sources="checks/terrain-reentry/stubs/net/minecraft/world/level/dimension/DimensionType.java checks/terrain-reentry/Check.java"
 if [ "${1:-}" = "--baseline" ]; then
     shift

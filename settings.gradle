@@ -1,7 +1,9 @@
 pluginManagement {
     repositories {
         gradlePluginPortal()
+        mavenCentral()
         maven { url "https://maven.neoforged.net/releases" }
+        maven { url "https://maven.fabricmc.net/" }
     }
 }
 
@@ -12,3 +14,5 @@ include ":Noise2D"
 project(":Noise2D").projectDir = file("libraries/Noise2D")
 include ":Cereal"
 project(":Cereal").projectDir = file("libraries/Cereal")
+include ":NeoForge"
+include ":Fabric"

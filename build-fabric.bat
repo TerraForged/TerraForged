@@ -1,1 +1,1 @@
-cd Fabric & gradlew clean build & exit
+gradlew clean buildFabric & exit

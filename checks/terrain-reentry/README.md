@@ -4,7 +4,7 @@ Chunk terrain is built on Minecraft's worker pool, and each chunk waits for the 
 
 The check generates a square of chunks one at a time on the main thread, then requests the same chunks through `TerrainCache` from the worker pool with each worker queueing six further chunks before it waits. Every column must match exactly.
 
-Build the mod first (`bash ./gradlew build -x test writeDataLegacyClasspath`), then run with a Java 25 runtime, because Java 21 passes even without the fix:
+Build the mod first (`bash ./gradlew :NeoForge:build -x test :NeoForge:writeDataLegacyClasspath`), then run with a Java 25 runtime, because Java 21 passes even without the fix:
 
 ```sh
 JAVA_HOME=/path/to/jdk25 bash checks/terrain-reentry/run.sh

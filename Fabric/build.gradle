@@ -1,14 +1,9 @@
 plugins {
-	id 'fabric-loom' version '1.7.4'
 	id 'java'
+	id 'fabric-loom'
 }
 
-apply from: file("../common.gradle")
-
-sourceSets {
-	main.java { srcDirs += "../src/main/java" }
-	main.resources { srcDirs += "../src/main/resources" }
-}
+apply from: rootProject.file("common.gradle")
 
 dependencies {
 	compileOnly "com.google.code.findbugs:jsr305:3.0.2"
@@ -28,10 +23,6 @@ processResources {
 
 base {
 	archivesName = "${archives_base_name}-fabric-${project.minecraft_version}"
-}
-
-jar {
-	archiveBaseName = "${archives_base_name}-fabric-${project.minecraft_version}"
 }
 
 loom {
@@ -62,7 +53,4 @@ loom {
 
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 21
-}
-subprojects {
-    layout.buildDirectory = rootProject.layout.buildDirectory.dir("libraries/${project.name}")
 }

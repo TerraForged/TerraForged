@@ -6,20 +6,20 @@ The repository contains the mod and its owned Engine, Noise2D and Cereal librari
 
 ## Build and run
 
-Use JDK 21 and the checked-in Gradle wrapper. The first build downloads Minecraft, mappings and loader tooling.
+Use the checked-in Gradle wrapper; it runs the build on a JDK 21 toolchain. The first build downloads Minecraft, mappings and loader tooling.
 
 | Task | Command |
 | --- | --- |
-| NeoForge build | `bash gradlew build` |
-| Fabric build | `bash gradlew -p Fabric build` |
-| Both loaders | `bash gradlew buildAll` |
-| Manual NeoForge data generation | `bash gradlew runData -PdataOutput=/absolute/output/path` |
-| NeoForge client | `bash gradlew runClient` |
-| NeoForge server | `bash gradlew runServer` |
-| Fabric client | `bash gradlew -p Fabric runClient` |
-| Fabric server | `bash gradlew -p Fabric runServer` |
+| Both loaders | `bash gradlew build` |
+| NeoForge build | `bash gradlew buildNeoForge` |
+| Fabric build | `bash gradlew buildFabric` |
+| Manual NeoForge data generation | `bash gradlew :NeoForge:runData -PdataOutput=/absolute/output/path` |
+| NeoForge client | `bash gradlew :NeoForge:runClient` |
+| NeoForge server | `bash gradlew :NeoForge:runServer` |
+| Fabric client | `bash gradlew :Fabric:runClient` |
+| Fabric server | `bash gradlew :Fabric:runServer` |
 
-NeoForge artifacts are written to `build/libs`; Fabric artifacts are written to `Fabric/build/libs`. Install the artifact matching your loader. Fabric also requires Fabric API (validated with 0.116.19+1.21.1). Development runs use `run/neoforge-1.21.1` and `Fabric/run/1.21.1`. For a new dedicated-server world, set `level-type=terraforged:normal` in `server.properties`; in the client, select the TerraForged world preset. Accept Minecraft's EULA before starting a server.
+The root project is one Gradle build with a `NeoForge` and a `Fabric` subproject; shared code lives in the root `src`. Both loader jars are written to `build/libs`. Install the artifact matching your loader. Fabric also requires Fabric API (validated with 0.116.19+1.21.1). Development runs use `run/neoforge-1.21.1` and `Fabric/run/1.21.1`. For a new dedicated-server world, set `level-type=terraforged:normal` in `server.properties`; in the client, select the TerraForged world preset. Accept Minecraft's EULA before starting a server.
 
 ## Manual checks
 
