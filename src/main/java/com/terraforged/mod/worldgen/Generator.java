@@ -119,6 +119,10 @@ public class Generator extends ChunkGenerator implements IGenerator {
         return strathfallOptions;
     }
 
+    public BiomeGenerator getBiomeGenerator() {
+        return biomeGenerator;
+    }
+
     public VanillaGen getVanillaGen() {
         return vanillaGen;
     }

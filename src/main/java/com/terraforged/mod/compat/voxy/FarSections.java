@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Turns the columns of one plan into the sections Voxy keeps, and hands them over: the ground with the blocks the
@@ -47,10 +48,15 @@ final class FarSections {
     private static final int BIOME_CELL = 4;
     private static final int BIOME_CELLS = FarColumns.SIZE / BIOME_CELL;
     private static final int TREE_CELL = 4;
+    /** Where the mod sets a biome's trees out itself, none stand on ground steeper than this by the game's measure. */
+    private static final float TREE_SLOPE = 0.55F;
     /** Columns a tree's leaves may reach out from its trunk. */
     private static final int REACH = 3;
     /** By soil: whether a tree may stand on it. */
     private static final boolean[] ROOTED = new boolean[Soil.VALUES.length];
+    /** By soil: the kind of ground ({@link FarFlora#TURF} and the rest) that its trees and its plants are read on, or -1 for none. */
+    private static final int[] WOODED = new int[Soil.VALUES.length];
+    private static final int[] PLANTED = new int[Soil.VALUES.length];
     private static final boolean[] GRASSY = new boolean[Soil.VALUES.length];
 
     static {
@@ -59,6 +65,10 @@ final class FarSections {
             GRASSY[soil.ordinal()] = name.startsWith("GRASS");
             ROOTED[soil.ordinal()] = name.startsWith("GRASS") || name.startsWith("DIRT") || name.equals("NEEDLES")
                     || name.equals("MOSS") || name.equals("MUD");
+            boolean sand = name.equals("SAND") || name.equals("SAND_RED") || name.equals("SAND_WHITE");
+            boolean snow = name.equals("SNOW");
+            WOODED[soil.ordinal()] = ROOTED[soil.ordinal()] ? FarFlora.TURF : snow ? FarFlora.SNOW : sand ? FarFlora.SAND : -1;
+            PLANTED[soil.ordinal()] = GRASSY[soil.ordinal()] ? FarFlora.TURF : snow ? FarFlora.SNOW : sand ? FarFlora.SAND : -1;
         }
     }
 
@@ -71,9 +81,15 @@ final class FarSections {
     private final boolean[] cold = new boolean[ChunkPlan.AREA];
     private final Reference2ObjectOpenHashMap<Holder<Biome>, Wood> woods = new Reference2ObjectOpenHashMap<>();
     private final Wood[] wood = new Wood[BIOME_CELLS * BIOME_CELLS];
+    private final Reference2ObjectOpenHashMap<Holder<Biome>, FarFlora> floras = new Reference2ObjectOpenHashMap<>();
+    /** What grows in each square of the plan, on each kind of ground. */
+    private final FarFlora[][] flora = new FarFlora[FarFlora.GROUNDS][BIOME_CELLS * BIOME_CELLS];
+    private final List<Reference2ObjectOpenHashMap<Holder<Biome>, FarFlora>> florasOn = List.of(floras, new Reference2ObjectOpenHashMap<>(), new Reference2ObjectOpenHashMap<>());
+    private FarFlora.Source grown;
     /** The trees whose leaves reach into the plan, six numbers each: x and z in the plan, ground, trunk's top, cell, hash. */
-    private int[] trees = new int[6 * 128];
-    private final Wood[] kinds = new Wood[128];
+    private int[] trees = new int[6 * 160];
+    /** What each listed tree is: a tree the game grew ({@link FarFlora.Tree}), or a plain one made up here ({@link Wood}). */
+    private final Object[] kinds = new Object[160];
     private int treeCount;
     private final Terrain.Column column = new Terrain.Column();
     /** Y of the highest block of anything in each column, trees among it. */
@@ -94,8 +110,12 @@ final class FarSections {
      *
      * @param minY the lowest block of the world, and {@code maxY} the one above its highest
      */
-    int build(Object engine, World world, StrathfallBiomeSampler sampler, int seed, int planX, int planZ,
+    int build(Object engine, World world, StrathfallBiomeSampler sampler, FarFlora.Source source, int seed, int planX, int planZ,
               boolean[] skip, int minY, int maxY) throws Throwable {
+        if (source != grown) {
+            grown = source;
+            for (var known : florasOn) known.clear();
+        }
         // Heights reach the game as parts of the world's top, and their gradient is scaled by the world's depth.
         steepness = Surface.gradientNorm(maxY - minY) / maxY;
         Object current = VoxyBridge.mapper(engine);
@@ -135,6 +155,16 @@ final class FarSections {
                 woods.put(holder, grown);
             }
             wood[cell] = grown;
+
+            for (int ground = 0; ground < FarFlora.GROUNDS; ground++) {
+                var known = florasOn.get(ground);
+                var read = known.get(holder);
+                if (read == null) {
+                    read = source.of(holder, ground);
+                    known.put(holder, read);
+                }
+                flora[ground][cell] = read;
+            }
 
             for (int dz = 0; dz < BIOME_CELL; dz++) {
                 for (int dx = 0; dx < BIOME_CELL; dx++) {
@@ -206,10 +236,23 @@ final class FarSections {
                 int z = originZ + startZ + dz;
                 // Grass or fern stands on about a third of the open turf, which is less than the game grows but
                 // enough to break up the flat green of it from far off.
-                boolean tufted = bare && !snowy && GRASSY[plan.top[index]] && (Noise.hash(4409, x, z) & 0xff) < TUFTS;
+                // Where the biome's own plants could be read they stand as thickly as the game sets them, each kind in its share.
+                int place = ((startZ + dz) / BIOME_CELL) * BIOME_CELLS + (startX + dx) / BIOME_CELL;
+                int soil = plan.top[index];
+                BlockState[] plant = null;
+                boolean tufted = false;
+                if (bare && !snowy && !scoured && PLANTED[soil] >= 0) {
+                    var plants = flora[PLANTED[soil]][place];
+                    int hash = Noise.hash(4409, x, z);
+                    if (plants == FarFlora.UNREAD) {
+                        tufted = GRASSY[soil] && (hash & 0xff) < TUFTS;
+                    } else if (plants.plants.length > 0 && (hash & 0xffff) < plants.plantChance * 65536F) {
+                        plant = plants.plant((hash >>> 16) / 65536F);
+                    }
+                }
 
                 int from = Math.max(columns.floor[index], base);
-                int to = Math.min(tufted ? top + 1 : top, base + 15);
+                int to = Math.min(plant != null ? top + plant.length : tufted ? top + 1 : top, base + 15);
                 if (from > to) continue;
 
                 int biomeId = biome[((startZ + dz) / BIOME_CELL) * BIOME_CELLS + (startX + dx) / BIOME_CELL];
@@ -225,7 +268,7 @@ final class FarSections {
                         state = StrathfallSurface.ground(plan, index, x, z, y, strata);
                         if (scoured && y > ground - Surface.SNOW_SCOUR && Surface.isErodible(state)) state = STONE;
                     } else if (y > top) {
-                        state = wood[((startZ + dz) / BIOME_CELL) * BIOME_CELLS + (startX + dx) / BIOME_CELL].shape == Shape.CONE ? FERN : GRASS;
+                        state = plant != null ? plant[y - top - 1] : wood[place].shape == Shape.CONE ? FERN : GRASS;
                     } else {
                         state = StrathfallSurface.ice(plan, index, y);
                         if (state == null) {
@@ -271,8 +314,8 @@ final class FarSections {
         treeCount = 0;
         System.arraycopy(columns.top, 0, cover, 0, cover.length);
 
-        for (int cellZ = -TREE_CELL; cellZ < FarColumns.SIZE + TREE_CELL; cellZ += TREE_CELL) {
-            for (int cellX = -TREE_CELL; cellX < FarColumns.SIZE + TREE_CELL; cellX += TREE_CELL) {
+        for (int cellZ = -2 * TREE_CELL; cellZ < FarColumns.SIZE + 2 * TREE_CELL; cellZ += TREE_CELL) {
+            for (int cellX = -2 * TREE_CELL; cellX < FarColumns.SIZE + 2 * TREE_CELL; cellX += TREE_CELL) {
                 int hash = Noise.hash(seed + 9151, originX + cellX, originZ + cellZ);
                 int x = cellX + (hash & 3);
                 int z = cellZ + ((hash >> 2) & 3);
@@ -281,9 +324,19 @@ final class FarSections {
                 int near = ChunkPlan.index(nearX, nearZ);
                 int cell = (nearZ / BIOME_CELL) * BIOME_CELLS + nearX / BIOME_CELL;
 
-                var kind = wood[cell];
-                if (kind.chance <= 0F || ((hash >>> 8) & 0xffff) >= kind.chance * 65536F) continue;
-                if (!ROOTED[plan.top[near]] || treeCount == kinds.length) continue;
+                // A tree the game grew for this biome where one could be read, and a plain one made up here where not.
+                int on = WOODED[plan.top[near]];
+                if (on < 0 || treeCount == kinds.length) continue;
+                var read = flora[on][cell];
+                var kind = read == FarFlora.UNREAD && on == FarFlora.TURF ? wood[cell] : Wood.NONE;
+                float chance = read.trees.length > 0 ? read.treeChance : kind.chance;
+                if (chance <= 0F || ((hash >>> 8) & 0xffff) >= chance * 65536F) continue;
+                if (read.shunsSlopes && columns.slope[near] * steepness >= TREE_SLOPE) continue;
+
+                var tree = read.trees.length > 0 ? read.tree((Noise.hash(seed + 771, originX + cellX, originZ + cellZ) & 0xffff) / 65536F) : null;
+                int reach = tree != null ? tree.reach() : REACH;
+                // Too far outside to reach in.
+                if (x < -reach || z < -reach || x >= FarColumns.SIZE + reach || z >= FarColumns.SIZE + reach) continue;
 
                 int ground;
                 if (x == nearX && z == nearZ) {
@@ -295,7 +348,8 @@ final class FarSections {
                     ground = column.ground;
                 }
 
-                int crown = ground + kind.height + ((hash >>> 24) & 0x7f) % (kind.spread + 1);
+                // The block under a tree's highest, whichever kind it is.
+                int crown = tree != null ? ground + tree.top() : ground + kind.height + ((hash >>> 24) & 0x7f) % (kind.spread + 1);
                 int at = treeCount * 6;
                 trees[at] = x;
                 trees[at + 1] = z;
@@ -303,10 +357,10 @@ final class FarSections {
                 trees[at + 3] = crown;
                 trees[at + 4] = cell;
                 trees[at + 5] = hash;
-                kinds[treeCount++] = kind;
+                kinds[treeCount++] = tree != null ? tree : kind;
 
-                for (int tz = Math.max(0, z - REACH); tz <= Math.min(FarColumns.SIZE - 1, z + REACH); tz++) {
-                    for (int tx = Math.max(0, x - REACH); tx <= Math.min(FarColumns.SIZE - 1, x + REACH); tx++) {
+                for (int tz = Math.max(0, z - reach); tz <= Math.min(FarColumns.SIZE - 1, z + reach); tz++) {
+                    for (int tx = Math.max(0, x - reach); tx <= Math.min(FarColumns.SIZE - 1, x + reach); tx++) {
                         int index = ChunkPlan.index(tx, tz);
                         cover[index] = Math.max(cover[index], crown + 1);
                     }
@@ -324,10 +378,38 @@ final class FarSections {
             int z = trees[at + 1] - startZ;
             int ground = trees[at + 2];
             int crown = trees[at + 3];
+            int biomeId = biome[trees[at + 4]];
+            if (kinds[tree] instanceof FarFlora.Tree copy) {
+                int reach = copy.reach();
+                if (x < -reach || z < -reach || x > 15 + reach || z > 15 + reach || crown + 1 < base || ground > base + 15) continue;
+
+                int[] where = copy.at();
+                var states = copy.states();
+                BlockState last = null;
+                long id = air;
+                for (int i = 0; i < where.length; i++) {
+                    int y = ground + 1 + (where[i] >> 10);
+                    int cx = x + (where[i] & 31) - 16;
+                    int cz = z + ((where[i] >> 5) & 31) - 16;
+                    if (y < base || y > base + 15 || cx < 0 || cz < 0 || cx > 15 || cz > 15) continue;
+                    // Clear of ground that stands higher beside the tree than under it.
+                    if (y <= columns.top[ChunkPlan.index(startX + cx, startZ + cz)]) continue;
+
+                    int cell = ((y - base) << 8) | (cz << 4) | cx;
+                    if (data[cell] != air) continue;
+                    if (states[i] != last) {
+                        last = states[i];
+                        id = id(last, biomeId);
+                    }
+                    data[cell] = id;
+                    set++;
+                }
+                continue;
+            }
+
             if (x < -REACH || z < -REACH || x > 15 + REACH || z > 15 + REACH || crown + 1 < base || ground > base + 15) continue;
 
-            var kind = kinds[tree];
-            int biomeId = biome[trees[at + 4]];
+            var kind = (Wood) kinds[tree];
             long leaves = id(kind.leaves, biomeId);
             int hash = trees[at + 5];
 
