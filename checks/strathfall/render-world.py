@@ -1,6 +1,8 @@
 """Draws a saved world from above, a pixel a block: the top block of every column, shaded by height.
 
-Usage: python3 checks/strathfall/render-world.py <world> <out.png>
+Usage: python3 checks/strathfall/render-world.py <world> <out.png> [biomes.png]
+
+With a third argument the biome of every column's surface is drawn too, shaded the same way, and a key is printed.
 """
 import importlib.util
 import struct
@@ -42,6 +44,60 @@ def colour(name):
     if "log" in name or "wood" in name:
         return (86, 66, 40)
     return None
+
+
+BIOMES = {
+    "ocean": (48, 86, 160), "deep_ocean": (30, 56, 120), "cold_ocean": (60, 100, 160), "deep_cold_ocean": (40, 70, 125),
+    "frozen_ocean": (150, 180, 215), "deep_frozen_ocean": (120, 150, 195), "lukewarm_ocean": (40, 120, 180),
+    "deep_lukewarm_ocean": (28, 84, 140), "warm_ocean": (40, 160, 190), "river": (70, 120, 220),
+    "frozen_river": (170, 200, 240), "beach": (240, 226, 160), "snowy_beach": (245, 240, 215),
+    "stony_shore": (150, 150, 160), "plains": (141, 190, 90), "sunflower_plains": (190, 210, 80),
+    "meadow": (130, 205, 140), "forest": (50, 130, 50), "flower_forest": (90, 160, 90), "birch_forest": (110, 160, 90),
+    "dark_forest": (30, 80, 40), "taiga": (40, 100, 80), "old_growth_spruce_taiga": (60, 90, 70),
+    "old_growth_pine_taiga": (80, 100, 60), "snowy_taiga": (130, 170, 160), "snowy_plains": (240, 240, 245),
+    "ice_spikes": (180, 220, 245), "frozen_peaks": (200, 210, 235), "jagged_peaks": (220, 220, 230),
+    "stony_peaks": (130, 130, 130), "grove": (170, 200, 190), "snowy_slopes": (215, 225, 235),
+    "windswept_hills": (110, 130, 110), "windswept_gravelly_hills": (140, 140, 130),
+    "windswept_forest": (80, 120, 90), "windswept_savanna": (200, 170, 90), "jungle": (40, 170, 40),
+    "bamboo_jungle": (100, 190, 40), "sparse_jungle": (110, 180, 70), "swamp": (70, 110, 90),
+    "mangrove_swamp": (90, 120, 70), "desert": (245, 215, 120), "badlands": (200, 100, 50),
+    "eroded_badlands": (220, 120, 60), "wooded_badlands": (170, 110, 70), "savanna": (190, 180, 90),
+    "savanna_plateau": (170, 165, 100), "tundra": (160, 150, 110), "marsh": (90, 140, 120),
+    "cold_marsh": (120, 150, 150), "steppe": (200, 195, 120), "scrubland": (170, 150, 90),
+    "volcanic_wastes": (70, 60, 65),
+}
+
+
+def biomes(chunk, top):
+    """The biome at the surface of each of a chunk's columns."""
+    cells = {}
+    for section in chunk.get("sections", []):
+        held = section.get("biomes")
+        if not held:
+            continue
+        palette = held["palette"]
+        if len(palette) == 1:
+            cells[section["Y"]] = (palette, None, 0, 0)
+            continue
+        raw = held["data"]
+        longs = struct.unpack(">%dQ" % (len(raw) // 8), raw) if isinstance(raw, (bytes, bytearray)) else [v & (2 ** 64 - 1) for v in raw]
+        bits = max(1, (len(palette) - 1).bit_length())
+        cells[section["Y"]] = (palette, longs, bits, 64 // bits)
+    out = [None] * 256
+    for column, entry in enumerate(top):
+        if entry is None:
+            continue
+        y = entry[1]
+        held = cells.get(y >> 4)
+        if held is None:
+            continue
+        palette, longs, bits, per = held
+        if longs is None:
+            out[column] = palette[0]
+            continue
+        at = (((y & 15) >> 2) << 4) | (((column >> 4) >> 2) << 2) | ((column & 15) >> 2)
+        out[column] = palette[(longs[at // per] >> ((at % per) * bits)) & ((1 << bits) - 1)]
+    return out
 
 
 def columns(chunk):
@@ -87,11 +143,15 @@ def columns(chunk):
 def main():
     world, out = Path(sys.argv[1]), sys.argv[2]
     found = {}
+    named = {}
     for region in sorted((world / "region").glob("r.*.mca")):
         for chunk in inspect_world.chunks(region):
             if chunk.get("Status") != "minecraft:full":
                 continue
-            found[(chunk["xPos"], chunk["zPos"])] = columns(chunk)
+            top = columns(chunk)
+            found[(chunk["xPos"], chunk["zPos"])] = top
+            if len(sys.argv) > 3:
+                named[(chunk["xPos"], chunk["zPos"])] = biomes(chunk, top)
 
     xs = [x for x, _ in found]
     zs = [z for _, z in found]
@@ -114,6 +174,29 @@ def main():
             slope = (y - north[1] if north else 0) + (y - west[1] if west else 0)
             shade = max(0.62, min(1.3, 1.0 + slope * 0.09))
         pixels[px, pz] = tuple(min(255, int(c * shade)) for c in rgb)
+
+    if named:
+        counts = {}
+        drawn = Image.new("RGB", (width, height), (20, 20, 24))
+        marks = drawn.load()
+        for (cx, cz), names in named.items():
+            for column, name in enumerate(names):
+                if name is None:
+                    continue
+                px, pz = (cx - min_x) * 16 + column % 16, (cz - min_z) * 16 + column // 16
+                short = name.split(":", 1)[1]
+                counts[short] = counts.get(short, 0) + 1
+                rgb = BIOMES.get(short, (255, 0, 255))
+                y = heights[(px, pz)][1]
+                north = heights.get((px, pz - 1))
+                west = heights.get((px - 1, pz))
+                slope = (y - north[1] if north else 0) + (y - west[1] if west else 0)
+                shade = max(0.75, min(1.2, 1.0 + slope * 0.05))
+                marks[px, pz] = tuple(min(255, int(c * shade)) for c in rgb)
+        drawn.save(sys.argv[3])
+        total = sum(counts.values())
+        for short, count in sorted(counts.items(), key=lambda item: -item[1]):
+            print("%-28s %5.1f%%  #%02x%02x%02x" % ((short, 100.0 * count / total) + BIOMES.get(short, (255, 0, 255))))
 
     scale = max(1, 1536 // max(width, height))
     image.resize((width * scale, height * scale), Image.NEAREST).save(out)
