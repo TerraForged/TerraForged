@@ -102,6 +102,7 @@ public final class FarTerrain {
         final StrathfallBiomeSampler sampler;
         final int seed;
         final int radius;
+        final FarFlora.Source flora;
         final int minY;
         final int maxY;
         final boolean endless;
@@ -137,6 +138,7 @@ public final class FarTerrain {
             this.sampler = sampler;
             this.seed = Seeds.get(serverLevel.getSeed());
             this.radius = radius;
+            this.flora = new FarFlora.Source(serverLevel, generator);
             this.minY = generator.getLevels().minY;
             this.maxY = generator.getLevels().maxY;
             this.endless = noise.local(1 << 28) == 1 << 28;
@@ -310,7 +312,7 @@ public final class FarTerrain {
                 if (engine == null) return;
 
                 var world = noise.region(seed, blockX, blockZ).world();
-                int made = builders.get().build(engine, world, sampler, seed, planX, planZ, skip, minY, maxY);
+                int made = builders.get().build(engine, world, sampler, flora, seed, planX, planZ, skip, minY, maxY);
                 sections.addAndGet(made);
                 plans.incrementAndGet();
             }
