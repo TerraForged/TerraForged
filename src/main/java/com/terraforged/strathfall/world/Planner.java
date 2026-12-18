@@ -2011,7 +2011,7 @@ public final class Planner {
      */
     private double seaLevelWarmth(final int x, final int z, final double line, final double other) {
         final double zonal = Climate.seaLevelTemperature(settings, z);
-        final double reach = Climate.REGIONAL * Noise.REACH;
+        final double reach = Climate.reach(settings);
         if (Math.abs(zonal - line) > reach && Math.abs(zonal - other) > reach) return zonal;
 
         return Climate.temperature(settings, seed, x, z, 0.0);

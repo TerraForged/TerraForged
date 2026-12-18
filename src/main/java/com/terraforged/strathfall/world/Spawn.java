@@ -108,7 +108,7 @@ public record Spawn(int x, int z, Step step, double volcanoDistance, double fiel
             final double z = map.positionZ(index / map.size);
             final double volcano = volcanoDistance(map, x, z);
             final double temperature = Climate.temperature(settings, seed, x, z, height);
-            final double warmth = Climate.seaLevelTemperature(settings, z) + Climate.regional(seed, x, z);
+            final double warmth = Climate.seaLevelTemperature(settings, z) + Climate.regional(settings, seed, x, z);
             nodes[count] = index;
             volcanoes[count] = volcano;
             mild[count] = warmth >= COOLEST && warmth <= WARMEST && map.moisture[index] >= DRIEST

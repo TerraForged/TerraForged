@@ -47,6 +47,7 @@
   "terraforged.option.tidal_reach": "Tidal Reach",
   "terraforged.option.temperature_north": "North Temperature",
   "terraforged.option.temperature_south": "South Temperature",
+  "terraforged.option.climate_wander": "Climate Wander (Endless)",
   "terraforged.option.rainfall": "Rainfall",
   "terraforged.option.forest_cover": "Forest Cover",
   "terraforged.settings.endless": "Endless",
