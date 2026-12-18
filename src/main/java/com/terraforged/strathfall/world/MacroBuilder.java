@@ -176,7 +176,8 @@ public final class MacroBuilder {
                                     final float[] coastDistance, final float[] table, final float[] hills,
                                     final float[] downs, final int[] receiver, final float[] precipitation,
                                     final float[] spread, final float[] discharge,
-                                    final List<Volcano> volcanoes, final float[] glacial, final SeaPlan sea) {
+                                    final List<Volcano> volcanoes, final float[] glacial, final SeaPlan sea,
+                                    final byte[] isle, final float[] basalt) {
         final int n = window.mapResolution;
         final double[] relief = new double[n * n];
         final Grid grid = new Grid(n, window.cellSize());
@@ -266,7 +267,7 @@ public final class MacroBuilder {
 
                 final double x = grid.position(i) + window.originX;
                 final double z = grid.position(j) + window.originZ;
-                float weight = (float) tectonics.volcanic(x, z);
+                float weight = isle[index] != 0 ? 1f : (float) tectonics.volcanic(x, z);
                 for (final Volcano volcano : volcanoes) {
                     final double dx = x - volcano.x();
                     final double dz = z - volcano.z();
@@ -304,7 +305,7 @@ public final class MacroBuilder {
 
         final Seafloor seafloor = new Seafloor(seed, world, tectonics, n, grid.dx, grid.h, ocean, coastDistance,
                 window.originX, window.originZ, 0.0, seed);
-        final float[] weight = seafloor.sculpt(mounts, canyons, relief);
+        final float[] weight = seafloor.sculpt(volcanoes.toArray(new Volcano[0]), mounts, canyons, relief);
         final float[] seaSlope = slope(grid);
         final float[] seaBroadSlope = seaSlope.clone();
         blur(seaBroadSlope, n, Math.max(1, (int) Math.round(BROAD_SLOPE / grid.dx)), 2);
@@ -316,7 +317,7 @@ public final class MacroBuilder {
         }
 
         return new MacroMap(seed, window, grid.h, precipitation, moisture, discharge, coast, slope, broadSlope,
-                receiver, calm, table, hills, downs, glacial, volcanic, broadVolcanic, none, new byte[n * n],
+                receiver, calm, table, hills, downs, glacial, volcanic, broadVolcanic, basalt, isle,
                 volcanoes.toArray(new Volcano[0]),
                 List.of(), seafloor.seamounts(), List.of(), seafloor.canyons());
     }

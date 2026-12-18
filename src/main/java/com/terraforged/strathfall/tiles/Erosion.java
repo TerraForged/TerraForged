@@ -1,5 +1,6 @@
 package com.terraforged.strathfall.tiles;
 
+import com.terraforged.strathfall.world.Climate;
 import com.terraforged.strathfall.world.Geology;
 import com.terraforged.strathfall.world.MacroMap;
 import com.terraforged.strathfall.world.Noise;
@@ -9,6 +10,8 @@ import com.terraforged.strathfall.world.Tectonics;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.PriorityQueue;
 import java.util.stream.IntStream;
 
@@ -155,6 +158,8 @@ public final class Erosion {
 
         final Lattice lattice = level > Lattice.LEVEL ? null : shared != null ? (Lattice) shared
                 : level < Lattice.LEVEL ? new Lattice(grid) : null;
+        final boolean[] isle = new boolean[nx * nz];
+        grid.isle = isle;
         IntStream.range(0, nz).parallel().forEach(j -> {
             for (int i = 0; i < nx; i++) {
                 final boolean border = edgeSea && (i == 0 || j == 0 || i == nx - 1 || j == nz - 1);
@@ -166,7 +171,13 @@ public final class Erosion {
                     landness = tectonics.landness(x, z);
                 }
 
-                grid.ocean[j * nx + i] = border || landness < seaThreshold;
+                boolean sea = landness < seaThreshold;
+                if (sea && !border && raised(x, z, landness)) {
+                    sea = false;
+                    isle[j * nx + i] = true;
+                }
+
+                grid.ocean[j * nx + i] = border || sea;
             }
         });
 
@@ -317,6 +328,141 @@ public final class Erosion {
         return site.radius() * (0.8 + 0.16 * Noise.simplex(seed + 90, x / 150.0, z / 150.0));
     }
 
+    /** Island arcs start one to a cell of this many blocks, where there is open sea for one. */
+    private static final double ARC_CELL = 8192.0;
+    /** How far from where its arc starts an island's shelf can reach. */
+    private static final double ARC_REACH = 4500.0;
+    /** A lava shelf keeps this far short of the mainland, as a difference in landness, which leaves a strait. */
+    private static final double STRAIT = 0.012;
+    private static final double[] SHELF_LEVELS = {5.0, 12.0, 21.0};
+
+    private final Map<Long, List<MacroMap.Volcano>> arcs = new ConcurrentHashMap<>();
+
+    /**
+     * The island volcanoes whose shelves could reach into a stretch of the world. They stand in arcs as a finite
+     * world's do, one arc to a cell of a lattice over the whole world, placed by the land field alone, so every
+     * tile, seam and patch finds the same ones.
+     */
+    public List<MacroMap.Volcano> islands(final double x0, final double z0, final double x1, final double z1) {
+        final List<MacroMap.Volcano> found = new ArrayList<>();
+        for (int cz = (int) Math.floor((z0 - ARC_REACH) / ARC_CELL); cz <= (int) Math.floor((z1 + ARC_REACH) / ARC_CELL); cz++) {
+            for (int cx = (int) Math.floor((x0 - ARC_REACH) / ARC_CELL); cx <= (int) Math.floor((x1 + ARC_REACH) / ARC_CELL); cx++) {
+                for (final MacroMap.Volcano site : arc(cx, cz)) {
+                    final double reach = site.radius() * 3.0;
+                    if (site.x() + reach > x0 && site.x() - reach < x1 && site.z() + reach > z0 && site.z() - reach < z1) {
+                        found.add(site);
+                    }
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private List<MacroMap.Volcano> arc(final int cx, final int cz) {
+        final long key = ((long) cx << 32) | (cz & 0xffffffffL);
+        List<MacroMap.Volcano> made = arcs.get(key);
+        if (made != null) return made;
+
+        made = new ArrayList<>();
+        final Settings climate = settings.copy();
+        climate.climateSpan = climate.worldSize;
+        final double tallest = settings.volcanoRise();
+        final int salt = Noise.hash(seed + 81, cx, cz);
+        for (int attempt = 0; attempt < 8 && made.isEmpty(); attempt++) {
+            double x = (cx + Noise.hash01(salt, attempt, 0)) * ARC_CELL;
+            double z = (cz + Noise.hash01(salt, attempt, 1)) * ARC_CELL;
+            if (tectonics.landness(x, z) > seaThreshold - 0.1 || Climate.seaLevelTemperature(climate, z) < 4.0) continue;
+
+            double heading = Noise.hash01(salt, attempt, 2) * Math.PI * 2.0;
+            final double turn = (Noise.hash01(salt, attempt, 3) - 0.5) * 0.9;
+            final int cones = 2 + (int) (Noise.hash01(salt, attempt, 4) * 3.0);
+            for (int cone = 0; cone < cones; cone++) {
+                final double size = 1.0 - 0.14 * cone + 0.25 * (Noise.hash01(salt + 1, attempt, cone) - 0.5);
+                final double radius = Noise.clamp(430.0 * size, 180.0, 520.0);
+                final double rise = Math.min(radius * 0.5, tallest * (0.45 + 0.55 * size));
+                if (tectonics.landness(x, z) < seaThreshold - 0.04 && rise >= MIN_CONE) {
+                    made.add(new MacroMap.Volcano(x, z, radius, rise, true, cone < 2, Noise.hash(salt + 2, attempt, cone),
+                            rise, radius * SUMMIT_SHARE));
+                }
+
+                final double spacing = radius * (1.35 + 0.5 * Noise.hash01(salt + 3, attempt, cone));
+                x += Math.cos(heading) * spacing;
+                z += Math.sin(heading) * spacing;
+                heading += turn;
+            }
+        }
+
+        if (arcs.size() > 4096) {
+            arcs.clear();
+        }
+        arcs.put(key, made);
+
+        return made;
+    }
+
+    /** True where sea, by the land field, is raised above the water as an island volcano's cone or shelf. */
+    public boolean raised(final double x, final double z, final double landness) {
+        return island(x, z, landness) > 0.0;
+    }
+
+    /**
+     * The height in blocks above the sea of an island volcano's ground at a place the land field leaves as sea, or
+     * zero where no island stands: the cone, or the terraces of its shelf, whichever is higher.
+     */
+    public double island(final double x, final double z, final double landness) {
+        double height = 0.0;
+        for (int cz = (int) Math.floor((z - ARC_REACH) / ARC_CELL); cz <= (int) Math.floor((z + ARC_REACH) / ARC_CELL); cz++) {
+            for (int cx = (int) Math.floor((x - ARC_REACH) / ARC_CELL); cx <= (int) Math.floor((x + ARC_REACH) / ARC_CELL); cx++) {
+                for (final MacroMap.Volcano site : arc(cx, cz)) {
+                    final double distance = Math.hypot(x - site.x(), z - site.z());
+                    if (distance >= site.radius() * 3.0) continue;
+
+                    final double out = distance / foot(site, x, z);
+                    if (out < 1.0 && distance < site.radius() * 0.96) {
+                        final double cone = Math.pow((1.0 - Math.max(out, SUMMIT_SHARE)) / (1.0 - SUMMIT_SHARE), CONE_POWER);
+                        height = Math.max(height, Math.max(SHELF_LEVELS[0], site.rise() * cone));
+                    }
+
+                    final double within = shelf(site, x, z, distance);
+                    if (within > 0.0 && landness < seaThreshold - STRAIT) {
+                        height = Math.max(height, Math.max(1.0, terrace(site, x, z, within, distance)));
+                    }
+                }
+            }
+        }
+
+        return height;
+    }
+
+    /** Where a place lies on an island's lava shelf: one at the cone's foot, zero at the shelf's ragged edge. */
+    private double shelf(final MacroMap.Volcano site, final double x, final double z, final double distance) {
+        if (distance < 1.0) return 1.0;
+
+        final double dx = x - site.x();
+        final double dz = z - site.z();
+        final double lobe = Noise.simplex(site.seed() + 21, dx / distance * 1.25, dz / distance * 1.25);
+        final double swell = Noise.fbm(seed + 94, x / 330.0, z / 330.0, 2, 0.5);
+        final double ragged = 1.0 + 0.1 * Noise.simplex(seed + 92, x / 95.0, z / 95.0);
+        final double edge = site.radius() * Math.max(1.0, (1.1 + 0.6 * Noise.smoothstep(-0.3, 0.45, lobe) + 0.45 * swell) * ragged);
+        final double foot = site.radius() * 0.8;
+
+        return Math.min(1.0, (edge - distance) / (edge - foot));
+    }
+
+    /** Height above the sea of a shelf's ground: level terraces, the higher ones nearer the cone, with coves. */
+    private double terrace(final MacroMap.Volcano site, final double x, final double z, final double within,
+                           final double distance) {
+        final double rough = Noise.fbm(seed + 93, x / 560.0, z / 560.0, 2, 0.4);
+        final double step = Noise.clamp(0.22 * within + 0.42 + 0.55 * rough, 0.0, 0.999) * (SHELF_LEVELS.length - 1);
+        final int lower = (int) step;
+        final double height = Noise.lerp(SHELF_LEVELS[lower], SHELF_LEVELS[lower + 1], Noise.smoothstep(0.44, 0.56, step - lower));
+        final double span = Math.max(1.0, distance);
+        final double cove = Noise.simplex(site.seed() + 22, (x - site.x()) / span * 2.3, (z - site.z()) / span * 2.3);
+
+        return cove > 0.45 ? height * Noise.smoothstep(0.0, 0.35, within) : height;
+    }
+
     /** How far out a place lies on a cone, one at its foot; one or more off it. */
     public double onCone(final MacroMap.Volcano site, final double x, final double z) {
         final double dx = x - site.x();
@@ -383,6 +529,15 @@ public final class Erosion {
 
                 // Where a cone may stand the ground is its own lava: no tableland or rolling country under it, hard
                 // rock, and nothing lifting it but the cone itself.
+                if (grid.isle != null && grid.isle[index]) {
+                    grid.uplift[index] = 0f;
+                    grid.table[index] = 0f;
+                    grid.tableHeight[index] = 0f;
+                    grid.hills[index] = 0f;
+                    grid.downs[index] = 0f;
+                    grid.hardness[index] = 1f;
+                }
+
                 for (final MacroMap.Volcano cone : cones) {
                     if (onCone(cone, x, z) < 1.0) {
                         grid.table[index] = 0f;
@@ -506,7 +661,7 @@ public final class Erosion {
             landness = tectonics.landness(x, z);
         }
 
-        return landness < seaThreshold ? -1f : ringHeight(floor, gi, gj);
+        return landness < seaThreshold && !raised(x, z, landness) ? -1f : ringHeight(floor, gi, gj);
     }
 
     /**

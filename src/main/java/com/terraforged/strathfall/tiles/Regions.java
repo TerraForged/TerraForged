@@ -241,6 +241,35 @@ public final class Regions {
             }
         }
 
+        // Island volcanoes: those near enough to shape the window's sea floor, and the ground that is theirs.
+        final byte[] isle = new byte[n * n];
+        final float[] basalt = new float[n * n];
+        final double wide = 2600.0;
+        final java.util.List<MacroMap.Volcano> islands = tiles.erosion.islands(i0 * cell - wide, j0 * cell - wide,
+                (i0 + n) * cell + wide, (j0 + n) * cell + wide);
+        for (int k = 0; k < islands.size() && volcanoes.size() < 127; k++) {
+            final MacroMap.Volcano island = islands.get(k);
+            volcanoes.add(island);
+            final int number = volcanoes.size();
+            final double span = island.radius() * 3.0;
+            for (int j = Math.max(0, (int) ((island.z() - span) / cell) - j0); j <= Math.min(n - 1, (int) ((island.z() + span) / cell) - j0); j++) {
+                for (int i = Math.max(0, (int) ((island.x() - span) / cell) - i0); i <= Math.min(n - 1, (int) ((island.x() + span) / cell) - i0); i++) {
+                    final int index = j * n + i;
+                    final double x = (i0 + i + 0.5) * cell;
+                    final double z = (j0 + j + 0.5) * cell;
+                    if (ocean[index] || Math.hypot(x - island.x(), z - island.z()) >= span
+                            || tiles.erosion.tectonics.landness(x, z) >= tiles.erosion.seaThreshold) continue;
+
+                    if (isle[index] == 0 || tiles.erosion.onCone(island, x, z) < 1.0) {
+                        isle[index] = (byte) number;
+                    }
+                    basalt[index] = tiles.erosion.onCone(island, x, z) < 1.0 ? 0f : 1f;
+                    hills[index] = 0f;
+                    downs[index] = 0f;
+                }
+            }
+        }
+
         // The seamounts and canyons likewise, from the tiles that planned them.
         final double far = 1600.0;
         final java.util.List<MacroMap.Seamount> seamounts = new java.util.ArrayList<>();
@@ -264,7 +293,7 @@ public final class Regions {
 
         return MacroBuilder.assemble(seed, settings(wx, wz), settings, tiles.erosion.tectonics, height, ocean, coast,
                 table, hills, downs, receiver, rain, moisture, discharge, volcanoes, glacial,
-                new MacroBuilder.SeaPlan(seamounts, canyons));
+                new MacroBuilder.SeaPlan(seamounts, canyons), isle, basalt);
     }
 
     /** A window's world: its map with rivers, terrain and a planner over it. */

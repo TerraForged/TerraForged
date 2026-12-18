@@ -335,8 +335,9 @@ final class Seafloor {
      * given, which the tiles under the window planned, each in the same order whichever window is asked. Returns
      * the share of the sculpted floor each node took, as {@link #sculpt} does.
      */
-    float[] sculpt(final List<Seamount> mounts, final List<Canyon> cuts, final double[] relief) {
-        margins(new Volcano[0], relief);
+    float[] sculpt(final Volcano[] volcanoes, final List<Seamount> mounts, final List<Canyon> cuts,
+                   final double[] relief) {
+        margins(volcanoes, relief);
         for (final Seamount seamount : mounts) {
             seamounts.add(seamount);
             raise(seamount);

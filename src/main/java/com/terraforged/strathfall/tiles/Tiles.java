@@ -314,6 +314,27 @@ public final class Tiles {
      * work and the drainage are done over them like any other ground. A cone is built where the finite simulation
      * would build it: where there is room for it under the highest summits. Returns those centred in the tile.
      */
+    /** Sets the ground of island volcanoes, cone and shelf, to the heights they are to stand at. */
+    private void raiseIslands(final Grid grid) {
+        if (grid.isle == null) return;
+
+        final Calibration cal = calibration;
+        IntStream.range(0, grid.nz).parallel().forEach(j -> {
+            for (int i = 0; i < grid.nx; i++) {
+                final int index = j * grid.nx + i;
+                if (!grid.isle[index] || grid.ocean[index] || grid.pin[index]) continue;
+
+                // The land field is far below the sea's threshold wherever an island was raised, so any figure
+                // under the strait's does for it here.
+                final double wanted = erosion.island(grid.x(i), grid.z(j), -1.0);
+                if (wanted > 0.0) {
+                    grid.h[index] = (float) erosion.unblocks(wanted, grid.h[index], grid.coast[index], grid.table[index],
+                            cal.highest, cal.summit);
+                }
+            }
+        });
+    }
+
     private List<MacroMap.Volcano> erupt(final Grid grid, final int tx, final int tz) {
         final Calibration cal = calibration;
         final List<MacroMap.Volcano> built = new ArrayList<>();
@@ -464,6 +485,7 @@ public final class Tiles {
         coarse.grid = raw.levels[1];
         coarse.glacial = glaciate(coarse.grid);
         coarse.volcanoes = erupt(coarse.grid, tx, tz);
+        raiseIslands(coarse.grid);
         coarse.floor = erosion.floor(coarse.grid, calibration.highest, calibration.summit);
         coarse.rainGrid = raw.levels[2];
         coarse.wet = erosion.precipitation(raw.levels[2], blocks(raw.levels[2], calibration));
