@@ -2,6 +2,7 @@ package com.terraforged.mod.compat.voxy;
 
 import com.terraforged.mod.worldgen.biome.StrathfallBiomeSampler;
 import com.terraforged.mod.worldgen.biome.surface.StrathfallSurface;
+import com.terraforged.mod.worldgen.biome.surface.Surface;
 import com.terraforged.strathfall.far.FarColumns;
 import com.terraforged.strathfall.world.ChunkPlan;
 import com.terraforged.strathfall.world.Geology;
@@ -34,6 +35,9 @@ final class FarSections {
     private static final BlockState WATER = Blocks.WATER.defaultBlockState();
     private static final BlockState LAVA = Blocks.LAVA.defaultBlockState();
     private static final BlockState ICE = Blocks.ICE.defaultBlockState();
+    /** What a fall in blocks is multiplied by to give the gradient the game holds against its limits. */
+    private float steepness;
+    private static final BlockState STONE = Blocks.STONE.defaultBlockState();
     private static final BlockState SNOW = Blocks.SNOW_BLOCK.defaultBlockState();
     private static final BlockState GRASS = Blocks.SHORT_GRASS.defaultBlockState();
     private static final BlockState FERN = Blocks.FERN.defaultBlockState();
@@ -92,6 +96,8 @@ final class FarSections {
      */
     int build(Object engine, World world, StrathfallBiomeSampler sampler, int seed, int planX, int planZ,
               boolean[] skip, int minY, int maxY) throws Throwable {
+        // Heights reach the game as parts of the world's top, and their gradient is scaled by the world's depth.
+        steepness = Surface.gradientNorm(maxY - minY) / maxY;
         Object current = VoxyBridge.mapper(engine);
         if (current != mapper) {
             // Another world's store numbers blocks and biomes its own way.
@@ -190,7 +196,10 @@ final class FarSections {
                 boolean bare = top == ground;
                 // Snow lies on open ground, though not on ice. From far off a thin layer of it shimmers against the ground
                 // below, so the top block of the ground is shown as snow instead, which also keeps the height the same.
-                boolean snowy = cold[index] && bare && plan.top[index] != Soil.ICE.ordinal() && plan.top[index] != Soil.ICE_CLEAR.ordinal();
+                // On steep ground the game clears the snow away and leaves stone where soil or snow was under it,
+                // by the same measure of steepness as is used here.
+                boolean scoured = cold[index] && bare && columns.slope[index] * steepness >= Surface.SNOW_SLOPE;
+                boolean snowy = !scoured && cold[index] && bare && plan.top[index] != Soil.ICE.ordinal() && plan.top[index] != Soil.ICE_CLEAR.ordinal();
                 boolean frozen = cold[index] && water != Terrain.NO_WATER && top == water;
 
                 int x = originX + startX + dx;
@@ -214,6 +223,7 @@ final class FarSections {
                         state = SNOW;
                     } else if (y <= ground) {
                         state = StrathfallSurface.ground(plan, index, x, z, y, strata);
+                        if (scoured && y > ground - Surface.SNOW_SCOUR && Surface.isErodible(state)) state = STONE;
                     } else if (y > top) {
                         state = wood[((startZ + dz) / BIOME_CELL) * BIOME_CELLS + (startX + dx) / BIOME_CELL].shape == Shape.CONE ? FERN : GRASS;
                     } else {
