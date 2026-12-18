@@ -27,6 +27,8 @@ public final class StrathfallSurface {
     private static final BlockState[] SOIL = new BlockState[Soil.VALUES.length];
     private static final BlockState[] ROCK = new BlockState[Rock.values().length];
     private static final BlockState[] FROST = new BlockState[ChunkPlan.FROSTS];
+    /** The same rock outside deserts and hot country, where sandstone and coloured clay would clash with the green. */
+    private static final BlockState[] COOL_ROCK = new BlockState[Rock.values().length];
 
     static {
         soil(Blocks.GRASS_BLOCK, Soil.GRASS, Soil.GRASS_DRY, Soil.GRASS_SUNNY, Soil.GRASS_COLD, Soil.GRASS_WET, Soil.GRASS_DEEP);
@@ -76,6 +78,11 @@ public final class StrathfallSurface {
         rock(Blocks.LIGHT_GRAY_TERRACOTTA, Rock.CLAY_GREY);
         rock(Blocks.PURPLE_TERRACOTTA, Rock.CLAY_PURPLE);
 
+        System.arraycopy(ROCK, 0, COOL_ROCK, 0, ROCK.length);
+        cool(Blocks.STONE, Rock.SANDSTONE, Rock.CLAY_BEIGE, Rock.CLAY_YELLOW, Rock.CLAY_ORANGE);
+        cool(Blocks.GRANITE, Rock.SANDSTONE_RED, Rock.CLAY_RED, Rock.CLAY_SCARLET);
+        cool(Blocks.ANDESITE, Rock.SANDSTONE_WHITE, Rock.CLAY_WHITE, Rock.CLAY_GREY, Rock.CLAY_PURPLE);
+
         FROST[ChunkPlan.ICE] = Blocks.ICE.defaultBlockState();
         FROST[ChunkPlan.ICE_CLEAR] = Blocks.BLUE_ICE.defaultBlockState();
         FROST[ChunkPlan.ICE_SNOWY] = Blocks.SNOW_BLOCK.defaultBlockState();
@@ -107,6 +114,11 @@ public final class StrathfallSurface {
                 // Heights in the plan and in the chunk may sit a block apart; the strata are read at the plan's.
                 int shift = plan.ground[index] - ground;
 
+                BlockState[] rocks = hot(plan, index) ? ROCK : COOL_ROCK;
+                boolean muddy = miry(plan, index);
+                // A bank is mostly dirt, with gravel in patches a few blocks across.
+                boolean gravelly = !muddy && (com.terraforged.strathfall.world.Noise.hash(7331, x >> 1, z >> 1) & 7) < 3;
+
                 int depth = plan.soilDepth[index];
                 int soilFloor = ground - depth;
                 int rockFloor = Math.max(bottom, ground - ROCK_DEPTH);
@@ -117,9 +129,14 @@ public final class StrathfallSurface {
 
                     BlockState state;
                     if (y > soilFloor) {
-                        state = soil(strata, y == ground ? plan.top[index] : plan.under[index], y + shift);
+                        byte soil = y == ground ? plan.top[index] : plan.under[index];
+                        if (!muddy && (soil == Soil.MUD.ordinal() || soil == Soil.MUD_DRY.ordinal())) {
+                            state = (gravelly ? Blocks.GRAVEL : soil == Soil.MUD.ordinal() ? Blocks.DIRT : Blocks.COARSE_DIRT).defaultBlockState();
+                        } else {
+                            state = soil(strata, soil, y + shift, rocks);
+                        }
                     } else {
-                        state = ROCK[strata.rock(y + shift).ordinal()];
+                        state = rocks[strata.rock(y + shift).ordinal()];
                     }
 
                     if (state != current) {
@@ -178,11 +195,11 @@ public final class StrathfallSurface {
         }
     }
 
-    private static BlockState soil(Geology.Strata strata, byte soil, int y) {
+    private static BlockState soil(Geology.Strata strata, byte soil, int y, BlockState[] rocks) {
         var state = SOIL[soil];
         if (state != null) return state;
 
-        var rock = ROCK[strata.rock(y).ordinal()];
+        var rock = rocks[strata.rock(y).ordinal()];
         if (soil == Soil.SCREE.ordinal() && rock.is(Blocks.STONE)) return Blocks.COBBLESTONE.defaultBlockState();
 
         return rock;
@@ -190,6 +207,24 @@ public final class StrathfallSurface {
 
     private static void soil(Block block, Soil... soils) {
         for (var soil : soils) SOIL[soil.ordinal()] = block.defaultBlockState();
+    }
+
+    private static void cool(Block block, Rock... rocks) {
+        for (var rock : rocks) COOL_ROCK[rock.ordinal()] = block.defaultBlockState();
+    }
+
+    /** Deserts and the hot dry country beside them, where sandstone and bands of clay belong. */
+    private static boolean hot(ChunkPlan plan, int index) {
+        var habitat = ChunkPlan.Habitat.VALUES[plan.habitat[index]];
+        if (habitat == ChunkPlan.Habitat.DESERT || habitat == ChunkPlan.Habitat.SCRUB || habitat == ChunkPlan.Habitat.SAVANNA) return true;
+
+        byte form = plan.form[index];
+        return form == ChunkPlan.FORM_BADLAND || form == ChunkPlan.FORM_MESA || form == ChunkPlan.FORM_DUNES || form == ChunkPlan.FORM_SALT;
+    }
+
+    /** Marsh and swamp, where mud belongs. Elsewhere, as on river banks, it is laid as dirt and gravel. */
+    private static boolean miry(ChunkPlan plan, int index) {
+        return plan.form[index] == ChunkPlan.FORM_MARSH || plan.habitat[index] == ChunkPlan.Habitat.SWAMP.ordinal();
     }
 
     private static void rock(Block block, Rock... rocks) {
