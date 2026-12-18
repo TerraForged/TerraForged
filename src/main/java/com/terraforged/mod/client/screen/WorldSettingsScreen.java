@@ -214,12 +214,17 @@ public class WorldSettingsScreen extends Screen {
         return options.get(StrathfallOptions.WORLD_SIZE) * (options.endless() ? 5.0 : 1.56) / Math.min(mapWidth, mapHeight);
     }
 
-    /** Turns the endless world on or off. Each kind has its own usual share of land, so that follows unless it was changed. */
+    /**
+     * Turns the endless world on or off. Each kind has its own usual settings, so every option that still stands
+     * as the kind left behind has it takes what the new kind has; one the player moved is left alone.
+     */
     private void endless(boolean on) {
-        double usual = on ? StrathfallOptions.LAND_FRACTION.fallback() : StrathfallOptions.ENDLESS_LAND;
         options.set(StrathfallOptions.ENDLESS, on ? 1 : 0);
-        if (Math.abs(options.get(StrathfallOptions.LAND_FRACTION) - usual) < 1e-6) {
-            options.set(StrathfallOptions.LAND_FRACTION, on ? StrathfallOptions.ENDLESS_LAND : StrathfallOptions.LAND_FRACTION.fallback());
+        for (Option option : StrathfallOptions.OPTIONS) {
+            if (option == StrathfallOptions.ENDLESS) continue;
+            if (Math.abs(options.get(option) - StrathfallOptions.usual(option, !on)) < 1e-6) {
+                options.set(option, StrathfallOptions.usual(option, on));
+            }
         }
         for (Row row : rows) {
             if (row.slider != null) row.slider.read();
@@ -239,7 +244,8 @@ public class WorldSettingsScreen extends Screen {
     }
 
     private void reset() {
-        var defaults = new StrathfallOptions();
+        // Back to what the kind of world now chosen usually has; the kind itself is kept.
+        var defaults = StrathfallOptions.defaults(options.endless());
         for (Option option : StrathfallOptions.OPTIONS) {
             options.set(option, defaults.get(option));
         }
