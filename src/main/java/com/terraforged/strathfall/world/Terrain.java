@@ -554,7 +554,21 @@ public final class Terrain {
         // Fells: broad swells with level tops. A few carry a peak, a second and smaller hill set on the first.
         double fells = 0.0;
         double peak = 0.0;
+        // Most hill country is the low hills of the plains on a larger scale: long gradual rises to rounded crests,
+        // laid on after the benches so nothing steps them. In some areas the older style stands instead.
+        double styled = 0.0;
+        double lifted = 0.0;
         if (hills > 0.01) {
+            styled = Noise.smoothstep(0.38, 0.6,
+                    Noise.simplex(seed + 169, wx / (1700.0 * detailLength), wz / (1700.0 * detailLength)));
+            final double covered = cover(settings.hillShare,
+                    Noise.fbm(seed + 170, wx / (1300.0 * detailLength), wz / (1300.0 * detailLength), 2, 0.5));
+            final double gentle = Noise.smoothstep(-0.8, 0.8,
+                    Noise.fbm(seed + 171, wx / (430.0 * detailLength), wz / (430.0 * detailLength), 2, 0.3));
+            final double reach = Noise.smoothstep(4.0, 2.5 * DALE_WIDTH, cell.bilinear(rivers.waterDistance));
+            lifted = hills * reach * covered * (1.0 - styled) * fellHeight * 1.2 * gentle;
+        }
+        if (hills > 0.01 && styled > 0.0) {
             final double swell = Noise.fbm(seed + 160, wx / (340.0 * detailLength), wz / (340.0 * detailLength), 2, 0.5);
             // Most fells are worn hills: a long rise to a rounded crest, with spurs and hollows down their sides.
             // Here and there one keeps the steep sides and level top of a dome.
@@ -567,7 +581,8 @@ public final class Terrain {
             final double dale = Noise.smoothstep(4.0, DALE_WIDTH, cell.bilinear(rivers.waterDistance));
 
             peak = top * Noise.smoothstep(0.5, 0.8, Noise.simplex(seed + 161, wx / (520.0 * detailLength), wz / (520.0 * detailLength)));
-            fells = hills * dale * fellHeight * (top + PEAK_SHARE * peak);
+            peak *= styled;
+            fells = hills * dale * fellHeight * styled * (top + PEAK_SHARE * peak);
         }
 
         // Rolling country: long swells, rounded above and below, that leave level ground level.
@@ -584,7 +599,7 @@ public final class Terrain {
         double rolled = 0.0;
         final double plain = (1.0 - mountain) * (1.0 - strata) * Math.max(0.0, 1.0 - hills);
         if (settings.plainHills > 0 && plain > 0.01) {
-            final double patch = Noise.smoothstep(0.02, 0.22,
+            final double patch = cover(settings.plainHillShare,
                     Noise.fbm(seed + 165, wx / (900.0 * detailLength), wz / (900.0 * detailLength), 2, 0.5));
             if (patch > 0.0) {
                 final double rise = Noise.fbm(seed + 166, wx / (150.0 * detailLength), wz / (150.0 * detailLength), 2, 0.3);
@@ -630,7 +645,7 @@ public final class Terrain {
         // Crags line a fellside only in places; a peak is stepped all the way round.
         // Scars only count above 0.02, which they never reach where the hills do not.
         final double scars = hills > 0.02
-                ? hills * Math.max(peak, Noise.smoothstep(0.1, 0.5, Noise.simplex(seed + 162, x / 150.0, z / 150.0)))
+                ? hills * styled * Math.max(peak, Noise.smoothstep(0.1, 0.5, Noise.simplex(seed + 162, x / 150.0, z / 150.0)))
                 : 0.0;
         // The map's sea must be sea in blocks too. Left alone, the shallows beside a coast and the narrowest
         // inlets silt up with detail and leave the rivers that reach them ending in a pond.
@@ -640,8 +655,8 @@ public final class Terrain {
         // level; lower down they run up against the rock's sides.
         // The low hills of the plains are laid on after the steps, and the field terraces are let go under them,
         // so they roll and are not cut into benches.
-        final double risen = rises * (0.25 + 0.75 * shore) * river.detail;
-        final double fields = calm * (1.0 - Noise.smoothstep(0.0, 0.5, rolled));
+        final double risen = (rises + lifted) * (0.25 + 0.75 * shore) * river.detail;
+        final double fields = calm * (1.0 - Noise.smoothstep(0.0, 0.5, rolled)) * (1.0 - hills * (1.0 - styled));
         final double floor = bench(macro + (detail - gullies) * river.detail, x, z, fields, stepped, crags, scars,
                 benching) + risen;
         final double pan = Noise.smoothstep(SALT_EDGE - 0.05, SALT_EDGE + 0.05, out.salt) * dry;
@@ -1494,6 +1509,18 @@ public final class Terrain {
         final double fine = 1.0 - Math.min(1.0, Math.abs(fineNoise));
 
         return flank * ((4.0 + 0.07 * volcano.rise()) * Math.pow(1.0 - ridge, 2.5) + 3.5 * fine * fine);
+    }
+
+    /**
+     * How far a place is covered by hills, in [0, 1], where about {@code share} of the ground is to be: patches
+     * taken from a broad noise, with soft edges. All of it at a share of one, none at nothing.
+     */
+    private static double cover(final double share, final double noise) {
+        if (share >= 0.995) return 1.0;
+        if (share <= 0.005) return 0.0;
+
+        final double line = 1.2 * (0.5 - share);
+        return Noise.smoothstep(line - 0.1, line + 0.1, noise);
     }
 
     /**

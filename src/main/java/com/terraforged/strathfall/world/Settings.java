@@ -19,6 +19,9 @@ public final class Settings {
      * In an endless world, the distance from the cold edge of the climate to the warm one, which then repeats
      * mirrored for ever. Zero in a finite world, whose climate runs from one edge of the map to the other.
      */
+    /** About this share of level country carries low hills, and of hill country carries its hills. */
+    public double plainHillShare = 0.4;
+    public double hillShare = 1.0;
     public double climateSpan;
     /** Degrees that whole countries run warmer or colder than their latitude, which bends the bands of climate. */
     public double climateWander;
@@ -121,6 +124,8 @@ public final class Settings {
         copy.worldSize = worldSize;
         copy.originX = originX;
         copy.originZ = originZ;
+        copy.plainHillShare = plainHillShare;
+        copy.hillShare = hillShare;
         copy.climateSpan = climateSpan;
         copy.climateWander = climateWander;
         copy.gradeCells = gradeCells;
