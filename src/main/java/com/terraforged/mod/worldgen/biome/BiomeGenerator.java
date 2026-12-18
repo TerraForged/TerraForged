@@ -43,6 +43,7 @@ public class BiomeGenerator {
     private final SurfaceDecorator surfaceDecorator;
     private final FeatureDecorator featureDecorator;
     private final NoiseCaveGenerator noiseCaveGenerator;
+    private final com.terraforged.mod.worldgen.cave.StrathfallCaves strathfallCaves = new com.terraforged.mod.worldgen.cave.StrathfallCaves();
 
     public BiomeGenerator(RegistryAccess access) {
         this.surfaceDecorator = new SurfaceDecorator();
@@ -68,6 +69,12 @@ public class BiomeGenerator {
                       GenerationStep.Carving step,
                       Generator generator) {
 
+        // A world of the simulation takes the simulation's caves, and none of the mod's older ones.
+        if (generator.getNoiseGenerator() instanceof com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise noise) {
+            strathfallCaves.carve(Seeds.get(seed), chunk, generator, noise);
+            return;
+        }
+
         noiseCaveGenerator.carve((int) seed, chunk, generator);
     }
 
@@ -76,7 +83,11 @@ public class BiomeGenerator {
         var terrain = generator.getChunkDataAsync(seed, chunk.getPos());
 
         featureDecorator.decorate(chunk, region, structures, terrain, generator);
-        noiseCaveGenerator.decorate((int) seed, chunk, region, generator);
+        if (generator.getNoiseGenerator() instanceof com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise) {
+            strathfallCaves.decorate(chunk, region, generator);
+        } else {
+            noiseCaveGenerator.decorate((int) seed, chunk, region, generator);
+        }
 
         Surface.smoothWater(chunk, region, terrain.join());
         Surface.applyPost(chunk, terrain.join(), generator);

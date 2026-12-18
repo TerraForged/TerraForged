@@ -238,6 +238,8 @@ public final class Caves {
      * as vanilla's is in its own.
      */
     public int floodTop() {
+        if (settings.caveFlood != Integer.MIN_VALUE) return settings.caveFlood;
+
         final int band = settings.seaLevel - DEEP_TOP - settings.bottom;
         return settings.bottom + (int) Math.round(VANILLA_FLOOD * band / VANILLA_DEEP_BAND);
     }
@@ -833,6 +835,19 @@ public final class Caves {
     public boolean carve(final int baseX, final int baseY, final int baseZ, final int height, final Column column,
                          final List<Structures.Box> keepOut, final long[] out, final int[] owners,
                          final List<Tube> tubes) {
+        final int last = ChunkPlan.SIZE - 1;
+        return carve(baseX, baseY, baseZ, height, column, keepOut, out, owners, tubes, baseX, baseZ, baseX + last,
+                baseZ + last);
+    }
+
+    /**
+     * The same, for the columns from (clipMinX, clipMinZ) to (clipMaxX, clipMaxZ) alone, which lie within the area:
+     * a chunk of a game whose chunks are smaller than a plan carves only its own.
+     */
+    public boolean carve(final int baseX, final int baseY, final int baseZ, final int height, final Column column,
+                         final List<Structures.Box> keepOut, final long[] out, final int[] owners,
+                         final List<Tube> tubes, final int clipMinX, final int clipMinZ, final int clipMaxX,
+                         final int clipMaxZ) {
         final int size = ChunkPlan.SIZE;
         final int topY = baseY + height - 1;
         if (tubes.isEmpty()) return false;
@@ -855,12 +870,12 @@ public final class Caves {
         final int bottom = settings.bottom + 1;
         final List<Pool> pools = pools(baseX, baseY, baseZ, baseX + size - 1, topY, baseZ + size - 1);
         for (final Tube tube : tubes) {
-            final int x0 = Math.max(baseX, (int) Math.floor(tube.minX()));
-            final int x1 = Math.min(baseX + size - 1, (int) Math.ceil(tube.maxX()));
+            final int x0 = Math.max(clipMinX, (int) Math.floor(tube.minX()));
+            final int x1 = Math.min(clipMaxX, (int) Math.ceil(tube.maxX()));
             final int y0 = Math.max(Math.max(baseY, bottom), (int) Math.floor(tube.minY()));
             final int y1 = Math.min(topY, (int) Math.ceil(tube.maxY()));
-            final int z0 = Math.max(baseZ, (int) Math.floor(tube.minZ()));
-            final int z1 = Math.min(baseZ + size - 1, (int) Math.ceil(tube.maxZ()));
+            final int z0 = Math.max(clipMinZ, (int) Math.floor(tube.minZ()));
+            final int z1 = Math.min(clipMaxZ, (int) Math.ceil(tube.maxZ()));
             if (x0 > x1 || y0 > y1 || z0 > z1) continue;
 
             final double dx = tube.bx - tube.ax;

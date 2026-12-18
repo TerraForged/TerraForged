@@ -105,6 +105,8 @@ public final class Settings {
     public double caveDeclineChance = 0.4;
     /** Side in blocks of the cells that each hold at most one way down into the caves; 0 places none. */
     public int caveEntranceSpacing = 100;
+    /** The highest Y the lowest caves are flooded to, where the game has a line of its own; otherwise worked out. */
+    public int caveFlood = Integer.MIN_VALUE;
     /**
      * How far spawn keeps from the reach of any volcano, in blocks, and from lava fields a quarter as far; 0 for no
      * distance. Where no spawn that far off suits, the distance is relaxed.
@@ -150,6 +152,7 @@ public final class Settings {
         copy.caveDensity = caveDensity;
         copy.caveDeclineChance = caveDeclineChance;
         copy.caveEntranceSpacing = caveEntranceSpacing;
+        copy.caveFlood = caveFlood;
         copy.spawnVolcanoDistance = spawnVolcanoDistance;
 
         return copy;
