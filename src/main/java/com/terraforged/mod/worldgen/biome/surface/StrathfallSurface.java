@@ -45,7 +45,10 @@ public final class StrathfallSurface {
         soil(Blocks.CLAY, Soil.CLAY_OCEAN, Soil.OOZE);
         soil(Blocks.TUFF, Soil.ASH);
         soil(Blocks.BLACKSTONE, Soil.SAND_ASH, Soil.GRAVEL_VOLCANIC);
-        soil(Blocks.MAGMA_BLOCK, Soil.MAGMA, Soil.LAVA_CRUST);
+        // Cooled lava is dark rock. Only the crust that still glows, on the upper flows of an erupting cone, is
+        // magma: as the cooled rock too it lay scattered block by block over every lava field.
+        soil(Blocks.SMOOTH_BASALT, Soil.MAGMA);
+        soil(Blocks.MAGMA_BLOCK, Soil.LAVA_CRUST);
         soil(Blocks.PACKED_ICE, Soil.ICE);
         soil(Blocks.BLUE_ICE, Soil.ICE_CLEAR);
         soil(Blocks.CALCITE, Soil.SALT);

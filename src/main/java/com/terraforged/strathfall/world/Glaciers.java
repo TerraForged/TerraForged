@@ -17,7 +17,7 @@ public final class Glaciers {
      * is, ice wastes as if the ground were up to LOWLAND_WASTE degrees warmer, so a glacier ends on the low
      * ground and leaves its valley to the river.
      */
-    private static final double GATHERING_HEIGHT = 0.18;
+    private static final double GATHERING_HEIGHT = 0.28;
     private static final double LOWLAND_WASTE = 6.0;
     /** Ice melted per degree above the balance, against the ice gained per degree below it. */
     private static final double MELT = 1.6;
@@ -34,6 +34,10 @@ public final class Glaciers {
     /** Blocks over which the ice thins out to nothing at the snout, and builds up below the head. */
     private static final double SNOUT_RUN = 90.0;
     private static final double HEAD_RUN = 60.0;
+    /** The share of its full depth that the ice has at its very head and snout. */
+    private static final double END_ICE = 0.1;
+    /** The least distance in map cells that ice reaches to either side of its line. */
+    private static final double MIN_REACH = 1.6;
     /** How far the middle of a glacier runs ahead of its sides, in blocks; it bends everything that crosses it. */
     private static final double BOW = 14.0;
     /** How much lower the surface of the ice lies at its sides than along its middle, as a share of its depth. */
@@ -88,6 +92,41 @@ public final class Glaciers {
         }
 
         Arrays.sort(order, 0, land);
+
+        // In an endless world the ground is level in places and water may be handed uphill by a hair where two
+        // pieces of ground meet, so height does not say which of two nodes is downstream. There the nodes are put
+        // in the order of the drainage itself, each after the one it drains to, or a glacier would be lost at
+        // every such place and start again below it.
+        if (settings.gradeCells > 0) {
+            final int[] waiting = new int[nodes];
+            for (int index = 0; index < nodes; index++) {
+                final int receiver = map.receiver[index];
+                if (map.isLand(index) && receiver >= 0 && map.isLand(receiver)) {
+                    waiting[receiver]++;
+                }
+            }
+
+            final int[] sorted = new int[land];
+            int made = 0;
+            for (int k = land - 1; k >= 0; k--) {
+                if (waiting[(int) order[k]] == 0) {
+                    sorted[made++] = (int) order[k];
+                }
+            }
+            for (int k = 0; k < made; k++) {
+                final int receiver = map.receiver[sorted[k]];
+                if (receiver >= 0 && map.isLand(receiver) && --waiting[receiver] == 0) {
+                    sorted[made++] = receiver;
+                }
+            }
+
+            // Whatever is left drains round in a ring, which should not happen; it keeps its place by height.
+            if (made == land) {
+                for (int k = 0; k < land; k++) {
+                    order[k] = sorted[land - 1 - k];
+                }
+            }
+        }
 
         final double[] flux = new double[nodes];
         for (int k = land - 1; k >= 0; k--) {
@@ -212,8 +251,9 @@ public final class Glaciers {
         for (int k = 0; k < trunks; k++) {
             final int index = trunk[k];
             final int receiver = map.receiver[index];
-            final double ends = Noise.smoothstep(0.0, SNOUT_RUN, toSnout[index] + 0.25 * SNOUT_RUN)
-                    * Noise.smoothstep(0.0, HEAD_RUN, toHead[index] + 0.35 * HEAD_RUN);
+            // The ice thins to almost nothing at both ends, so that neither is a wall.
+            final double ends = Noise.smoothstep(0.0, SNOUT_RUN, toSnout[index] + END_ICE * SNOUT_RUN)
+                    * Noise.smoothstep(0.0, HEAD_RUN, toHead[index] + END_ICE * HEAD_RUN);
 
             deep[index] *= (float) ends;
             surface[index] = map.height[index] + deep[index];
@@ -228,7 +268,9 @@ public final class Glaciers {
         for (int k = 0; k < trunks; k++) {
             final int index = trunk[k];
             final double ends = deep[index] <= 0f ? 0.0 : Noise.smoothstep(0.0, MIN_THICKNESS, deep[index]);
-            final double reach = halfWidth(flux[index]) * (0.55 + 0.45 * ends) / map.cell;
+            // Never narrower than the map can draw round: under a cell and a half across, the ice of one node is
+            // a square the size of a cell, and a narrow glacier began and ended in such squares.
+            final double reach = Math.max(MIN_REACH, halfWidth(flux[index]) * (0.55 + 0.45 * ends) / map.cell);
             final int span = (int) Math.ceil(reach);
             final int i = index % size;
             final int j = index / size;
