@@ -174,6 +174,7 @@ public final class Regions {
         window.originZ = (wz + 0.5) * blocks;
         window.climateSpan = settings.worldSize;
         window.gradeCells = GRADE;
+        window.edgeCells = Integer.getInteger("edgeBend", 1) > 0 ? tiles.patch : 0;
 
         return window;
     }
@@ -269,9 +270,20 @@ public final class Regions {
         // Island volcanoes: those near enough to shape the window's sea floor, and the ground that is theirs.
         final byte[] isle = new byte[n * n];
         final float[] basalt = new float[n * n];
+        final boolean[] cone = new boolean[n * n];
         final double wide = 2600.0;
         final java.util.List<MacroMap.Volcano> islands = tiles.erosion.islands(i0 * cell - wide, j0 * cell - wide,
                 (i0 + n) * cell + wide, (j0 + n) * cell + wide);
+        // A cone is no shelf, whichever island of the arc it belongs to.
+        for (final MacroMap.Volcano island : islands) {
+            final double span = island.radius();
+            for (int j = Math.max(0, (int) ((island.z() - span) / cell) - j0); j <= Math.min(n - 1, (int) ((island.z() + span) / cell) - j0); j++) {
+                for (int i = Math.max(0, (int) ((island.x() - span) / cell) - i0); i <= Math.min(n - 1, (int) ((island.x() + span) / cell) - i0); i++) {
+                    cone[j * n + i] |= tiles.erosion.onCone(island, (i0 + i + 0.5) * cell, (j0 + j + 0.5) * cell) < 1.0;
+                }
+            }
+        }
+
         for (int k = 0; k < islands.size() && volcanoes.size() < 127; k++) {
             final MacroMap.Volcano island = islands.get(k);
             volcanoes.add(island);
@@ -288,7 +300,18 @@ public final class Regions {
                     if (isle[index] == 0 || tiles.erosion.onCone(island, x, z) < 1.0) {
                         isle[index] = (byte) number;
                     }
-                    basalt[index] = tiles.erosion.onCone(island, x, z) < 1.0 ? 0f : 1f;
+                    basalt[index] = cone[index] ? 0f : 1f;
+                    if (basalt[index] > 0f) {
+                        // Flat-lying rock, as on a finite world's shelves: without it no shelf is basalt columns.
+                        table[index] = 1f;
+                    }
+
+                    // A hold stands to one level all over, which the coarser ground it was raised on blurs.
+                    final double held = tiles.erosion.hold(x, z);
+                    if (held > 0.0 && !cone[index]) {
+                        basalt[index] = 2f;
+                        height[index] = (float) held;
+                    }
                     hills[index] = 0f;
                     downs[index] = 0f;
                 }
