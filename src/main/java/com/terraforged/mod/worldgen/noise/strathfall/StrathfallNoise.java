@@ -64,12 +64,15 @@ public class StrathfallNoise implements INoiseGenerator {
 
     private record Seeded(int seed, WorldAtlas atlas) {}
 
+    private final StrathfallOptions options;
+
     public StrathfallNoise(TerrainLevels levels) {
         this(levels, StrathfallOptions.DEFAULT);
     }
 
     public StrathfallNoise(TerrainLevels levels, StrathfallOptions options) {
         this.levels = levels;
+        this.options = options;
         this.settings = options.settings(levels);
         this.endless = options.endless();
         this.gullies = (float) options.get(StrathfallOptions.EROSION);
@@ -132,6 +135,11 @@ public class StrathfallNoise implements INoiseGenerator {
     /** The index within its plan of a block. */
     public int planIndex(int seed, int x, int z) {
         return ChunkPlan.index(local(x) & 31, local(z) & 31);
+    }
+
+    /** What the player set for this world. */
+    public StrathfallOptions getOptions() {
+        return options;
     }
 
     public Settings getSettings() {
