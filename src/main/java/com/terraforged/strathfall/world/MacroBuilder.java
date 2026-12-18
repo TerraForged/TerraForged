@@ -162,7 +162,8 @@ public final class MacroBuilder {
      * water leaves the window has {@link MacroMap#OUTLET}.
      *
      * <p>Only what can be told from the window itself is filled in, so that two windows agree where they overlap:
-     * there are no volcanoes, glacial troughs or sculpted sea floor. {@code spread} is the rain spread and ranked as
+     * the volcanoes are given, already raised in the heights; there are no island volcanoes,
+     * glacial troughs or sculpted sea floor. {@code spread} is the rain spread and ranked as
      * moisture; heat dries it here.
      */
     public static final int UNROUTED = -2;
@@ -171,7 +172,8 @@ public final class MacroBuilder {
                                     final Tectonics tectonics, final float[] height, final boolean[] ocean,
                                     final float[] coastDistance, final float[] table, final float[] hills,
                                     final float[] downs, final int[] receiver, final float[] precipitation,
-                                    final float[] spread, final float[] discharge) {
+                                    final float[] spread, final float[] discharge,
+                                    final List<Volcano> volcanoes) {
         final int n = window.mapResolution;
         final Grid grid = new Grid(n, window.cellSize());
         final int baseI = (int) Math.round(window.originX / grid.dx);
@@ -249,10 +251,37 @@ public final class MacroBuilder {
         });
         blur(calm, n, 1, 1);
 
+        // Volcanic ground: the cones built over this window, and the old lava fields of the volcanic provinces.
+        final float[] volcanic = new float[n * n];
+        IntStream.range(0, n).parallel().forEach(j -> {
+            for (int i = 0; i < n; i++) {
+                final int index = j * n + i;
+                if (ocean[index]) continue;
+
+                final double x = grid.position(i) + window.originX;
+                final double z = grid.position(j) + window.originZ;
+                float weight = (float) tectonics.volcanic(x, z);
+                for (final Volcano volcano : volcanoes) {
+                    final double dx = x - volcano.x();
+                    final double dz = z - volcano.z();
+                    if (Math.abs(dx) >= volcano.radius() || Math.abs(dz) >= volcano.radius()) continue;
+
+                    final double foot = volcano.radius() * (0.8 + 0.16 * Noise.simplex(seed + 90, x / 150.0, z / 150.0));
+                    if (dx * dx + dz * dz < foot * foot) {
+                        weight = 1f;
+                    }
+                }
+                volcanic[index] = weight;
+            }
+        });
+        final float[] broadVolcanic = volcanic.clone();
+        blur(broadVolcanic, n, Math.max(1, (int) Math.round(BROAD_VOLCANIC / grid.dx)), 2);
+
         final float[] none = new float[n * n];
 
         return new MacroMap(seed, window, grid.h, precipitation, moisture, discharge, coast, slope, broadSlope,
-                receiver, calm, table, hills, downs, none, none, none, none, new byte[n * n], new Volcano[0],
+                receiver, calm, table, hills, downs, none, volcanic, broadVolcanic, none, new byte[n * n],
+                volcanoes.toArray(new Volcano[0]),
                 List.of(), List.of(), List.of(), List.of());
     }
 

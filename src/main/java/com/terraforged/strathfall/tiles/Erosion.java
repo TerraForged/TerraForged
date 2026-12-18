@@ -1,11 +1,14 @@
 package com.terraforged.strathfall.tiles;
 
 import com.terraforged.strathfall.world.Geology;
+import com.terraforged.strathfall.world.MacroMap;
 import com.terraforged.strathfall.world.Noise;
 import com.terraforged.strathfall.world.Settings;
 import com.terraforged.strathfall.world.Tectonics;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.PriorityQueue;
 import java.util.stream.IntStream;
 
@@ -275,6 +278,71 @@ public final class Erosion {
         }
     }
 
+    /** Land volcanoes stand one to a cell of this many blocks at most, where the crust is volcanic. */
+    private static final double VOLCANO_SPACING = 760.0;
+    /** As the finite simulation has them: the least cone built, the flat summit's share of the radius, and the cone's shape. */
+    public static final double MIN_CONE = 40.0;
+    public static final double SUMMIT_SHARE = 0.1;
+    public static final double FOOT_RUN = 0.55;
+    public static final double CONE_POWER = 1.8;
+
+    /**
+     * Where volcanoes may stand on land within a stretch of the world, largest reach included: one candidate to a
+     * cell of a lattice over the whole world, kept where the crust is volcanic, exactly as a finite world places
+     * them. Whether a cone is built there depends on the ground and is decided when a tile is made.
+     */
+    public List<MacroMap.Volcano> sites(final double x0, final double z0, final double x1, final double z1) {
+        final List<MacroMap.Volcano> sites = new ArrayList<>();
+        final double tallest = settings.volcanoRise();
+        final double reach = 420.0;
+        for (int cz = (int) Math.floor((z0 - reach) / VOLCANO_SPACING); cz <= (int) Math.floor((z1 + reach) / VOLCANO_SPACING); cz++) {
+            for (int cx = (int) Math.floor((x0 - reach) / VOLCANO_SPACING); cx <= (int) Math.floor((x1 + reach) / VOLCANO_SPACING); cx++) {
+                final double x = (cx + 0.15 + 0.7 * Noise.hash01(seed + 85, cx, cz)) * VOLCANO_SPACING;
+                final double z = (cz + 0.15 + 0.7 * Noise.hash01(seed + 86, cx, cz)) * VOLCANO_SPACING;
+                final double chance = Noise.hash01(seed + 87, cx, cz);
+                if (chance > 0.4 || tectonics.volcanic(x, z) < 0.55 || tectonics.landness(x, z) < seaThreshold + 0.03) continue;
+
+                final double size = Noise.hash01(seed + 88, cx, cz);
+                final double radius = 210.0 + 190.0 * size;
+                final double rise = Math.min(radius * 0.5, tallest * (0.4 + 0.45 * size));
+                sites.add(new MacroMap.Volcano(x, z, radius, rise, false, chance < 0.16, Noise.hash(seed + 89, cx, cz), 0.0, 0.0));
+            }
+        }
+
+        return sites;
+    }
+
+    /** The ragged foot of a cone: how far out it reaches toward a place. */
+    public double foot(final MacroMap.Volcano site, final double x, final double z) {
+        return site.radius() * (0.8 + 0.16 * Noise.simplex(seed + 90, x / 150.0, z / 150.0));
+    }
+
+    /** How far out a place lies on a cone, one at its foot; one or more off it. */
+    public double onCone(final MacroMap.Volcano site, final double x, final double z) {
+        final double dx = x - site.x();
+        final double dz = z - site.z();
+        if (Math.abs(dx) >= site.radius() || Math.abs(dz) >= site.radius()) return 1.0;
+
+        return Math.sqrt(dx * dx + dz * dz) / foot(site, x, z);
+    }
+
+    /** The simulated height that comes out as a given height in blocks at a node; the inverse of {@link #blocks}. */
+    public double unblocks(final double blocks, final double from, final double coast, final double tableWeight,
+                           final double highest, final double summit) {
+        double low = from;
+        double high = Math.max(from, summit) * 1.5 + 1.0;
+        for (int step = 0; step < 40; step++) {
+            final double middle = (low + high) * 0.5;
+            if (blocks(middle, coast, tableWeight, highest, summit) < blocks) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+
+        return high;
+    }
+
     /** The fields that drive the simulation, at each land node's place in the world. */
     public void fields(final Grid grid) {
         fields(grid, grid.level < Lattice.LEVEL ? new Lattice(grid) : null);
@@ -285,6 +353,7 @@ public final class Erosion {
         final double ramp = settings.worldSize * 0.035;
         final double stripe = settings.cellSize() * 7.0;
         final boolean stripes = grid.dx <= settings.cellSize() * 2.0;
+        final List<MacroMap.Volcano> cones = sites(grid.x(0), grid.z(0), grid.x(nx - 1), grid.z(grid.nz - 1));
 
         IntStream.range(0, grid.nz).parallel().forEach(j -> {
             for (int i = 0; i < nx; i++) {
@@ -308,6 +377,19 @@ public final class Erosion {
                 grid.tableHeight[index] = table > 0.0 ? (float) tectonics.tableHeight(x, z) : 0f;
                 grid.hills[index] = (float) (exact ? tectonics.hillCountry(x, z) : lattice.sample(Lattice.HILLS, x, z));
                 grid.downs[index] = (float) (exact ? tectonics.downland(x, z) : lattice.sample(Lattice.DOWNS, x, z));
+
+                // Where a cone may stand the ground is its own lava: no tableland or rolling country under it, hard
+                // rock, and nothing lifting it but the cone itself.
+                for (final MacroMap.Volcano cone : cones) {
+                    if (onCone(cone, x, z) < 1.0) {
+                        grid.table[index] = 0f;
+                        grid.tableHeight[index] = 0f;
+                        grid.hills[index] = 0f;
+                        grid.downs[index] = 0f;
+                        grid.hardness[index] = 1f;
+                        break;
+                    }
+                }
             }
         });
     }
