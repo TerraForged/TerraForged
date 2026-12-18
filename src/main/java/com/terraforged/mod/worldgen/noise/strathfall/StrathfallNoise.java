@@ -80,8 +80,11 @@ public class StrathfallNoise implements INoiseGenerator {
         settings.seaLevel = levels.seaLevel;
         settings.bottom = levels.minY;
         settings.oceanDepth = Math.max(8, Math.min(settings.oceanDepth, levels.seaLevel - levels.minY - 8));
+        // The highest peaks stand this far above the sea, 200 blocks unless set when the game is started:
+        // -Dterraforged.mountainHeight=320 gives the tall mountains this was first built with.
+        int mountains = Math.max(80, Math.min(400, Integer.getInteger("terraforged.mountainHeight", 200)));
         settings.maxHeight = Math.max(levels.seaLevel + settings.baseHeight + 32,
-                Math.min(levels.maxY - 24, levels.seaLevel + 320));
+                Math.min(levels.maxY - 24, levels.seaLevel + mountains));
         // Rivers run wider than the simulation's own, and come down to sea level some way up their valleys.
         // Both can be set when the game is started: -Dterraforged.riverWidth=1.5 -Dterraforged.tidalReach=4
         settings.riverWidth = Math.max(0.1, Math.min(10.0, Double.parseDouble(System.getProperty("terraforged.riverWidth", "1.5"))));
