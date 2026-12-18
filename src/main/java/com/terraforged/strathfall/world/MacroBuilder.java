@@ -173,7 +173,7 @@ public final class MacroBuilder {
                                     final float[] coastDistance, final float[] table, final float[] hills,
                                     final float[] downs, final int[] receiver, final float[] precipitation,
                                     final float[] spread, final float[] discharge,
-                                    final List<Volcano> volcanoes) {
+                                    final List<Volcano> volcanoes, final float[] glacial) {
         final int n = window.mapResolution;
         final Grid grid = new Grid(n, window.cellSize());
         final int baseI = (int) Math.round(window.originX / grid.dx);
@@ -240,7 +240,8 @@ public final class MacroBuilder {
                 }
 
                 final double level = 1.0 - Noise.smoothstep(0.05, 0.22, slope[index]);
-                calm[index] = (float) (Math.max(tectonics.lowland(x, z), table[index]) * level);
+                calm[index] = (float) (Math.max(Math.max(tectonics.lowland(x, z), table[index]),
+                        Noise.smoothstep(0.55, 1.0, glacial[index])) * level);
 
                 final double temperature = Climate.temperature(window, seed, x, z, grid.h[index]);
                 final double heat = HEAT_DRYING * Noise.smoothstep(HEAT_FROM, HEAT_FULL, temperature)
@@ -280,7 +281,7 @@ public final class MacroBuilder {
         final float[] none = new float[n * n];
 
         return new MacroMap(seed, window, grid.h, precipitation, moisture, discharge, coast, slope, broadSlope,
-                receiver, calm, table, hills, downs, none, volcanic, broadVolcanic, none, new byte[n * n],
+                receiver, calm, table, hills, downs, glacial, volcanic, broadVolcanic, none, new byte[n * n],
                 volcanoes.toArray(new Volcano[0]),
                 List.of(), List.of(), List.of(), List.of());
     }

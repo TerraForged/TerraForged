@@ -139,6 +139,7 @@ public final class Regions {
         final float[] rain = new float[n * n];
         final float[] discharge = new float[n * n];
         final float[] moisture = new float[n * n];
+        final float[] glacial = new float[n * n];
         final int[] receiver = new int[n * n];
         Arrays.fill(receiver, MacroBuilder.UNROUTED);
 
@@ -171,6 +172,7 @@ public final class Regions {
                         rain[to] = piece.rain[from];
                         discharge[to] = piece.discharge[from];
                         moisture[to] = piece.moisture[from];
+                        glacial[to] = piece.glacial[from];
 
                         // A receiver within the patch is kept; one beyond it, or beyond the window, is found again.
                         final int down = grid.rcv[from];
@@ -201,7 +203,7 @@ public final class Regions {
         }
 
         return MacroBuilder.assemble(seed, settings(wx, wz), settings, tiles.erosion.tectonics, height, ocean, coast,
-                table, hills, downs, receiver, rain, moisture, discharge, volcanoes);
+                table, hills, downs, receiver, rain, moisture, discharge, volcanoes, glacial);
     }
 
     /** A window's world: its map with rivers, terrain and a planner over it. */
