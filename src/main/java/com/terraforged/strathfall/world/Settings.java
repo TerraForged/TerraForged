@@ -36,9 +36,9 @@ public final class Settings {
 
     public int seaLevel = 100;
     /** Typical elevation of inland lowlands above sea level. */
-    public int baseHeight = 25;
+    public int baseHeight = 50;
     /** Y of the highest peaks. */
-    public int maxHeight = 420;
+    public int maxHeight = 512;
     /** Depth of the abyssal ocean floor below sea level. */
     public int oceanDepth = 72;
     /**
@@ -46,23 +46,23 @@ public final class Settings {
      * VolcanoHeight and HillHeight are each held to a share of the relief, so mountains stay the tallest things
      * in a low world.
      */
-    public int plateauHeight = 60;
+    public int plateauHeight = 55;
     /** Height of the fells of hill country above the valleys between them. */
-    public int hillHeight = 30;
+    public int hillHeight = 35;
     /**
      * Height in blocks of the gentle hills that stand here and there on level country, over about two fifths of
      * it. Zero leaves the plains as level as the simulation made them.
      */
-    public int plainHills = 0;
+    public int plainHills = 15;
     /** Height of the tallest volcanic cones above the ground they stand on. */
-    public int volcanoHeight = 100;
+    public int volcanoHeight = 128;
     /** Lowest generated Y; a bedrock floor sits here. */
     public int bottom = 0;
 
-    public double landFraction = 0.36;
+    public double landFraction = 0.42;
     /** Horizontal multipliers on continent, mountain-range and local-detail feature sizes. */
-    public double continentScale = 1.0;
-    public double mountainScale = 1.0;
+    public double continentScale = 1.5;
+    public double mountainScale = 1.25;
     public double detailScale = 1.0;
     /**
      * Scales the steepest slope that rock holds while the land is worn down. Below 1, mountains of the same

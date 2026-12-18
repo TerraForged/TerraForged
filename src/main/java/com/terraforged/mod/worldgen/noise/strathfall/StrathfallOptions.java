@@ -46,27 +46,27 @@ public final class StrathfallOptions {
      */
     public static final Option ENDLESS = new Option("endless", "continents", 0, 1, 1, 0, true);
     public static final Option WORLD_SIZE = new Option("world_size", "continents", 8192, 32768, 1024, 16384, true);
-    public static final Option LAND_FRACTION = new Option("land_fraction", "continents", 0.10, 0.80, 0.01, 0.36, false);
-    public static final Option CONTINENT_SCALE = new Option("continent_scale", "continents", 0.5, 2.0, 0.05, 1.0, false);
-    public static final Option MOUNTAIN_SCALE = new Option("mountain_scale", "continents", 0.5, 2.0, 0.05, 1.0, false);
+    public static final Option LAND_FRACTION = new Option("land_fraction", "continents", 0.10, 0.80, 0.01, 0.42, false);
+    public static final Option CONTINENT_SCALE = new Option("continent_scale", "continents", 0.5, 2.0, 0.05, 1.5, false);
+    public static final Option MOUNTAIN_SCALE = new Option("mountain_scale", "continents", 0.5, 2.0, 0.05, 1.25, false);
     public static final Option DETAIL_SCALE = new Option("detail_scale", "continents", 0.5, 2.0, 0.05, 1.0, false);
 
     /** Blocks from the sea to the highest peaks. Held below the top of the world when it is applied. */
-    public static final Option MOUNTAIN_HEIGHT = new Option("mountain_height", "heights", 96, 400, 1, 275, true);
-    public static final Option MOUNTAIN_STEEPNESS = new Option("mountain_steepness", "heights", 0.3, 1.5, 0.05, 0.6, false);
-    public static final Option BASE_HEIGHT = new Option("base_height", "heights", 8, 64, 1, 25, true);
-    public static final Option PLATEAU_HEIGHT = new Option("plateau_height", "heights", 0, 160, 4, 60, true);
-    public static final Option HILL_HEIGHT = new Option("hill_height", "heights", 0, 120, 1, 55, true);
+    public static final Option MOUNTAIN_HEIGHT = new Option("mountain_height", "heights", 96, 512, 1, 400, true);
+    public static final Option MOUNTAIN_STEEPNESS = new Option("mountain_steepness", "heights", 0.3, 1.5, 0.05, 0.65, false);
+    public static final Option BASE_HEIGHT = new Option("base_height", "heights", 8, 64, 1, 50, true);
+    public static final Option PLATEAU_HEIGHT = new Option("plateau_height", "heights", 0, 160, 4, 55, true);
+    public static final Option HILL_HEIGHT = new Option("hill_height", "heights", 0, 120, 1, 35, true);
     /** Blocks that the low hills scattered over level country rise. Nothing leaves the plains flat. */
-    public static final Option PLAIN_HILLS = new Option("plain_hills", "heights", 0, 40, 1, 10, true);
+    public static final Option PLAIN_HILLS = new Option("plain_hills", "heights", 0, 40, 1, 20, true);
     /** How deep the gullies are cut into steep ground, as a share of the usual depth. Nothing leaves slopes smooth. */
     public static final Option EROSION = new Option("erosion", "heights", 0.0, 3.0, 0.05, 1.0, false);
-    public static final Option VOLCANO_HEIGHT = new Option("volcano_height", "heights", 0, 240, 4, 100, true);
+    public static final Option VOLCANO_HEIGHT = new Option("volcano_height", "heights", 0, 240, 4, 128, true);
     public static final Option OCEAN_DEPTH = new Option("ocean_depth", "heights", 16, 112, 4, 72, true);
 
     public static final Option RIVER_DENSITY = new Option("river_density", "rivers", 0.25, 3.0, 0.05, 1.0, false);
     public static final Option RIVER_WIDTH = new Option("river_width", "rivers", 0.5, 4.0, 0.1, 1.5, false);
-    public static final Option TIDAL_REACH = new Option("tidal_reach", "rivers", 0, 16, 1, 4, true);
+    public static final Option TIDAL_REACH = new Option("tidal_reach", "rivers", 0, 16, 1, 12, true);
 
     public static final Option TEMPERATURE_NORTH = new Option("temperature_north", "climate", -30, 40, 1, -9, true);
     public static final Option TEMPERATURE_SOUTH = new Option("temperature_south", "climate", -30, 40, 1, 31, true);
