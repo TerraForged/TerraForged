@@ -24,18 +24,14 @@ import java.util.function.Consumer;
 public class StrathfallNoise implements INoiseGenerator {
     /** There is one simulated world to a seed. Beyond its edge the open ocean it ends in carries on for ever. */
     private static final int REGIONS = 1;
-    /**
-     * An endless world in place of the one finite one: the same simulation tiled for ever, read through windows
-     * of 4096 blocks. Set when the game is started: -Dterraforged.endless=true, and -Dterraforged.land=0.42 for
-     * the share of it that is land.
-     */
-    public static final boolean ENDLESS = Boolean.getBoolean("terraforged.endless");
-    private static final double LAND = Double.parseDouble(System.getProperty("terraforged.land", "0.42"));
     /** Windows of an endless world kept in memory. */
     private static final int WINDOWS = 12;
 
     private final TerrainLevels levels;
     private final Settings settings;
+    /** An endless world in place of the one finite one: the same simulation tiled for ever, read through windows. */
+    private final boolean endless;
+    private final double land;
     private final StrathfallContinent continent;
     private final ThreadLocal<NoiseData> localChunk = ThreadLocal.withInitial(NoiseData::new);
     private final ThreadLocal<NoiseSample> localSample = ThreadLocal.withInitial(NoiseSample::new);
@@ -69,33 +65,20 @@ public class StrathfallNoise implements INoiseGenerator {
     private record Seeded(int seed, WorldAtlas atlas) {}
 
     public StrathfallNoise(TerrainLevels levels) {
+        this(levels, StrathfallOptions.DEFAULT);
+    }
+
+    public StrathfallNoise(TerrainLevels levels, StrathfallOptions options) {
         this.levels = levels;
-        this.settings = settings(levels);
+        this.settings = options.settings(levels);
+        this.endless = options.endless();
+        this.land = options.get(StrathfallOptions.LAND_FRACTION);
         this.continent = new StrathfallContinent(this, levels);
     }
 
-    /** The simulation's settings for a world of the given levels. */
+    /** The simulation's settings for a world of the given levels, with nothing changed by the player. */
     public static Settings settings(TerrainLevels levels) {
-        var settings = new Settings();
-        settings.seaLevel = levels.seaLevel;
-        settings.bottom = levels.minY;
-        settings.oceanDepth = Math.max(8, Math.min(settings.oceanDepth, levels.seaLevel - levels.minY - 8));
-        settings.maxHeight = Math.max(levels.seaLevel + settings.baseHeight + 32,
-                Math.min(levels.maxY - 24, levels.seaLevel + 320));
-        // Rivers run wider than the simulation's own, and come down to sea level some way up their valleys.
-        // Both can be set when the game is started: -Dterraforged.riverWidth=1.5 -Dterraforged.tidalReach=4
-        settings.riverWidth = Math.max(0.1, Math.min(10.0, Double.parseDouble(System.getProperty("terraforged.riverWidth", "1.5"))));
-        settings.tidalReach = Math.max(0.0, Math.min(32.0, Double.parseDouble(System.getProperty("terraforged.tidalReach", "4"))));
-        // The fells of hill country stand taller than the simulation's own 30 blocks: -Dterraforged.hillHeight=55
-        settings.hillHeight = Math.max(8, Math.min(120, Integer.getInteger("terraforged.hillHeight", 55)));
-        // The game's own structures, caves and plants stand in for the simulation's.
-        settings.minorStructureSpacing = 0;
-        settings.structureSpacing = 0;
-        settings.settlementSpacing = 0;
-        settings.dungeonSpacing = 0;
-        settings.caveDensity = 0.0;
-        settings.caveEntranceSpacing = 0;
-        return settings;
+        return StrathfallOptions.DEFAULT.settings(levels);
     }
 
     public WorldAtlas atlas(int seed) {
@@ -105,7 +88,7 @@ public class StrathfallNoise implements INoiseGenerator {
         synchronized (this) {
             current = seeded;
             if (current == null || current.seed != seed) {
-                current = new Seeded(seed, ENDLESS ? WorldAtlas.endless(seed, settings, WINDOWS, LAND) : new WorldAtlas(seed, settings, REGIONS));
+                current = new Seeded(seed, endless ? WorldAtlas.endless(seed, settings, WINDOWS, land) : new WorldAtlas(seed, settings, REGIONS));
                 seeded = current;
             }
             return current.atlas;
@@ -114,7 +97,7 @@ public class StrathfallNoise implements INoiseGenerator {
 
     /** Where players start in an endless world, as block {x, z}, or null where the game should choose. */
     public int[] spawn(int seed) {
-        return ENDLESS ? atlas(seed).spawn() : null;
+        return endless ? atlas(seed).spawn() : null;
     }
 
     /**
@@ -123,12 +106,12 @@ public class StrathfallNoise implements INoiseGenerator {
      */
     public WorldAtlas.Region region(int seed, int x, int z) {
         var atlas = atlas(seed);
-        return ENDLESS ? atlas.region(atlas.regionOf(x), atlas.regionOf(z)) : atlas.region(0, 0);
+        return endless ? atlas.region(atlas.regionOf(x), atlas.regionOf(z)) : atlas.region(0, 0);
     }
 
     /** A block's place along one axis of the simulated world; blocks beyond the edge take the edge's. */
     public int local(int block) {
-        if (ENDLESS) return block;
+        if (endless) return block;
 
         int half = settings.worldSize >> 1;
         return Math.max(-half, Math.min(half - 1, block));
@@ -137,7 +120,7 @@ public class StrathfallNoise implements INoiseGenerator {
     /** Whether the region a block stands in has been simulated, so that asking about it will not wait. */
     public boolean ready(int seed, int x, int z) {
         var atlas = atlas(seed);
-        return ENDLESS ? atlas.ready(atlas.regionOf(x), atlas.regionOf(z)) : atlas.ready(0, 0);
+        return endless ? atlas.ready(atlas.regionOf(x), atlas.regionOf(z)) : atlas.ready(0, 0);
     }
 
     /** The plan holding a block, and never null. See {@link #region} for when it may be called. */
@@ -201,7 +184,7 @@ public class StrathfallNoise implements INoiseGenerator {
         // 1. Everything that can wait or take long comes first, before this thread's scratch is in use.
         var region = region(seed, startX, startZ);
         int half = settings.worldSize >> 1;
-        boolean inside = ENDLESS || startX >= -half && startX + 16 <= half && startZ >= -half && startZ + 16 <= half;
+        boolean inside = endless || startX >= -half && startX + 16 <= half && startZ >= -half && startZ + 16 <= half;
         var plan = inside ? region.plans().get(startX >> 5, startZ >> 5) : null;
         if (!inside) {
             // Beyond the edge every column repeats the nearest of the edge's, which may lie in several plans.

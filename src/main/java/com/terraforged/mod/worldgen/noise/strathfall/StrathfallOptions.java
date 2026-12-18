@@ -1,0 +1,183 @@
+package com.terraforged.mod.worldgen.noise.strathfall;
+
+import com.mojang.serialization.Codec;
+import com.terraforged.mod.worldgen.terrain.TerrainLevels;
+import com.terraforged.strathfall.world.Settings;
+
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * What a player may change about a simulated world. It is kept with the generator, under "strathfall" in the world
+ * preset of a data pack, as a map from each option's key to its value; a key left out takes its default, so the
+ * presets written before there were any options still read as they did.
+ *
+ * <p>The values are held in the order of {@link #OPTIONS}. An instance is never changed once a generator holds it:
+ * the settings screen works on a copy.
+ */
+public final class StrathfallOptions {
+    /**
+     * One thing that can be set.
+     *
+     * @param key   its name in a preset's json and, after "terraforged.option.", in the language file
+     * @param group the heading it is listed under on the settings screen
+     * @param step  the least change the slider makes
+     * @param whole whether it is shown and stored as a whole number
+     */
+    public record Option(String key, String group, double min, double max, double step, double fallback, boolean whole) {
+        public double clamp(double value) {
+            double stepped = Math.round((value - min) / step) * step + min;
+            // Rounded so that a sum of steps reads 0.42 and not 0.42000000000000004.
+            return Math.max(min, Math.min(max, whole ? Math.rint(stepped) : Math.rint(stepped * 1e6) / 1e6));
+        }
+    }
+
+    /** Blocks to a cell of the simulated map. */
+    public static final int CELL = 16;
+
+    /** The share of an endless world that is land where none is given: more than of a finite one, which is ringed by sea. */
+    public static final double ENDLESS_LAND = 0.42;
+
+    /**
+     * One for an endless world, the simulation tiled for ever, and nothing for the one finite world. World size is
+     * then the size of a tile, and the distance over which the climate runs from north to south and back.
+     */
+    public static final Option ENDLESS = new Option("endless", "continents", 0, 1, 1, 0, true);
+    public static final Option WORLD_SIZE = new Option("world_size", "continents", 8192, 32768, 1024, 16384, true);
+    public static final Option LAND_FRACTION = new Option("land_fraction", "continents", 0.10, 0.80, 0.01, 0.36, false);
+    public static final Option CONTINENT_SCALE = new Option("continent_scale", "continents", 0.5, 2.0, 0.05, 1.0, false);
+    public static final Option MOUNTAIN_SCALE = new Option("mountain_scale", "continents", 0.5, 2.0, 0.05, 1.0, false);
+    public static final Option DETAIL_SCALE = new Option("detail_scale", "continents", 0.5, 2.0, 0.05, 1.0, false);
+
+    /** Blocks from the sea to the highest peaks. Held below the top of the world when it is applied. */
+    public static final Option MOUNTAIN_HEIGHT = new Option("mountain_height", "heights", 96, 400, 8, 320, true);
+    public static final Option BASE_HEIGHT = new Option("base_height", "heights", 8, 64, 1, 25, true);
+    public static final Option PLATEAU_HEIGHT = new Option("plateau_height", "heights", 0, 160, 4, 60, true);
+    public static final Option HILL_HEIGHT = new Option("hill_height", "heights", 0, 120, 1, 55, true);
+    public static final Option VOLCANO_HEIGHT = new Option("volcano_height", "heights", 0, 240, 4, 100, true);
+    public static final Option OCEAN_DEPTH = new Option("ocean_depth", "heights", 16, 112, 4, 72, true);
+
+    public static final Option RIVER_DENSITY = new Option("river_density", "rivers", 0.25, 3.0, 0.05, 1.0, false);
+    public static final Option RIVER_WIDTH = new Option("river_width", "rivers", 0.5, 4.0, 0.1, 1.5, false);
+    public static final Option TIDAL_REACH = new Option("tidal_reach", "rivers", 0, 16, 1, 4, true);
+
+    public static final Option TEMPERATURE_NORTH = new Option("temperature_north", "climate", -30, 40, 1, -9, true);
+    public static final Option TEMPERATURE_SOUTH = new Option("temperature_south", "climate", -30, 40, 1, 31, true);
+    public static final Option RAINFALL = new Option("rainfall", "climate", 0.25, 3.0, 0.05, 1.0, false);
+    public static final Option FOREST_COVER = new Option("forest_cover", "climate", 0.0, 2.0, 0.05, 1.0, false);
+
+    public static final List<Option> OPTIONS = List.of(
+            ENDLESS, WORLD_SIZE, LAND_FRACTION, CONTINENT_SCALE, MOUNTAIN_SCALE, DETAIL_SCALE,
+            MOUNTAIN_HEIGHT, BASE_HEIGHT, PLATEAU_HEIGHT, HILL_HEIGHT, VOLCANO_HEIGHT, OCEAN_DEPTH,
+            RIVER_DENSITY, RIVER_WIDTH, TIDAL_REACH,
+            TEMPERATURE_NORTH, TEMPERATURE_SOUTH, RAINFALL, FOREST_COVER);
+
+    public static final Codec<StrathfallOptions> CODEC = Codec.unboundedMap(Codec.STRING, Codec.DOUBLE)
+            .xmap(StrathfallOptions::new, StrathfallOptions::asMap);
+
+    public static final StrathfallOptions DEFAULT = new StrathfallOptions();
+
+    private final double[] values = new double[OPTIONS.size()];
+
+    public StrathfallOptions() {
+        for (int i = 0; i < values.length; i++) {
+            values[i] = OPTIONS.get(i).fallback;
+        }
+        // Both of these could be set when the game was started before they could be set on a screen, and still can.
+        set(RIVER_WIDTH, Double.parseDouble(System.getProperty("terraforged.riverWidth", "1.5")));
+        set(TIDAL_REACH, Double.parseDouble(System.getProperty("terraforged.tidalReach", "4")));
+        set(HILL_HEIGHT, Integer.getInteger("terraforged.hillHeight", 55));
+        if (Boolean.getBoolean("terraforged.endless")) {
+            set(ENDLESS, 1);
+            set(LAND_FRACTION, Double.parseDouble(System.getProperty("terraforged.land", Double.toString(ENDLESS_LAND))));
+        }
+    }
+
+    private StrathfallOptions(Map<String, Double> map) {
+        this();
+        for (int i = 0; i < values.length; i++) {
+            Double value = map.get(OPTIONS.get(i).key);
+            if (value != null) values[i] = OPTIONS.get(i).clamp(value);
+        }
+    }
+
+    public double get(Option option) {
+        return values[OPTIONS.indexOf(option)];
+    }
+
+    public StrathfallOptions set(Option option, double value) {
+        values[OPTIONS.indexOf(option)] = option.clamp(value);
+        return this;
+    }
+
+    public boolean endless() {
+        return get(ENDLESS) > 0.5;
+    }
+
+    public StrathfallOptions copy() {
+        var copy = new StrathfallOptions();
+        System.arraycopy(values, 0, copy.values, 0, values.length);
+        return copy;
+    }
+
+    /** Every option by its key, in the order they are listed. */
+    public Map<String, Double> asMap() {
+        var map = new LinkedHashMap<String, Double>();
+        for (int i = 0; i < values.length; i++) {
+            map.put(OPTIONS.get(i).key, values[i]);
+        }
+        return map;
+    }
+
+    /** The simulation's settings for a world of the given levels with these options. */
+    public Settings settings(TerrainLevels levels) {
+        var settings = new Settings();
+        settings.worldSize = (int) get(WORLD_SIZE);
+        // A cell of the simulated map is always 16 blocks, so a world of any size is worked in the same detail.
+        settings.mapResolution = settings.worldSize / CELL;
+        settings.landFraction = get(LAND_FRACTION);
+        settings.continentScale = get(CONTINENT_SCALE);
+        settings.mountainScale = get(MOUNTAIN_SCALE);
+        settings.detailScale = get(DETAIL_SCALE);
+
+        settings.seaLevel = levels.seaLevel;
+        settings.bottom = levels.minY;
+        settings.baseHeight = (int) get(BASE_HEIGHT);
+        settings.oceanDepth = Math.max(8, Math.min((int) get(OCEAN_DEPTH), levels.seaLevel - levels.minY - 8));
+        settings.maxHeight = Math.max(levels.seaLevel + settings.baseHeight + 32,
+                Math.min(levels.maxY - 24, levels.seaLevel + (int) get(MOUNTAIN_HEIGHT)));
+        settings.plateauHeight = (int) get(PLATEAU_HEIGHT);
+        settings.hillHeight = (int) get(HILL_HEIGHT);
+        settings.volcanoHeight = (int) get(VOLCANO_HEIGHT);
+
+        settings.riverDensity = get(RIVER_DENSITY);
+        settings.riverWidth = get(RIVER_WIDTH);
+        settings.tidalReach = get(TIDAL_REACH);
+
+        settings.temperatureNorth = get(TEMPERATURE_NORTH);
+        settings.temperatureSouth = get(TEMPERATURE_SOUTH);
+        settings.rainfall = get(RAINFALL);
+        settings.forestCover = get(FOREST_COVER);
+
+        // The game's own structures, caves and plants stand in for the simulation's.
+        settings.minorStructureSpacing = 0;
+        settings.structureSpacing = 0;
+        settings.settlementSpacing = 0;
+        settings.dungeonSpacing = 0;
+        settings.caveDensity = 0.0;
+        settings.caveEntranceSpacing = 0;
+        return settings;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof StrathfallOptions options && Arrays.equals(values, options.values);
+    }
+
+    @Override
+    public int hashCode() {
+        return Arrays.hashCode(values);
+    }
+}

@@ -30,6 +30,7 @@ import com.terraforged.mod.worldgen.biome.BiomeGenerator;
 import com.terraforged.mod.worldgen.biome.Source;
 import com.terraforged.mod.worldgen.noise.NoiseGenerator;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
+import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions;
 import com.terraforged.mod.worldgen.noise.ContinentMode;
 import com.terraforged.mod.worldgen.terrain.TerrainLevels;
 import net.minecraft.core.Registry;
@@ -49,17 +50,21 @@ public class GeneratorPreset {
     }
 
     public static Generator build(TerrainLevels levels, ContinentMode mode, RegistryAccess registries) {
+        return build(levels, mode, StrathfallOptions.DEFAULT, registries);
+    }
+
+    public static Generator build(TerrainLevels levels, ContinentMode mode, StrathfallOptions options, RegistryAccess registries) {
         var terrain = TerraForged.TERRAINS.entries(registries, TerrainNoise[]::new);
 
         var biomeGenerator = new BiomeGenerator(registries);
         // The simulated worlds are eroded as they are built, so they take no erosion pass per chunk.
         var noiseGenerator = mode == ContinentMode.STRATHFALL
-                ? new StrathfallNoise(levels)
+                ? new StrathfallNoise(levels, options)
                 : new NoiseGenerator(levels, terrain, mode).withErosion();
         var biomeSource = new Source(noiseGenerator, registries);
         var vanillaGen = getVanillaGen(biomeSource, registries);
 
-        return new Generator(levels, mode, vanillaGen, biomeSource, biomeGenerator, noiseGenerator);
+        return new Generator(levels, mode, options, vanillaGen, biomeSource, biomeGenerator, noiseGenerator);
     }
 
     public static LevelStem getDefault(RegistryAccess registries) {
