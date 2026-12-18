@@ -26,14 +26,42 @@ package com.terraforged.mod.platform.neoforge;
 
 import com.terraforged.mod.lifecycle.ClientSetup;
 import com.terraforged.mod.lifecycle.Stage;
+import com.terraforged.mod.compat.voxy.FarTerrain;
+import net.neoforged.fml.ModLoadingContext;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.gui.ConfigurationScreen;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 public class TFClient extends Stage {
     public static final TFClient STAGE = new TFClient();
 
+    private static final ModConfigSpec SPEC;
+    private static final ModConfigSpec.IntValue FAR_TERRAIN;
+    private static volatile boolean loaded;
+
+    static {
+        var builder = new ModConfigSpec.Builder();
+        FAR_TERRAIN = builder
+                .comment("How many blocks out from the player the ground is shown from far off when Voxy is installed. 0 turns it off.")
+                .translation("terraforged.configuration.farTerrainDistance")
+                .defineInRange("farTerrainDistance", FarTerrain.DEFAULT_DISTANCE, 0, FarTerrain.MAX_DISTANCE);
+        SPEC = builder.build();
+    }
+
     @Override
     protected void doInit() {
         TFMain.EVENT_BUS.addListener(this::onClientInit);
+
+        // The player's own options, kept apart from any world and shown on the mod's entry in the list of mods.
+        var container = ModLoadingContext.get().getActiveContainer();
+        container.registerConfig(ModConfig.Type.CLIENT, SPEC);
+        container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+        TFMain.EVENT_BUS.addListener((ModConfigEvent.Loading event) -> loaded = event.getConfig().getSpec() == SPEC || loaded);
+        TFMain.EVENT_BUS.addListener((ModConfigEvent.Unloading event) -> loaded = event.getConfig().getSpec() != SPEC && loaded);
+        FarTerrain.distance = () -> loaded ? FAR_TERRAIN.getAsInt() : FarTerrain.DEFAULT_DISTANCE;
     }
 
     void onClientInit(FMLClientSetupEvent event) {
