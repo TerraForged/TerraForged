@@ -15,6 +15,8 @@ public final class Grid {
     public final double dx;
     public final float[] h;
     public final boolean[] ocean;
+    /** Land that is an island volcano's cone or lava shelf, standing where the continents leave sea; null if none was looked for. */
+    public boolean[] isle;
     /** Land whose height is given from outside and never changes: where the window meets what lies beyond it. */
     public final boolean[] pin;
     /** Catchment in blocks squared that drains into a pinned node from beyond the window. */
