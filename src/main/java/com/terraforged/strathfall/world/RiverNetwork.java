@@ -1317,6 +1317,7 @@ public final class RiverNetwork {
         double nearFall = 0.0;
         double nearestBank = Double.MAX_VALUE;
         double lean = Double.NaN;
+        double deepest = Double.MAX_VALUE;
         final double drowned = out.lakeWeight > LAKE_SHORE ? out.lakeLevel + 0.01 : -1e9;
 
         for (int b = bucketStart[bucket]; b < bucketStart[bucket + 1]; b++) {
@@ -1371,6 +1372,10 @@ public final class RiverNetwork {
                 out.inset = Math.max(out.inset, -outside);
 
                 final double relative = Math.min(1.0, distance / halfWidth);
+                // Where channels meet, the bed is the deepest that any of them makes it. Were it the bed of the
+                // one that owns the water, a stream would carry its own shallow bed and the rise to its banks out
+                // over the floor of the river it joins, as a trough between two ridges under the water.
+                deepest = Math.min(deepest, level - 1.0 - depth(halfWidth) * Math.pow(1.0 - relative * relative, 0.8));
                 if (relative < nearest) {
                     final double length = Math.sqrt(lengthSq);
                     final double fromFoot = plunge[s] > 0f ? t * length : Double.MAX_VALUE;
@@ -1519,6 +1524,7 @@ public final class RiverNetwork {
         }
 
         if (out.channel) {
+            out.bed = Math.min(out.bed, deepest);
             out.fall = Math.max(out.fall, nearFall);
         }
     }
