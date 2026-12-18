@@ -87,12 +87,21 @@ public final class StrathfallOptions {
     /** Blocks across the squares of ground that each hold at most one way down into the caves. */
     public static final Option CAVE_ENTRANCES = new Option("cave_entrances", "caves", 64, 400, 4, 100, true);
 
+    /**
+     * How the common country is split between TerraForged's own choice of biomes and the biomes of mods: nothing
+     * keeps mods' biomes out, a half gives each of them the weight of one of ours, one prefers them wherever they fit.
+     */
+    public static final Option MODDED_BIOMES = new Option("modded_biomes", "biomes", 0.0, 1.0, 0.05, 0.5, false);
+    /** The share of biome cells given to rare biomes, which all the rare biomes that fit a place share out. */
+    public static final Option RARE_BIOMES = new Option("rare_biomes", "biomes", 0.0, 0.15, 0.01, 0.05, false);
+
     public static final List<Option> OPTIONS = List.of(
             ENDLESS, WORLD_SIZE, LAND_FRACTION, CONTINENT_SCALE, MOUNTAIN_SCALE, DETAIL_SCALE,
             MOUNTAIN_HEIGHT, MOUNTAIN_STEEPNESS, BASE_HEIGHT, PLATEAU_HEIGHT, HILL_HEIGHT, HILL_SHARE, PLAIN_HILLS, PLAIN_HILL_SHARE, EROSION, VOLCANO_HEIGHT, OCEAN_DEPTH,
             RIVER_DENSITY, RIVER_WIDTH, TIDAL_REACH,
             TEMPERATURE_NORTH, TEMPERATURE_SOUTH, CLIMATE_WANDER, RAINFALL, FOREST_COVER,
-            CAVE_DENSITY, CAVE_ENTRANCES);
+            CAVE_DENSITY, CAVE_ENTRANCES,
+            MODDED_BIOMES, RARE_BIOMES);
 
     public static final Codec<StrathfallOptions> CODEC = Codec.unboundedMap(Codec.STRING, Codec.DOUBLE)
             .xmap(StrathfallOptions::new, StrathfallOptions::asMap);

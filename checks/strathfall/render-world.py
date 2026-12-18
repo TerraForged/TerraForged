@@ -64,8 +64,13 @@ BIOMES = {
     "eroded_badlands": (220, 120, 60), "wooded_badlands": (170, 110, 70), "savanna": (190, 180, 90),
     "savanna_plateau": (170, 165, 100), "tundra": (160, 150, 110), "marsh": (90, 140, 120),
     "cold_marsh": (120, 150, 150), "steppe": (200, 195, 120), "scrubland": (170, 150, 90),
-    "volcanic_wastes": (70, 60, 65),
+    "volcanic_wastes": (70, 60, 65), "old_growth_birch_forest": (143, 190, 104),
 }
+# The biomes of mods are drawn in these, in the order of their names, so that they stand out from ours.
+LOUD = [(255, 45, 85), (255, 149, 0), (255, 230, 0), (0, 229, 255), (191, 90, 242), (255, 102, 196), (0, 255, 136),
+        (255, 59, 0), (125, 92, 255), (198, 255, 0), (0, 162, 255), (255, 0, 144), (255, 179, 167), (138, 255, 193),
+        (208, 160, 255), (255, 243, 176), (64, 255, 208), (255, 122, 122), (150, 60, 20), (20, 110, 110),
+        (120, 0, 80), (0, 60, 200), (200, 200, 0), (90, 255, 255)]
 
 
 def biomes(chunk, top):
@@ -179,14 +184,19 @@ def main():
         counts = {}
         drawn = Image.new("RGB", (width, height), (20, 20, 24))
         marks = drawn.load()
+        foreign = sorted({name for names in named.values() for name in names
+                          if name is not None and name.split(":", 1)[0] not in ("minecraft", "terraforged")})
+        colours = dict(BIOMES)
+        for i, name in enumerate(foreign):
+            colours[name] = LOUD[i % len(LOUD)]
         for (cx, cz), names in named.items():
             for column, name in enumerate(names):
                 if name is None:
                     continue
                 px, pz = (cx - min_x) * 16 + column % 16, (cz - min_z) * 16 + column // 16
-                short = name.split(":", 1)[1]
+                short = name if name in colours else name.split(":", 1)[1]
                 counts[short] = counts.get(short, 0) + 1
-                rgb = BIOMES.get(short, (255, 0, 255))
+                rgb = colours.get(short, (255, 0, 255))
                 y = heights[(px, pz)][1]
                 north = heights.get((px, pz - 1))
                 west = heights.get((px - 1, pz))
@@ -196,7 +206,7 @@ def main():
         drawn.save(sys.argv[3])
         total = sum(counts.values())
         for short, count in sorted(counts.items(), key=lambda item: -item[1]):
-            print("%-28s %5.1f%%  #%02x%02x%02x" % ((short, 100.0 * count / total) + BIOMES.get(short, (255, 0, 255))))
+            print("%-28s %5.1f%%  #%02x%02x%02x" % ((short, 100.0 * count / total) + colours.get(short, (255, 0, 255))))
 
     scale = max(1, 1536 // max(width, height))
     image.resize((width * scale, height * scale), Image.NEAREST).save(out)
