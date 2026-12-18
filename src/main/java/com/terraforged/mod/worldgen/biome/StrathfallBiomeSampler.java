@@ -18,6 +18,13 @@ import net.minecraft.world.level.biome.Biome;
 public class StrathfallBiomeSampler extends BiomeSampler {
     private final StrathfallNoise noise;
     private final float relief;
+    /**
+     * The biomes of every kind of country, and their holders by the table's numbers. Made at the first asking and
+     * not with the sampler, which the game makes before it has given the biomes their tags.
+     */
+    private volatile Baked baked;
+
+    private record Baked(StrathfallBiomeTable table, Holder<Biome>[] holders) {}
 
     public StrathfallBiomeSampler(StrathfallNoise noise, BiomeMapManager biomeMapManager) {
         super(noise, biomeMapManager);
@@ -34,7 +41,42 @@ public class StrathfallBiomeSampler extends BiomeSampler {
         var sample = localSample.get().reset();
         fill(seed, x, z, plan, index, sample);
 
-        return biomeMapManager.get(StrathfallBiomes.pick(plan, index, sample.biomeNoise, levels().seaLevel, relief));
+        return pick(plan, index, sample.biomeNoise);
+    }
+
+    private Holder<Biome> pick(ChunkPlan plan, int index, float choice) {
+        var baked = this.baked;
+        if (baked == null) baked = bake();
+
+        int seaLevel = levels().seaLevel;
+        var habitat = Habitat.VALUES[plan.habitat[index]];
+        boolean sea = StrathfallBiomes.sea(plan, index, seaLevel);
+        boolean deep = sea && (habitat == Habitat.OPEN_OCEAN || seaLevel - plan.ground[index] > StrathfallBiomes.DEEP_SEA);
+        boolean water = plan.water[index] != com.terraforged.strathfall.world.Terrain.NO_WATER;
+
+        int biome = baked.table.pick(
+                StrathfallBiomeTable.zone(habitat, water, sea, deep),
+                StrathfallBiomeTable.sub(plan.form[index], StrathfallBiomes.stony(plan.top[index])),
+                plan.temperature[index], plan.moisture[index], (plan.ground[index] - seaLevel) / relief, choice);
+        return baked.holders[biome];
+    }
+
+    /** Works the table out from the biomes the game holds, and says in the log where each biome of a mod went. */
+    @SuppressWarnings("unchecked")
+    private synchronized Baked bake() {
+        if (baked != null) return baked;
+
+        var options = noise.getOptions();
+        var registry = biomeMapManager.getBiomes();
+        var built = StrathfallBiomeReport.build(registry,
+                (float) options.get(com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions.MODDED_BIOMES),
+                (float) options.get(com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions.RARE_BIOMES));
+
+        var holders = new Holder[built.biomes().size()];
+        for (int i = 0; i < holders.length; i++) {
+            holders[i] = registry.getHolderOrThrow(built.biomes().get(i));
+        }
+        return baked = new Baked(built, holders);
     }
 
     /**
@@ -45,7 +87,7 @@ public class StrathfallBiomeSampler extends BiomeSampler {
         var sample = localSample.get().reset();
         fill(seed, x, z, plan, index, sample);
 
-        return biomeMapManager.get(StrathfallBiomes.pick(plan, index, sample.biomeNoise, levels().seaLevel, relief));
+        return pick(plan, index, sample.biomeNoise);
     }
 
     @Override

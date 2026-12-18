@@ -139,7 +139,12 @@ public final class BlockRender {
     }
 
     /** A stand-in for the biome cells: squares 256 blocks across, each with one draw. */
-    private static float cell(final int x, final int z) {
+    /** The colour a biome of the game or of TerraForged is drawn in. */
+    static int color(final String name) {
+        return BIOMES.getOrDefault(name, 0xff00ff);
+    }
+
+    static float cell(final int x, final int z) {
         int hash = (x >> 8) * 73428767 ^ (z >> 8) * 912931;
         hash = (hash ^ (hash >>> 15)) * 0x2c1b3c6d;
         hash ^= hash >>> 12;

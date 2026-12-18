@@ -39,19 +39,33 @@ public interface StrathfallBiomes {
 
     /**
      * The biome of one column of a plan, given the share in [0, 1) its biome cell drew, the sea's level and the
-     * blocks between it and the highest peaks.
+     * blocks between it and the highest peaks, by the rules written here alone. The game asks
+     * {@link StrathfallBiomeTable}, which holds these rules worked out beforehand together with the biomes of mods.
      */
     static ResourceKey<Biome> pick(ChunkPlan plan, int index, float choice, int seaLevel, float relief) {
+        boolean sea = sea(plan, index, seaLevel);
         var habitat = Habitat.VALUES[plan.habitat[index]];
-        float temperature = plan.temperature[index];
-        float moisture = plan.moisture[index];
-        byte form = plan.form[index];
-        float height = (plan.ground[index] - seaLevel) / relief;
-        boolean water = plan.water[index] != com.terraforged.strathfall.world.Terrain.NO_WATER;
+        return pick(habitat, plan.temperature[index], plan.moisture[index], plan.form[index],
+                (plan.ground[index] - seaLevel) / relief,
+                plan.water[index] != com.terraforged.strathfall.world.Terrain.NO_WATER, sea,
+                sea && (habitat == Habitat.OPEN_OCEAN || seaLevel - plan.ground[index] > DEEP_SEA),
+                stony(plan.top[index]), choice);
+    }
 
+    /**
+     * The rules themselves, for a column of the given kind of country.
+     *
+     * @param height the column's height over the sea as a share of the height of the highest peaks
+     * @param water  whether water stands or runs on the column
+     * @param sea    whether that water is the sea's own, and {@code deep} whether it is the deep sea
+     * @param stony  whether the ground is rock, scree, gravel or pebbles
+     * @param choice the share in [0, 1) the column's biome cell drew
+     */
+    static ResourceKey<Biome> pick(Habitat habitat, float temperature, float moisture, byte form, float height,
+                                   boolean water, boolean sea, boolean deep, boolean stony, float choice) {
         // Everything under the sea's own water is ocean, whatever lies on it: pack ice is a glacier to the planner.
-        if (sea(plan, index, seaLevel)) {
-            if (habitat == Habitat.OPEN_OCEAN || seaLevel - plan.ground[index] > DEEP_SEA) {
+        if (sea) {
+            if (deep) {
                 if (temperature < -4F) return Biomes.DEEP_FROZEN_OCEAN;
                 if (temperature < 6F) return Biomes.DEEP_COLD_OCEAN;
                 if (temperature < 18F) return Biomes.DEEP_OCEAN;
@@ -72,7 +86,7 @@ public interface StrathfallBiomes {
         switch (habitat) {
             case SHORE, ISLAND_SHORE:
                 if (temperature < -2F) return Biomes.SNOWY_BEACH;
-                return stony(plan.top[index]) ? Biomes.STONY_SHORE : Biomes.BEACH;
+                return stony ? Biomes.STONY_SHORE : Biomes.BEACH;
             case GLACIER:
                 return height > 0.3F ? Biomes.FROZEN_PEAKS : choice > 0.94F ? Biomes.ICE_SPIKES : Biomes.SNOWY_PLAINS;
             case MOUNTAIN:
@@ -125,7 +139,7 @@ public interface StrathfallBiomes {
         }
     }
 
-    private static boolean stony(byte top) {
+    static boolean stony(byte top) {
         var soil = Soil.VALUES[top];
         return soil == Soil.ROCK || soil == Soil.SCREE || soil == Soil.GRAVEL || soil == Soil.PEBBLES;
     }
