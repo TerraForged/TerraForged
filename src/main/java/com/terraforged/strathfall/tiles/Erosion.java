@@ -329,8 +329,11 @@ public final class Erosion {
     /** The simulated height that comes out as a given height in blocks at a node; the inverse of {@link #blocks}. */
     public double unblocks(final double blocks, final double from, final double coast, final double tableWeight,
                            final double highest, final double summit) {
-        double low = from;
+        double low = Math.min(from, 0.0);
         double high = Math.max(from, summit) * 1.5 + 1.0;
+        if (from > 0.0 && blocks(from, coast, tableWeight, highest, summit) < blocks) {
+            low = from;
+        }
         for (int step = 0; step < 40; step++) {
             final double middle = (low + high) * 0.5;
             if (blocks(middle, coast, tableWeight, highest, summit) < blocks) {

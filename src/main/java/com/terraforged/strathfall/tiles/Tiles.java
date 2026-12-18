@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import com.terraforged.strathfall.world.MacroMap;
 import com.terraforged.strathfall.world.Noise;
+import java.util.stream.IntStream;
+import com.terraforged.strathfall.world.Climate;
 import java.util.Arrays;
 
 /**
@@ -232,6 +234,81 @@ public final class Tiles {
     }
 
     /**
+     * Carves the troughs of vanished glaciers into a tile's level 1 window, as the finite simulation does on its
+     * finished map: ice gathers on cold high ground and runs down the drainage, and where enough has gathered it
+     * presses a U-shaped cross-section into the ground. It is done here, in simulated heights, so that the finer
+     * work and the drainage are made over the troughs. Returns how strongly ice shaped each node.
+     */
+    private float[] glaciate(final Grid grid) {
+        final Calibration cal = calibration;
+        final int nx = grid.nx;
+        final int count = nx * grid.nz;
+        final float[] blocks = blocks(grid, cal);
+        final float[] ice = new float[count];
+        final float[] shaped = new float[count];
+        final float[] temperature = new float[count];
+        final Settings climate = erosion.settings.copy();
+        climate.climateSpan = climate.worldSize;
+        final double relief = climate.relief();
+        final float cellArea = (float) (grid.dx * grid.dx);
+
+        erosion.route(grid);
+        Erosion.order(grid);
+
+        IntStream.range(0, grid.nz).parallel().forEach(j -> {
+            for (int i = 0; i < nx; i++) {
+                final int index = j * nx + i;
+                if (grid.ocean[index]) continue;
+
+                temperature[index] = (float) Climate.temperature(climate, erosion.seed, grid.x(i), grid.z(j), blocks[index]);
+                if (temperature[index] < 2.0 && blocks[index] > relief * 0.2) {
+                    ice[index] = cellArea;
+                }
+            }
+        });
+
+        for (int s = grid.stack.length - 1; s >= 0; s--) {
+            final int index = grid.stack[s];
+            final int receiver = grid.rcv[index];
+            if (receiver >= 0 && temperature[index] < 6.0) {
+                ice[receiver] += ice[index];
+            }
+        }
+
+        final float[] carved = blocks.clone();
+        final double wall = relief * 0.42;
+        for (int index = 0; index < count; index++) {
+            if (grid.ocean[index] || ice[index] < 3.0e4 || temperature[index] >= 6.0 || blocks[index] < relief * 0.07) continue;
+
+            final double halfWidth = Noise.clamp(30.0 + 0.09 * Math.sqrt(ice[index]), 36.0, 112.0) / grid.dx;
+            final int reach = (int) Math.ceil(halfWidth * 1.15);
+            final int i = index % nx;
+            final int j = index / nx;
+            for (int dj = -reach; dj <= reach; dj++) {
+                for (int di = -reach; di <= reach; di++) {
+                    if (!grid.holds(i + di, j + dj)) continue;
+
+                    final int neighbour = (j + dj) * nx + i + di;
+                    final double across = Math.sqrt(di * di + dj * dj) / halfWidth;
+                    if (grid.ocean[neighbour] || grid.pin[neighbour] || across > 1.15) continue;
+
+                    carved[neighbour] = Math.min(carved[neighbour], (float) (blocks[index] + wall * Math.pow(across, 4.5)));
+                    shaped[neighbour] = Math.max(shaped[neighbour], (float) (1.0 - Noise.smoothstep(0.8, 1.15, across)));
+                }
+            }
+        }
+
+        IntStream.range(0, count).parallel().forEach(index -> {
+            if (carved[index] < blocks[index] - 0.01f) {
+                grid.h[index] = (float) erosion.unblocks(carved[index], 0.0, grid.coast[index], grid.table[index],
+                        cal.highest, cal.summit);
+            }
+        });
+
+        return shaped;
+    }
+
+    /**
      * Raises the cones of the volcanoes over a tile's level 1 window, in its simulated heights, so that the finer
      * work and the drainage are done over them like any other ground. A cone is built where the finite simulation
      * would build it: where there is room for it under the highest summits. Returns those centred in the tile.
@@ -363,6 +440,8 @@ public final class Tiles {
         public float[] wet;
         /** Moisture on the same grid, ranked; heat has not dried it yet. */
         public float[] moist;
+        /** How strongly ice shaped each node of {@link #grid}, in [0, 1]. */
+        public float[] glacial;
         /** The volcanoes built with their centres in this tile. */
         public List<MacroMap.Volcano> volcanoes = List.of();
         /** The window in blocks, every node with a way down. */
@@ -380,6 +459,7 @@ public final class Tiles {
         final Raw raw = nested(tx, tz, calibration.summit * erosion.tableShare(), 1);
         final Coarse coarse = new Coarse(tx, tz);
         coarse.grid = raw.levels[1];
+        coarse.glacial = glaciate(coarse.grid);
         coarse.volcanoes = erupt(coarse.grid, tx, tz);
         coarse.floor = erosion.floor(coarse.grid, calibration.highest, calibration.summit);
         coarse.rainGrid = raw.levels[2];
@@ -569,6 +649,16 @@ public final class Tiles {
 
         final Piece piece = new Piece(grid, rain, Erosion.discharge(grid, rain));
         piece.moisture = moisture;
+        piece.glacial = new float[grid.h.length];
+        for (int j = 0; j < grid.nz; j++) {
+            for (int i = 0; i < grid.nx; i++) {
+                final double gi = (grid.i0 + i + 0.5) * 0.5 - 0.5;
+                final double gj = (grid.j0 + j + 0.5) * 0.5 - 0.5;
+                if (coarse.grid.holds((int) Math.floor(gi) - coarse.grid.i0, (int) Math.floor(gj) - coarse.grid.j0)) {
+                    piece.glacial[j * grid.nx + i] = (float) coarse.grid.sample(coarse.glacial, gi, gj);
+                }
+            }
+        }
         piece.stranded = stranded;
         piece.raw = simulated;
 
@@ -587,6 +677,8 @@ public final class Tiles {
         public final float[] discharge;
         /** For a patch: moisture for what grows, before heat dries it. */
         public float[] moisture;
+        /** For a patch: how strongly ice shaped each node. */
+        public float[] glacial;
         /** Nodes the tiles send water in by that could not be given a way down. */
         public int stranded;
         /** The seam's heights as simulated, before they were turned into blocks. */
