@@ -6,7 +6,6 @@ import com.terraforged.mod.worldgen.Seeds;
 import com.terraforged.mod.worldgen.biome.Source;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomeSampler;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
-import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
@@ -39,7 +38,18 @@ public final class FarTerrain {
     private static final int TICKS = 5;
     private static final int SAVE_TICKS = 600;
 
+    /** The most that the distance can be set to, in blocks, and what it is until the player sets it. */
+    public static final int MAX_DISTANCE = 16384;
+    public static final int DEFAULT_DISTANCE = 4096;
+
+    /**
+     * How many blocks out from the player the ground is shown, which is the player's to set and not the world's:
+     * it is asked for again and again, so a change takes hold in a world that is open. Nothing turns the work off.
+     */
+    public static volatile java.util.function.IntSupplier distance = () -> DEFAULT_DISTANCE;
+
     private static Session session;
+    private static int refusedRadius;
     private static Level refused;
     private static int ticks;
 
@@ -62,13 +72,15 @@ public final class FarTerrain {
      * one whose generator and saved chunks are read.
      */
     public static void drive(Level level, ServerLevel serverLevel, int playerX, int playerZ, int viewChunks) {
-        if (session != null && session.level != level) close();
+        int radius = Math.max(0, Math.min(MAX_DISTANCE, distance.getAsInt()));
+        if (session != null && (session.level != level || session.radius != radius)) close();
         if (session == null) {
-            if (refused == level) return;
+            if (refused == level && refusedRadius == radius) return;
 
-            session = Session.open(level, serverLevel, serverLevel.getServer().getWorldPath(LevelResource.ROOT));
+            session = Session.open(level, serverLevel, serverLevel.getServer().getWorldPath(LevelResource.ROOT), radius);
             if (session == null) {
                 refused = level;
+                refusedRadius = radius;
                 return;
             }
         }
@@ -143,13 +155,12 @@ public final class FarTerrain {
             this.limit = threads * 256;
         }
 
-        static Session open(Level level, ServerLevel serverLevel, java.nio.file.Path root) {
+        static Session open(Level level, ServerLevel serverLevel, java.nio.file.Path root, int radius) {
             var generator = GeneratorPreset.getGenerator(serverLevel);
             if (generator == null || !(generator.getNoiseGenerator() instanceof StrathfallNoise noise)) return null;
             if (!(generator.getBiomeSource() instanceof Source source)) return null;
             if (!(source.getBiomeSampler() instanceof StrathfallBiomeSampler sampler)) return null;
 
-            int radius = (int) generator.getStrathfallOptions().get(StrathfallOptions.FAR_TERRAIN);
             if (radius <= 0) return null;
 
             TerraForged.LOG.info("Making distant ground for Voxy out to {} blocks", radius);
