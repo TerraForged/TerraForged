@@ -175,6 +175,8 @@ public final class RegionRender {
         int rivers = 0;
         int riversAgree = 0;
         int over = 0;
+        int icy = 0;
+        int icyAgree = 0;
         for (int z = 0; z < across; z++) {
             for (int x = 0; x + 1 < across; x++) {
                 for (int side = 0; side < 2; side++) {
@@ -199,6 +201,10 @@ public final class RegionRender {
                                         own.lake, other.lake, own.river, other.river, own.water, other.water);
                             }
                             count++;
+                            if (own.ice > 0.0 || other.ice > 0.0) {
+                                icy++;
+                                icyAgree += Math.abs(own.ice - other.ice) <= 1.0 ? 1 : 0;
+                            }
                             if (own.river || other.river) {
                                 rivers++;
                                 riversAgree += own.river && other.river ? 1 : 0;
@@ -208,8 +214,8 @@ public final class RegionRender {
                 }
             }
         }
-        System.out.printf("columns beside window borders, own window against the neighbour's margin: %d columns, mean difference %.3f blocks, max %.1f, %d over one block; river columns %d, in both %d%n",
-                count, sum / Math.max(1, count), worst, over, rivers, riversAgree);
+        System.out.printf("columns beside window borders, own window against the neighbour's margin: %d columns, mean difference %.3f blocks, max %.1f, %d over one block; river columns %d, in both %d; glacier columns %d, same ice within a block %d%n",
+                count, sum / Math.max(1, count), worst, over, rivers, riversAgree, icy, icyAgree);
     }
 
     private static int mix(final int a, final int b, final double t) {

@@ -38,6 +38,8 @@ public final class Regions {
     private final Map<Long, Tiles.Piece> patches = lru(PATCHES);
     private final Map<Long, float[]> waters = lru(PATCHES);
     private final Map<Long, float[]> firstWaters = lru(PATCHES);
+    private final Map<Long, float[]> ices = lru(PATCHES);
+    private final Map<Long, float[]> firstIces = lru(PATCHES);
     private final Map<Long, Tiles.Coarse> coarse = lru(TILES);
     private final Map<Long, Tiles.Tile> joinable = lru(TILES);
     private final Map<String, Tiles.Piece> seams = lru(SEAMS);
@@ -120,6 +122,23 @@ public final class Regions {
         return water(px, pz, true);
     }
 
+    private float[] ice(final int px, final int pz, final boolean second) {
+        final Map<Long, float[]> cache = second ? ices : firstIces;
+        float[] ice = cache.get(key(px, pz));
+        if (ice == null) {
+            final Tiles.Piece[] around = new Tiles.Piece[9];
+            final float[][] sent = new float[9][];
+            for (int k = 0; k < 9; k++) {
+                around[k] = patch(px + k % 3 - 1, pz + k / 3 - 1);
+                sent[k] = k == 4 ? null : second ? ice(px + k % 3 - 1, pz + k / 3 - 1, false) : around[k].ice;
+            }
+            ice = tiles.ice(around, sent);
+            cache.put(key(px, pz), ice);
+        }
+
+        return ice;
+    }
+
     private float[] water(final int px, final int pz, final boolean second) {
         final Map<Long, float[]> cache = second ? waters : firstWaters;
         float[] water = cache.get(key(px, pz));
@@ -178,6 +197,7 @@ public final class Regions {
         final float[] discharge = new float[n * n];
         final float[] moisture = new float[n * n];
         final float[] glacial = new float[n * n];
+        final float[] ice = new float[n * n];
         final int[] receiver = new int[n * n];
         Arrays.fill(receiver, MacroBuilder.UNROUTED);
 
@@ -186,6 +206,7 @@ public final class Regions {
             for (int px = Math.floorDiv(i0, size); px <= Math.floorDiv(i0 + n - 1, size); px++) {
                 final Tiles.Piece piece = patch(px, pz);
                 final float[] water = water(px, pz);
+                final float[] flow = ice(px, pz, true);
 
                 final Grid grid = piece.grid;
                 for (int j = 0; j < grid.nz; j++) {
@@ -206,6 +227,7 @@ public final class Regions {
                         downs[to] = grid.downs[from];
                         rain[to] = piece.rain[from];
                         discharge[to] = water[from];
+                        ice[to] = flow[from];
                         moisture[to] = piece.moisture[from];
                         glacial[to] = piece.glacial[from];
 
@@ -292,9 +314,12 @@ public final class Regions {
             }
         }
 
-        return MacroBuilder.assemble(seed, settings(wx, wz), settings, tiles.erosion.tectonics, height, ocean, coast,
+        final MacroMap map = MacroBuilder.assemble(seed, settings(wx, wz), settings, tiles.erosion.tectonics, height, ocean, coast,
                 table, hills, downs, receiver, rain, moisture, discharge, volcanoes, glacial,
                 new MacroBuilder.SeaPlan(seamounts, canyons, trenches), isle, basalt);
+        map.ice = ice;
+
+        return map;
     }
 
     /** A window's world: its map with rivers, terrain and a planner over it. */
