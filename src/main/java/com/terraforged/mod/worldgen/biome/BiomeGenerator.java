@@ -51,6 +51,11 @@ public class BiomeGenerator {
         this.noiseCaveGenerator = new NoiseCaveGenerator(access);
     }
 
+    /** What a biome grows, and how the mod sets it out, as the chunks of a world are given it. */
+    public com.terraforged.mod.worldgen.biome.vegetation.BiomeVegetation getVegetation(net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> biome) {
+        return featureDecorator.getVegetationManager().getVegetation(biome);
+    }
+
     public BiomeGenerator(BiomeGenerator other) {
         this.surfaceDecorator = other.surfaceDecorator;
         this.featureDecorator = other.featureDecorator;
