@@ -4,6 +4,7 @@ import com.terraforged.strathfall.world.Settings;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.terraforged.strathfall.world.MacroBuilder;
 import com.terraforged.strathfall.world.MacroMap;
 import com.terraforged.strathfall.world.Noise;
 import java.util.stream.IntStream;
@@ -444,6 +445,8 @@ public final class Tiles {
         public float[] glacial;
         /** The volcanoes built with their centres in this tile. */
         public List<MacroMap.Volcano> volcanoes = List.of();
+        /** The seamount chains that start in this tile and the canyons that head in it. */
+        public MacroBuilder.SeaPlan sea = MacroBuilder.SeaPlan.NONE;
         /** The window in blocks, every node with a way down. */
         public Grid floor;
         public long millis;
@@ -465,9 +468,33 @@ public final class Tiles {
         coarse.rainGrid = raw.levels[2];
         coarse.wet = erosion.precipitation(raw.levels[2], blocks(raw.levels[2], calibration));
         coarse.moist = moisture(raw.levels[2], coarse.wet, calibration);
+        coarse.sea = sea(coarse);
         coarse.millis = (System.nanoTime() - start) / 1_000_000;
 
         return coarse;
+    }
+
+    /**
+     * The tile's seamounts and canyons, planned on its level 1 as it stands before any seam is made. A canyon
+     * heads off a river mouth of this level, which the finer ground may move a little.
+     */
+    private MacroBuilder.SeaPlan sea(final Coarse coarse) {
+        final Grid grid = coarse.floor;
+        final Grid rainGrid = coarse.rainGrid;
+        final float[] rain = new float[grid.h.length];
+        for (int j = 0; j < grid.nz; j++) {
+            for (int i = 0; i < grid.nx; i++) {
+                final double fallen = rainGrid.sample(coarse.wet, (grid.i0 + i + 0.5) * 0.5 - 0.5, (grid.j0 + j + 0.5) * 0.5 - 0.5);
+                rain[j * grid.nx + i] = (float) erosion.ranked(calibration.rank(fallen));
+            }
+        }
+
+        final double tile = size * erosion.cell(0);
+
+        return MacroBuilder.planSea(erosion.seed, erosion.settings, erosion.tectonics, grid.nx, grid.dx,
+                (grid.i0 + grid.nx * 0.5) * grid.dx, (grid.j0 + grid.nz * 0.5) * grid.dx, tile,
+                Noise.hash(erosion.seed + 505, coarse.tx, coarse.tz), grid.ocean, coarse.grid.coast,
+                Erosion.discharge(grid, rain));
     }
 
     /**

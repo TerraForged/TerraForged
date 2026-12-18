@@ -193,6 +193,8 @@ final class Seafloor {
     private static final double TRENCH_FLOOR = 14.0;
     /** The highest a seamount's summit or a trench's outer rise may stand, relative to the sea. */
     private static final double HIGHEST = -YOUNG_SUMMIT_MIN;
+    /** In a tile of an endless world, no canyon heads this near the tile's border, where the coast is remade. */
+    private static final double SEAM_CLEAR = 640.0;
 
     private final int seed;
     private final Settings settings;
@@ -201,6 +203,15 @@ final class Seafloor {
     private final double dx;
     /** Half the world's width, from its centre to its edge. */
     private final double half;
+    /** Where the middle of the grid lies in the world: the origin, unless the grid is a piece of an endless world. */
+    private final double cx;
+    private final double cz;
+    /**
+     * Blocks across the middle of the grid that seamount chains start in and canyons head in, or zero for all of
+     * it: set for a tile of an endless world, whose margin belongs to its neighbours.
+     */
+    private final double core;
+    private final int chainSeed;
     private final float[] h;
     private final boolean[] ocean;
     /** Distance offshore in blocks: positive at sea, negative on land. */
@@ -223,6 +234,20 @@ final class Seafloor {
 
     Seafloor(final int seed, final Settings settings, final Tectonics tectonics, final int n, final double dx,
              final float[] h, final boolean[] ocean, final float[] coast) {
+        this(seed, settings, tectonics, n, dx, h, ocean, coast, 0.0, 0.0, 0.0, seed);
+    }
+
+    /**
+     * A piece of an endless world, with its middle at {@code cx, cz}. {@code settings} are the whole world's, for
+     * the widths they give the shelf and slope.
+     */
+    Seafloor(final int seed, final Settings settings, final Tectonics tectonics, final int n, final double dx,
+             final float[] h, final boolean[] ocean, final float[] coast, final double cx, final double cz,
+             final double core, final int chainSeed) {
+        this.cx = cx;
+        this.cz = cz;
+        this.core = core;
+        this.chainSeed = chainSeed;
         this.seed = seed;
         this.settings = settings;
         this.tectonics = tectonics;
@@ -289,6 +314,57 @@ final class Seafloor {
         final double oceanDepth = settings.oceanDepth;
         final double trenchDepth = Math.min(oceanDepth * TRENCH_DEPTH,
                 settings.seaLevel - settings.bottom - TRENCH_FLOOR);
+        final float[] plain = h.clone();
+        final double marginReach = margins(volcanoes, relief);
+
+        // 2. Trenches cut the floor; 3. seamount chains raise it clear of them; 4. the bowls left are filled to
+        // near their sills; 5. canyons cut the filled floor.
+        for (final List<double[]> arc : arcs) {
+            trench(arc, -trenchDepth);
+        }
+        seamountChains(scale, oceanDepth);
+        fill(plain, marginReach);
+        canyons(discharge, scale, oceanDepth);
+        clamp(oceanDepth, trenchDepth);
+
+        return weight;
+    }
+
+    /**
+     * Sculpts a window of an endless world in place: its margins and abyssal hills, then the seamounts and canyons
+     * given, which the tiles under the window planned, each in the same order whichever window is asked. Returns
+     * the share of the sculpted floor each node took, as {@link #sculpt} does.
+     */
+    float[] sculpt(final List<Seamount> mounts, final List<Canyon> cuts, final double[] relief) {
+        margins(new Volcano[0], relief);
+        for (final Seamount seamount : mounts) {
+            seamounts.add(seamount);
+            raise(seamount);
+        }
+        for (final Canyon canyon : cuts) {
+            canyons.add(canyon);
+            incise(canyon);
+        }
+        clamp(settings.oceanDepth, settings.oceanDepth);
+
+        return weight;
+    }
+
+    /** Clamps: under a block of water at least, and no deeper than the ocean or a trench floor. */
+    private void clamp(final double oceanDepth, final double trenchDepth) {
+        for (int index = 0; index < h.length; index++) {
+            if (weight[index] <= 0f) continue;
+
+            h[index] = (float) Noise.clamp(h[index], -limit(index, oceanDepth, trenchDepth), -1.0);
+        }
+    }
+
+    /**
+     * Margins and abyssal hills, blended in from the plain profile between KEPT and FULL. Returns how far
+     * offshore the widest margin reaches.
+     */
+    private double margins(final Volcano[] volcanoes, final double[] relief) {
+        final double oceanDepth = settings.oceanDepth;
 
         // 1. Margins and abyssal hills, blended in from the plain profile between KEPT and FULL, and only where
         // the sea has room for them.
@@ -299,7 +375,6 @@ final class Seafloor {
         final double marginReach = nominalShelf * PASSIVE_SHELF * (1.0 + SHELF_WANDER) + nominalSlope * PASSIVE_SLOPE;
         final double knee = oceanDepth * FLOOR_KNEE;
         final double give = oceanDepth - knee;
-        final float[] plain = h.clone();
 
         IntStream.range(0, n).parallel().forEach(j -> {
             for (int i = 0; i < n; i++) {
@@ -307,8 +382,8 @@ final class Seafloor {
                 if (!ocean[index]) continue;
 
                 final double distance = offshore[index];
-                final double x = position(i);
-                final double z = position(j);
+                final double x = positionX(i);
+                final double z = positionZ(j);
                 final double open = Noise.smoothstep(ROOM_NARROW, ROOM_OPEN, sampleCoarse(room, x, z));
                 double shelfScale = PASSIVE_SHELF;
                 double slopeScale = PASSIVE_SLOPE;
@@ -342,23 +417,7 @@ final class Seafloor {
             }
         });
 
-        // 2. Trenches cut the floor; 3. seamount chains raise it clear of them; 4. the bowls left are filled to
-        // near their sills; 5. canyons cut the filled floor.
-        for (final List<double[]> arc : arcs) {
-            trench(arc, -trenchDepth);
-        }
-        seamountChains(scale, oceanDepth);
-        fill(plain, marginReach);
-        canyons(discharge, scale, oceanDepth);
-
-        // 6. Clamps: under a block of water at least, and no deeper than the ocean or a trench floor.
-        for (int index = 0; index < h.length; index++) {
-            if (weight[index] <= 0f) continue;
-
-            h[index] = (float) Noise.clamp(h[index], -limit(index, oceanDepth, trenchDepth), -1.0);
-        }
-
-        return weight;
+        return marginReach;
     }
 
     private double limit(final int index, final double oceanDepth, final double trenchDepth) {
@@ -528,8 +587,8 @@ final class Seafloor {
         // 1. Mountain belts and volcanic provinces.
         IntStream.range(0, m).parallel().forEach(j -> {
             for (int i = 0; i < m; i++) {
-                final double x = MacroBuilder.centre(i, cell, half);
-                final double z = MacroBuilder.centre(j, cell, half);
+                final double x = MacroBuilder.centre(i, cell, half) + cx;
+                final double z = MacroBuilder.centre(j, cell, half) + cz;
                 active[j * m + i] = (float) Math.max(
                         Noise.smoothstep(ACTIVE_OROGENY_FROM, ACTIVE_OROGENY_TO, tectonics.orogeny(x, z)),
                         Noise.smoothstep(ACTIVE_VOLCANIC_FROM, ACTIVE_VOLCANIC_TO, tectonics.volcanic(x, z)));
@@ -541,14 +600,14 @@ final class Seafloor {
             if (!volcano.island()) continue;
 
             final double reach = volcano.radius() * ISLAND_PASSIVE;
-            final int i0 = Math.max(0, (int) Math.floor((volcano.x() - reach + half) / cell));
-            final int j0 = Math.max(0, (int) Math.floor((volcano.z() - reach + half) / cell));
-            final int i1 = Math.min(m - 1, (int) Math.ceil((volcano.x() + reach + half) / cell));
-            final int j1 = Math.min(m - 1, (int) Math.ceil((volcano.z() + reach + half) / cell));
+            final int i0 = Math.max(0, (int) Math.floor((volcano.x() - cx - reach + half) / cell));
+            final int j0 = Math.max(0, (int) Math.floor((volcano.z() - cz - reach + half) / cell));
+            final int i1 = Math.min(m - 1, (int) Math.ceil((volcano.x() - cx + reach + half) / cell));
+            final int j1 = Math.min(m - 1, (int) Math.ceil((volcano.z() - cz + reach + half) / cell));
             for (int j = j0; j <= j1; j++) {
                 for (int i = i0; i <= i1; i++) {
-                    final double x = MacroBuilder.centre(i, cell, half);
-                    final double z = MacroBuilder.centre(j, cell, half);
+                    final double x = MacroBuilder.centre(i, cell, half) + cx;
+                    final double z = MacroBuilder.centre(j, cell, half) + cz;
                     final double distance = Math.hypot(x - volcano.x(), z - volcano.z()) / volcano.radius();
                     final float island = (float) (1.0 - Noise.smoothstep(ISLAND_ACTIVE, ISLAND_PASSIVE, distance));
                     active[j * m + i] = Math.max(active[j * m + i], island);
@@ -609,8 +668,8 @@ final class Seafloor {
     private double sampleCoarse(final float[] field, final double x, final double z) {
         final double cell = dx * CELL;
 
-        return MacroBuilder.bilinear(field, n / CELL, MacroBuilder.gridCoord(x, cell, half),
-                MacroBuilder.gridCoord(z, cell, half));
+        return MacroBuilder.bilinear(field, n / CELL, MacroBuilder.gridCoord(x - cx, cell, half),
+                MacroBuilder.gridCoord(z - cz, cell, half));
     }
 
     /** Ridged noise in [0, 1] drawn out along a grain that turns slowly across the map. */
@@ -648,25 +707,29 @@ final class Seafloor {
         final List<double[]> planned = new ArrayList<>();
 
         for (int chain = 0, attempt = 0; chain < chains && attempt < chains * CHAIN_ATTEMPTS; attempt++) {
-            double x = (Noise.hash01(seed + 505, attempt, 0) - 0.5) * 1.7 * half;
-            double z = (Noise.hash01(seed + 505, attempt, 1) - 0.5) * 1.7 * half;
+            double x = (Noise.hash01(chainSeed + 505, attempt, 0) - 0.5) * 1.7 * half;
+            double z = (Noise.hash01(chainSeed + 505, attempt, 1) - 0.5) * 1.7 * half;
+            if (core > 0.0) {
+                x = cx + (Noise.hash01(chainSeed + 505, attempt, 0) - 0.5) * core;
+                z = cz + (Noise.hash01(chainSeed + 505, attempt, 1) - 0.5) * core;
+            }
             if (sample(offshore, x, z) < CHAIN_OFFSHORE) continue;
 
             // 1. Lay the chain out, keeping the mounts that have room.
-            double heading = Noise.hash01(seed + 505, attempt, 2) * Math.PI * 2.0;
-            final double turn = (Noise.hash01(seed + 505, attempt, 3) - 0.5) * 0.3;
+            double heading = Noise.hash01(chainSeed + 505, attempt, 2) * Math.PI * 2.0;
+            final double turn = (Noise.hash01(chainSeed + 505, attempt, 3) - 0.5) * 0.3;
             final int mounts = MOUNTS_MIN
-                    + (int) (Noise.hash01(seed + 505, attempt, 4) * (MOUNTS_MAX - MOUNTS_MIN + 1));
-            final double young = Noise.lerp(YOUNG_SUMMIT_MIN, YOUNG_SUMMIT_MAX, Noise.hash01(seed + 505, attempt, 5));
-            double radius = Noise.lerp(MOUNT_RADIUS_MIN, MOUNT_RADIUS_MAX, Noise.hash01(seed + 506, attempt, 0));
+                    + (int) (Noise.hash01(chainSeed + 505, attempt, 4) * (MOUNTS_MAX - MOUNTS_MIN + 1));
+            final double young = Noise.lerp(YOUNG_SUMMIT_MIN, YOUNG_SUMMIT_MAX, Noise.hash01(chainSeed + 505, attempt, 5));
+            double radius = Noise.lerp(MOUNT_RADIUS_MIN, MOUNT_RADIUS_MAX, Noise.hash01(chainSeed + 506, attempt, 0));
             planned.clear();
             for (int mount = 0; mount < mounts; mount++) {
                 final double next = Noise.lerp(MOUNT_RADIUS_MIN, MOUNT_RADIUS_MAX,
-                        Noise.hash01(seed + 506, attempt, mount + 1));
+                        Noise.hash01(chainSeed + 506, attempt, mount + 1));
                 final double age = mount / (mounts - 1.0);
                 final double jitter = mount == 0
                         ? 0.0
-                        : (Noise.hash01(seed + 507, attempt, mount) - 0.5) * 0.08 * oceanDepth;
+                        : (Noise.hash01(chainSeed + 507, attempt, mount) - 0.5) * 0.08 * oceanDepth;
                 final double summit = Math.max(YOUNG_SUMMIT_MIN,
                         Noise.lerp(young, OLD_SUMMIT * oceanDepth, Math.pow(age, 0.85)) + jitter);
                 final double top = Math.max(-summit, floorUnder(x, z, radius) + MOUNT_RELIEF);
@@ -675,7 +738,7 @@ final class Seafloor {
                     planned.add(new double[] {x, z, radius, summit, mount});
                 }
 
-                final double apart = Noise.hash01(seed + 506, attempt, mount + 64);
+                final double apart = Noise.hash01(chainSeed + 506, attempt, mount + 64);
                 final double spacing = (radius + next) * 0.5 * Noise.lerp(MOUNT_SPACING_MIN, MOUNT_SPACING_MAX, apart);
                 x += Math.cos(heading) * spacing;
                 z += Math.sin(heading) * spacing;
@@ -696,10 +759,10 @@ final class Seafloor {
 
                 final double top = Math.min(HIGHEST, Math.max(-plan[3], floor + MOUNT_RELIEF));
                 final boolean guyot = mount > 0 && -top < GUYOT_SUMMIT * oceanDepth;
-                final double flat = Noise.hash01(seed + 507, attempt, mount + 64);
+                final double flat = Noise.hash01(chainSeed + 507, attempt, mount + 64);
                 final double plateau = guyot ? Noise.lerp(GUYOT_PLATEAU_MIN, GUYOT_PLATEAU_MAX, flat) : PEAK_PLATEAU;
                 final Seamount seamount = new Seamount(plan[0], plan[1], plan[2], top, plateau,
-                        Noise.hash(seed + 507, attempt, mount + 128));
+                        Noise.hash(chainSeed + 507, attempt, mount + 128));
                 seamounts.add(seamount);
                 raise(seamount);
             }
@@ -720,8 +783,8 @@ final class Seafloor {
      * the mounts of the chains already built.
      */
     private boolean hasRoom(final double x, final double z, final double reach) {
-        final double half = settings.halfSize();
-        if (Math.max(Math.abs(x), Math.abs(z)) >= half * 0.94 - reach) return false;
+        final double half = core > 0.0 ? this.half - 4.0 * dx : settings.halfSize() * 0.94;
+        if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) >= half - reach) return false;
         if (sample(offshore, x, z) <= reach + MOUNT_LAND_CLEAR) return false;
 
         final double[] near = new double[3];
@@ -772,10 +835,10 @@ final class Seafloor {
 
         for (final double[] plan : planned) {
             final double reach = plan[2] * Seamount.REACH;
-            box[0] = Math.min(box[0], Math.max(0, (int) Math.floor(grid(plan[0] - reach))));
-            box[1] = Math.min(box[1], Math.max(0, (int) Math.floor(grid(plan[1] - reach))));
-            box[2] = Math.max(box[2], Math.min(n - 1, (int) Math.ceil(grid(plan[0] + reach))));
-            box[3] = Math.max(box[3], Math.min(n - 1, (int) Math.ceil(grid(plan[1] + reach))));
+            box[0] = Math.min(box[0], Math.max(0, (int) Math.floor(gridX(plan[0] - reach))));
+            box[1] = Math.min(box[1], Math.max(0, (int) Math.floor(gridZ(plan[1] - reach))));
+            box[2] = Math.max(box[2], Math.min(n - 1, (int) Math.ceil(gridX(plan[0] + reach))));
+            box[3] = Math.max(box[3], Math.min(n - 1, (int) Math.ceil(gridZ(plan[1] + reach))));
         }
 
         return box;
@@ -824,7 +887,8 @@ final class Seafloor {
         // Mouths by discharge, largest first; ties fall to the lower index so the order is fixed.
         final List<Integer> mouths = new ArrayList<>();
         for (int index = 0; index < discharge.length; index++) {
-            if (ocean[index] && discharge[index] >= flow) {
+            if (ocean[index] && discharge[index] >= flow && (core <= 0.0 || Math.max(
+                    Math.abs(positionX(index % n) - cx), Math.abs(positionZ(index / n) - cz)) < core * 0.5 - SEAM_CLEAR)) {
                 mouths.add(index);
             }
         }
@@ -837,8 +901,8 @@ final class Seafloor {
         for (final int mouth : mouths) {
             if (canyons.size() >= cap) break;
 
-            final double x = position(mouth % n);
-            final double z = position(mouth / n);
+            final double x = positionX(mouth % n);
+            final double z = positionZ(mouth / n);
             boolean crowded = false;
             for (final double[] head : heads) {
                 crowded |= Math.hypot(head[0] - x, head[1] - z) < CANYON_SPACING;
@@ -1276,16 +1340,16 @@ final class Seafloor {
 
     /** Visits every sea node whose centre lies in a box of world coordinates. */
     private void forBox(final double x0, final double z0, final double x1, final double z1, final NodeAction action) {
-        final int i0 = Math.max(0, (int) Math.floor(grid(x0)));
-        final int j0 = Math.max(0, (int) Math.floor(grid(z0)));
-        final int i1 = Math.min(n - 1, (int) Math.ceil(grid(x1)));
-        final int j1 = Math.min(n - 1, (int) Math.ceil(grid(z1)));
+        final int i0 = Math.max(0, (int) Math.floor(gridX(x0)));
+        final int j0 = Math.max(0, (int) Math.floor(gridZ(z0)));
+        final int i1 = Math.min(n - 1, (int) Math.ceil(gridX(x1)));
+        final int j1 = Math.min(n - 1, (int) Math.ceil(gridZ(z1)));
 
         for (int j = j0; j <= j1; j++) {
             for (int i = i0; i <= i1; i++) {
                 final int index = j * n + i;
                 if (ocean[index]) {
-                    action.apply(index, position(i), position(j));
+                    action.apply(index, positionX(i), positionZ(j));
                 }
             }
         }
@@ -1297,40 +1361,48 @@ final class Seafloor {
      */
     private void forBoxParallel(final double x0, final double z0, final double x1, final double z1,
                                 final NearAction action) {
-        final int i0 = Math.max(0, (int) Math.floor(grid(x0)));
-        final int j0 = Math.max(0, (int) Math.floor(grid(z0)));
-        final int i1 = Math.min(n - 1, (int) Math.ceil(grid(x1)));
-        final int j1 = Math.min(n - 1, (int) Math.ceil(grid(z1)));
+        final int i0 = Math.max(0, (int) Math.floor(gridX(x0)));
+        final int j0 = Math.max(0, (int) Math.floor(gridZ(z0)));
+        final int i1 = Math.min(n - 1, (int) Math.ceil(gridX(x1)));
+        final int j1 = Math.min(n - 1, (int) Math.ceil(gridZ(z1)));
 
         IntStream.rangeClosed(j0, j1).parallel().forEach(j -> {
             final double[] near = new double[3];
             for (int i = i0; i <= i1; i++) {
                 final int index = j * n + i;
                 if (ocean[index]) {
-                    action.apply(index, position(i), position(j), near);
+                    action.apply(index, positionX(i), positionZ(j), near);
                 }
             }
         });
     }
 
-    private double position(final int i) {
-        return MacroBuilder.centre(i, dx, half);
+    private double positionX(final int i) {
+        return MacroBuilder.centre(i, dx, half) + cx;
     }
 
-    private double grid(final double world) {
-        return MacroBuilder.gridCoord(world, dx, half);
+    private double positionZ(final int j) {
+        return MacroBuilder.centre(j, dx, half) + cz;
+    }
+
+    private double gridX(final double world) {
+        return MacroBuilder.gridCoord(world - cx, dx, half);
+    }
+
+    private double gridZ(final double world) {
+        return MacroBuilder.gridCoord(world - cz, dx, half);
     }
 
     /** Index of the node nearest a position. */
     private int node(final double x, final double z) {
-        final int i = (int) Noise.clamp(Math.round(grid(x)), 0, n - 1);
-        final int j = (int) Noise.clamp(Math.round(grid(z)), 0, n - 1);
+        final int i = (int) Noise.clamp(Math.round(gridX(x)), 0, n - 1);
+        final int j = (int) Noise.clamp(Math.round(gridZ(z)), 0, n - 1);
 
         return j * n + i;
     }
 
     private double sample(final float[] field, final double x, final double z) {
-        return MacroBuilder.bilinear(field, n, grid(x), grid(z));
+        return MacroBuilder.bilinear(field, n, gridX(x), gridZ(z));
     }
 
     private static double min(final double[] values) {
