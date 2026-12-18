@@ -97,7 +97,7 @@ public class StrathfallNoise implements INoiseGenerator {
 
     /** Where players start in an endless world, as block {x, z}, or null where the game should choose. */
     public int[] spawn(int seed) {
-        return ENDLESS ? atlas(seed).spawn() : null;
+        return endless ? atlas(seed).spawn() : null;
     }
 
     /**
