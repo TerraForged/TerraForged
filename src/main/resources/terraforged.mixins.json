@@ -5,7 +5,8 @@
   "refmap": "terraforged.mixins.refmap.json",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "client.MixinCreateWorldScreen"
+    "client.MixinCreateWorldScreen",
+    "client.MixinWorldCreationUiState"
   ],
   "mixins": [
     "common.MixinMinecraftServer",
