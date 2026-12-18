@@ -39,8 +39,9 @@ public final class Regions {
     private static final int WATER_PASSES = Integer.getInteger("waterPasses", 3);
     @SuppressWarnings("unchecked")
     private final Map<Long, float[]>[] waters = new Map[WATER_PASSES];
-    private final Map<Long, float[]> ices = lru(PATCHES);
-    private final Map<Long, float[]> firstIces = lru(PATCHES);
+    private static final int ICE_PASSES = Integer.getInteger("icePasses", 3);
+    @SuppressWarnings("unchecked")
+    private final Map<Long, float[]>[] iceCaches = new Map[ICE_PASSES];
     private final Map<Long, Tiles.Coarse> coarse = lru(TILES);
     private final Map<Long, Tiles.Tile> joinable = lru(TILES);
     private final Map<String, Tiles.Piece> seams = lru(SEAMS);
@@ -123,15 +124,17 @@ public final class Regions {
         return water(px, pz, WATER_PASSES);
     }
 
-    private float[] ice(final int px, final int pz, final boolean second) {
-        final Map<Long, float[]> cache = second ? ices : firstIces;
+    private float[] ice(final int px, final int pz, final int pass) {
+        if (iceCaches[pass - 1] == null) iceCaches[pass - 1] = lru(PATCHES);
+
+        final Map<Long, float[]> cache = iceCaches[pass - 1];
         float[] ice = cache.get(key(px, pz));
         if (ice == null) {
             final Tiles.Piece[] around = new Tiles.Piece[9];
             final float[][] sent = new float[9][];
             for (int k = 0; k < 9; k++) {
                 around[k] = patch(px + k % 3 - 1, pz + k / 3 - 1);
-                sent[k] = k == 4 ? null : second ? ice(px + k % 3 - 1, pz + k / 3 - 1, false) : around[k].ice;
+                sent[k] = k == 4 ? null : pass > 1 ? ice(px + k % 3 - 1, pz + k / 3 - 1, pass - 1) : around[k].ice;
             }
             ice = tiles.ice(around, sent);
             cache.put(key(px, pz), ice);
@@ -210,7 +213,7 @@ public final class Regions {
             for (int px = Math.floorDiv(i0, size); px <= Math.floorDiv(i0 + n - 1, size); px++) {
                 final Tiles.Piece piece = patch(px, pz);
                 final float[] water = water(px, pz);
-                final float[] flow = ice(px, pz, true);
+                final float[] flow = ice(px, pz, ICE_PASSES);
 
                 final Grid grid = piece.grid;
                 for (int j = 0; j < grid.nz; j++) {

@@ -80,6 +80,7 @@ public final class RegionRender {
         final int pixels = span / per;
         final float[] ground = new float[pixels * pixels];
         final byte[] wet = new byte[pixels * pixels];
+        final boolean[] frozen = new boolean[pixels * pixels];
         final int x0 = crop == null ? ox : Integer.parseInt(crop.split(",")[0]) - span / 2;
         final int z0 = crop == null ? oz : Integer.parseInt(crop.split(",")[1]) - span / 2;
         // -Dforce=n reads every column from the nth window, to see what it makes of its margin.
@@ -101,6 +102,7 @@ public final class RegionRender {
                     soak[py * pixels + px] = map.bilinear(field, map.gridX(x), map.gridZ(z));
                 }
                 wet[py * pixels + px] = (byte) (column.water > column.ground ? (column.river ? 2 : column.lake ? 3 : 1) : 0);
+                frozen[py * pixels + px] = column.ice > 0.0;
             }
         });
 
@@ -133,6 +135,10 @@ public final class RegionRender {
                     final double t = Math.max(0.0, Math.min(0.999, (h - sea) / (double) (settings.maxHeight - sea)));
                     final double at = Math.sqrt(t) * (LAND.length - 1);
                     colour = shade(mix(LAND[(int) at], LAND[Math.min(LAND.length - 1, (int) at + 1)], at - (int) at), shade);
+                    // Glacier ice shows pale blue.
+                    if (frozen[index]) {
+                        colour = shade(0xd8ecf4, shade);
+                    }
                     if (layer != null) {
                         final double wetness = Math.max(0.0, Math.min(0.999, soak[index] / 1.2)) * (RAIN.length - 1);
                         colour = shade(mix(RAIN[(int) wetness], RAIN[(int) wetness + 1], wetness - (int) wetness), 0.5 + 0.5 * shade);
