@@ -50,6 +50,7 @@ public final class WorldPreview {
     private static final int[] RAIN_RAMP = {0xd8b46a, 0xe6dc9a, 0xa8d08a, 0x4fa77a, 0x2a7a8c, 0x23407c};
     private static final int[] HEAT_RAMP = {0xf2f2ff, 0x9cc2ea, 0x6fb0a0, 0xa9c66a, 0xe8c85a, 0xdb7a3c, 0xa8322a};
     private static final int DARK_SEA = 0x1d2f4a;
+    private static final int BEYOND = 0x102a4e;
     private static final int RIVER = 0x2f6fb5;
     private static final int LAKE = 0x3f86c4;
 
@@ -140,11 +141,16 @@ public final class WorldPreview {
     }
 
     private int paint(final Layer layer, final double x, final double z, final double step) {
+        final Settings s = map.settings;
+        // Beyond the world's edge the open ocean carries on for ever.
+        if (Math.abs(x) > s.halfSize() || Math.abs(z) > s.halfSize()) return BEYOND;
+
         final double gx = grid(x);
         final double gz = grid(z);
-        final double h = map.bilinear(map.height, gx, gz);
+        // Closer in than a cell to a pixel, the ground is rounded between the cells rather than creased at them.
+        final boolean close = step < map.cell;
+        final double h = close ? smooth(gx, gz) : map.bilinear(map.height, gx, gz);
         final boolean land = h > 0.0;
-        final Settings s = map.settings;
         double relief = land ? 1.0 : 0.25;
         int color;
 
@@ -179,9 +185,11 @@ public final class WorldPreview {
             }
         }
 
-        final double reach = Math.max(1.0, step / map.cell);
-        final double east = map.bilinear(map.height, gx + reach, gz) - map.bilinear(map.height, gx - reach, gz);
-        final double south = map.bilinear(map.height, gx, gz + reach) - map.bilinear(map.height, gx, gz - reach);
+        final double reach = close ? 0.5 : step / map.cell;
+        final double east = close ? smooth(gx + reach, gz) - smooth(gx - reach, gz)
+                : map.bilinear(map.height, gx + reach, gz) - map.bilinear(map.height, gx - reach, gz);
+        final double south = close ? smooth(gx, gz + reach) - smooth(gx, gz - reach)
+                : map.bilinear(map.height, gx, gz + reach) - map.bilinear(map.height, gx, gz - reach);
         final double run = 2.0 * reach * map.cell;
         color = shade(color, light(east / run, south / run, relief));
 
@@ -241,13 +249,24 @@ public final class WorldPreview {
         return wooded > 0.4 ? FOREST : PLAINS;
     }
 
+    /** The height at a place on the map in cells, curved through the cells round it. */
+    private double smooth(final double gx, final double gz) {
+        final double x = Noise.clamp(gx, 1.0, map.size - 3.0);
+        final double z = Noise.clamp(gz, 1.0, map.size - 3.0);
+        final double flat = map.bilinear(map.height, x, z);
+        final double curved = map.bicubic(map.height, x, z);
+
+        // A curve can swing across the shore where a straight line would not; the shore stays where it is.
+        return (flat > 0.0) == (curved > 0.0) ? curved : flat;
+    }
+
     private static double light(final double gx, final double gz, final double strength) {
         final double nx = -gx * 1.6;
         final double nz = -gz * 1.6;
         final double length = Math.sqrt(nx * nx + nz * nz + 1.0);
         final double dot = (nx * -0.55 + nz * -0.55 + 0.63) / length;
 
-        return 1.0 + strength * (Noise.clamp(dot, 0.0, 1.0) / 0.63 - 1.0) * 0.85;
+        return Math.max(0.45, 1.0 + strength * (Noise.clamp(dot, 0.0, 1.0) / 0.63 - 1.0) * 0.85);
     }
 
     private static int ramp(final int[] colors, final double value) {

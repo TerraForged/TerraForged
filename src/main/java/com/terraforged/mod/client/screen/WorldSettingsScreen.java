@@ -1,0 +1,573 @@
+package com.terraforged.mod.client.screen;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import com.terraforged.mod.TerraForged;
+import com.terraforged.mod.hooks.SettingsPackHost;
+import com.terraforged.mod.worldgen.Generator;
+import com.terraforged.mod.worldgen.GeneratorPreset;
+import com.terraforged.mod.worldgen.noise.ContinentMode;
+import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions;
+import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions.Option;
+import com.terraforged.mod.worldgen.terrain.TerrainLevels;
+import com.terraforged.strathfall.preview.WorldPreview;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
+import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.levelgen.WorldOptions;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * The settings of a TerraForged world, with a map of the world they make. The map is the world's own simulation
+ * run coarsely ({@link WorldPreview}), worked out again a moment after a setting or the seed changes; it can be
+ * dragged about and zoomed with the wheel, and drawn in several layers.
+ *
+ * <p>The simulation and the drawing of the map each have a thread of their own, so the screen never waits for
+ * either: the last picture drawn is moved and stretched under the mouse until a new one arrives.
+ */
+public class WorldSettingsScreen extends Screen {
+    private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(TerraForged.MODID, "world_preview");
+    private static final int MARGIN = 8;
+    private static final int TOP = 24;
+    private static final int ROW = 22;
+    private static final int HEADING = 14;
+    /** How long after the last change to a setting the world is worked out again, in milliseconds. */
+    private static final long SETTLE = 200L;
+    /** The closest the map zooms, in blocks to a pixel of the screen's layout. A cell of the map is 64 blocks. */
+    private static final double CLOSEST = 6.0;
+    private static final int LARGEST_TEXTURE = 2048;
+
+    private final CreateWorldScreen parent;
+    private final TerrainLevels levels;
+    private final StrathfallOptions options;
+    private String seed;
+    private WorldPreview.Layer layer = WorldPreview.Layer.WORLD;
+
+    // The map's place on the screen, and what of the world it shows.
+    private int mapX, mapY, mapWidth, mapHeight;
+    private double centreX, centreZ;
+    /** Blocks to a pixel of the screen's layout; zero until the map has first been fitted to the screen. */
+    private double zoom;
+    private boolean dragging;
+
+    // The list of sliders.
+    private int listX, listTop, listBottom, listWidth;
+    private int listHeight;
+    private double scroll;
+    private final List<Row> rows = new ArrayList<>();
+    private EditBox seedBox;
+
+    // Working out the world. All of these are touched on the render thread alone.
+    private final ExecutorService simulator = Executors.newSingleThreadExecutor(daemon("TerraForged-Preview"));
+    private WorldPreview preview;
+    private int changes;
+    private long simulateAt;
+    private boolean simulating;
+    private String failure;
+
+    // Drawing it.
+    private final ExecutorService painter = Executors.newSingleThreadExecutor(daemon("TerraForged-Preview-Paint"));
+    private DynamicTexture texture;
+    private Picture shown;
+    private boolean painting;
+    private boolean stale;
+    private boolean closed;
+
+    /** One slider, or the heading over a group of them when it has none. */
+    private record Row(Component heading, OptionSlider slider, int offset) {}
+
+    /** A drawn piece of the map: what it shows and its pixels, row by row as 0xAARRGGBB. */
+    private record Picture(WorldPreview preview, WorldPreview.Layer layer, double west, double north,
+                           double blocksPerPixel, int width, int height, int[] pixels) {}
+
+    public WorldSettingsScreen(CreateWorldScreen parent, WorldCreationContext context) {
+        super(Component.translatable("terraforged.settings.title"));
+        this.parent = parent;
+
+        if (context.selectedDimensions().overworld() instanceof Generator generator) {
+            this.levels = generator.getLevels().copy();
+            this.options = generator.getStrathfallOptions().copy();
+        } else {
+            this.levels = TerrainLevels.DEFAULT.get().copy();
+            this.options = new StrathfallOptions();
+        }
+
+        // A world made with no seed given takes one at random as it is made; the map needs to know it now.
+        var given = parent.getUiState().getSeed();
+        this.seed = given == null || given.isBlank() ? randomSeed() : given;
+        this.simulateAt = System.currentTimeMillis();
+    }
+
+    private static String randomSeed() {
+        return Long.toString(ThreadLocalRandom.current().nextLong());
+    }
+
+    private static java.util.concurrent.ThreadFactory daemon(String name) {
+        return task -> {
+            var thread = new Thread(task, name);
+            thread.setDaemon(true);
+            return thread;
+        };
+    }
+
+    /** The seed as the generator will have it. */
+    private int seedValue() {
+        return (int) WorldOptions.parseSeed(seed).orElse(0L);
+    }
+
+    @Override
+    protected void init() {
+        int panelWidth = Mth.clamp(width / 3, 150, 230);
+        int panelX = width - panelWidth - MARGIN;
+        int bottom = height - 28;
+
+        mapX = MARGIN;
+        mapY = TOP;
+        mapWidth = Math.max(16, panelX - MARGIN - mapX);
+        mapHeight = Math.max(16, height - MARGIN - mapY);
+        if (zoom == 0) fit();
+
+        seedBox = new EditBox(font, panelX + 1, TOP + 1, panelWidth - 56, 18, Component.translatable("terraforged.settings.seed"));
+        seedBox.setMaxLength(32);
+        seedBox.setValue(seed);
+        seedBox.setResponder(value -> {
+            if (!value.equals(seed)) {
+                seed = value;
+                changed();
+            }
+        });
+        addRenderableWidget(seedBox);
+        addRenderableWidget(Button.builder(Component.translatable("terraforged.settings.random"), button -> seedBox.setValue(randomSeed()))
+                .bounds(panelX + panelWidth - 50, TOP, 50, 20).build());
+
+        addRenderableWidget(CycleButton.<WorldPreview.Layer>builder(value -> Component.translatable("terraforged.layer." + value.name().toLowerCase(Locale.ROOT)))
+                .withValues(WorldPreview.Layer.values())
+                .withInitialValue(layer)
+                .create(panelX, TOP + 24, panelWidth, 20, Component.translatable("terraforged.settings.layer"), (button, value) -> {
+                    layer = value;
+                    stale = true;
+                }));
+
+        int third = (panelWidth - 8) / 3;
+        addRenderableWidget(Button.builder(Component.translatable("terraforged.settings.reset"), button -> reset())
+                .bounds(panelX, bottom, third, 20).build());
+        addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, button -> onClose())
+                .bounds(panelX + third + 4, bottom, third, 20).build());
+        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> apply())
+                .bounds(panelX + panelWidth - third, bottom, third, 20).build());
+
+        // The sliders are drawn here rather than by the screen, so they can be cut off at the edges of their list.
+        listX = panelX;
+        listTop = TOP + 48;
+        listBottom = bottom - 4;
+        listWidth = panelWidth - 6;
+        rows.clear();
+        int offset = 0;
+        String group = null;
+        for (Option option : StrathfallOptions.OPTIONS) {
+            if (!option.group().equals(group)) {
+                group = option.group();
+                rows.add(new Row(Component.translatable("terraforged.group." + group), null, offset));
+                offset += HEADING;
+            }
+            var slider = new OptionSlider(option, listWidth);
+            rows.add(new Row(null, addWidget(slider), offset));
+            offset += ROW;
+        }
+        listHeight = offset;
+        arrange();
+        stale = true;
+    }
+
+    /** Shows the whole world in the middle of the map. */
+    private void fit() {
+        centreX = 0;
+        centreZ = 0;
+        zoom = farthest();
+    }
+
+    private double farthest() {
+        return options.get(StrathfallOptions.WORLD_SIZE) * 1.04 / Math.min(mapWidth, mapHeight);
+    }
+
+    private void arrange() {
+        scroll = Mth.clamp(scroll, 0, Math.max(0, listHeight - (listBottom - listTop)));
+        for (Row row : rows) {
+            if (row.slider == null) continue;
+            int y = listTop + row.offset - (int) scroll;
+            row.slider.setPosition(listX, y);
+            row.slider.visible = y + 20 > listTop && y < listBottom;
+        }
+    }
+
+    private void reset() {
+        var defaults = new StrathfallOptions();
+        for (Option option : StrathfallOptions.OPTIONS) {
+            options.set(option, defaults.get(option));
+        }
+        for (Row row : rows) {
+            if (row.slider != null) row.slider.read();
+        }
+        fit();
+        changed();
+    }
+
+    /** A setting or the seed has changed: the world is worked out again once the changes stop coming. */
+    private void changed() {
+        changes++;
+        simulateAt = System.currentTimeMillis() + SETTLE;
+    }
+
+    private void apply() {
+        var state = parent.getUiState();
+        var applied = options.copy();
+        var worldLevels = levels.copy();
+
+        // The create-world screen keeps its widgets while this one is open, so its seed box is told as well.
+        for (var child : parent.children()) {
+            if (child instanceof EditBox box && box.getMessage().getContents() instanceof TranslatableContents text
+                    && text.getKey().equals("selectWorld.enterSeed")) {
+                box.setValue(seed);
+            }
+        }
+        state.setSeed(seed);
+        state.updateDimensions((registries, dimensions) -> dimensions.replaceOverworldGenerator(registries,
+                GeneratorPreset.build(worldLevels, ContinentMode.STRATHFALL, applied, registries)));
+
+        if ((Object) parent instanceof SettingsPackHost host) {
+            host.terraforged$applySettingsPack(applied);
+        } else {
+            minecraft.setScreen(parent);
+        }
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.setScreen(parent);
+    }
+
+    @Override
+    public void removed() {
+        closed = true;
+        simulator.shutdownNow();
+        painter.shutdownNow();
+        minecraft.getTextureManager().release(TEXTURE);
+        texture = null;
+    }
+
+    // ---- working out and drawing the world ----
+
+    private void work() {
+        long now = System.currentTimeMillis();
+        if (simulateAt != 0 && now >= simulateAt && !simulating) {
+            simulateAt = 0;
+            simulating = true;
+            int started = changes;
+            int worldSeed = seedValue();
+            var settings = options.settings(levels);
+            simulator.execute(() -> {
+                WorldPreview result = null;
+                String error = null;
+                try {
+                    result = WorldPreview.build(worldSeed, settings);
+                } catch (Throwable t) {
+                    error = String.valueOf(t.getMessage());
+                    TerraForged.LOG.warn("World preview failed", t);
+                }
+
+                WorldPreview built = result;
+                String failed = error;
+                minecraft.execute(() -> {
+                    if (closed) return;
+                    simulating = false;
+                    failure = failed;
+                    if (built != null) {
+                        preview = built;
+                        stale = true;
+                    }
+                    // Something changed while this was worked out, so it is out of date already.
+                    if (started != changes && simulateAt == 0) simulateAt = System.currentTimeMillis();
+                });
+            });
+        }
+
+        if (stale && !painting && preview != null) {
+            stale = false;
+            painting = true;
+            double scale = minecraft.getWindow().getGuiScale();
+            double fine = Math.min(scale, (double) LARGEST_TEXTURE / Math.max(mapWidth, mapHeight));
+            int pixelsWide = Math.max(1, (int) (mapWidth * fine));
+            int pixelsHigh = Math.max(1, (int) (mapHeight * fine));
+            double blocksPerPixel = zoom / fine;
+            double west = centreX - mapWidth * 0.5 * zoom;
+            double north = centreZ - mapHeight * 0.5 * zoom;
+            var world = preview;
+            var drawn = layer;
+            painter.execute(() -> {
+                Picture picture = null;
+                try {
+                    int[] pixels = new int[pixelsWide * pixelsHigh];
+                    world.render(drawn, west, north, blocksPerPixel, pixelsWide, pixelsHigh, pixels);
+                    picture = new Picture(world, drawn, west, north, blocksPerPixel, pixelsWide, pixelsHigh, pixels);
+                } catch (Throwable t) {
+                    TerraForged.LOG.warn("World preview could not be drawn", t);
+                }
+
+                Picture done = picture;
+                minecraft.execute(() -> {
+                    if (closed) return;
+                    painting = false;
+                    if (done != null) show(done);
+                });
+            });
+        }
+    }
+
+    private void show(Picture picture) {
+        if (texture == null || texture.getPixels() == null || texture.getPixels().getWidth() != picture.width
+                || texture.getPixels().getHeight() != picture.height) {
+            texture = new DynamicTexture(picture.width, picture.height, false);
+            minecraft.getTextureManager().register(TEXTURE, texture);
+        }
+
+        NativeImage image = texture.getPixels();
+        int[] pixels = picture.pixels;
+        for (int y = 0, i = 0; y < picture.height; y++) {
+            for (int x = 0; x < picture.width; x++, i++) {
+                int argb = pixels[i];
+                // The texture keeps its bytes as red, green, blue, alpha: the other way about.
+                image.setPixelRGBA(x, y, (argb & 0xff00ff00) | ((argb & 0xff) << 16) | ((argb >> 16) & 0xff));
+            }
+        }
+        texture.upload();
+        shown = picture;
+    }
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        work();
+        super.render(graphics, mouseX, mouseY, partialTick);
+
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xffffffff);
+        renderMap(graphics, mouseX, mouseY);
+        renderList(graphics, mouseX, mouseY, partialTick);
+    }
+
+    private void renderMap(GuiGraphics graphics, int mouseX, int mouseY) {
+        graphics.fill(mapX - 1, mapY - 1, mapX + mapWidth + 1, mapY + mapHeight + 1, 0xff000000);
+        graphics.fill(mapX, mapY, mapX + mapWidth, mapY + mapHeight, 0xff13325c);
+
+        double west = centreX - mapWidth * 0.5 * zoom;
+        double north = centreZ - mapHeight * 0.5 * zoom;
+
+        graphics.enableScissor(mapX, mapY, mapX + mapWidth, mapY + mapHeight);
+        if (shown != null && texture != null) {
+            // The picture was drawn for some view; it is laid where that view now falls until a new one is drawn.
+            float size = (float) (shown.blocksPerPixel / zoom);
+            var pose = graphics.pose();
+            pose.pushPose();
+            pose.translate(mapX + (shown.west - west) / zoom, mapY + (shown.north - north) / zoom, 0);
+            pose.scale(size, size, 1F);
+            graphics.blit(TEXTURE, 0, 0, 0F, 0F, shown.width, shown.height, shown.width, shown.height);
+            pose.popPose();
+
+            if (shown.west != west || shown.north != north || shown.layer != layer || shown.preview != preview
+                    || Math.abs(shown.blocksPerPixel * shown.width - zoom * mapWidth) > 1e-6 * zoom * mapWidth) {
+                stale = true;
+            }
+        }
+        graphics.disableScissor();
+
+        // A bar of a round number of blocks, to tell distances by.
+        double span = round(zoom * 70);
+        int bar = (int) Math.round(span / zoom);
+        int barX = mapX + mapWidth - bar - 6;
+        int barY = mapY + mapHeight - 8;
+        var label = Component.translatable("terraforged.settings.blocks", (long) span);
+        int reach = Math.max(bar, font.width(label)) / 2 + 3;
+        barX = Math.min(barX, mapX + mapWidth - 3 - bar / 2 - reach);
+        graphics.fill(barX + bar / 2 - reach, barY - 12, barX + bar / 2 + reach, barY + 4, 0x90000000);
+        graphics.fill(barX, barY, barX + bar, barY + 1, 0xffffffff);
+        graphics.fill(barX, barY - 2, barX + 1, barY + 1, 0xffffffff);
+        graphics.fill(barX + bar - 1, barY - 2, barX + bar, barY + 1, 0xffffffff);
+        graphics.drawCenteredString(font, label, barX + bar / 2, barY - 10, 0xffffffff);
+
+        Component status = null;
+        if (failure != null) {
+            status = Component.translatable("terraforged.settings.failed", failure);
+        } else if (simulating || simulateAt != 0 || preview == null) {
+            status = Component.translatable("terraforged.settings.working");
+        } else if (overMap(mouseX, mouseY)) {
+            double x = west + (mouseX - mapX) * zoom;
+            double z = north + (mouseY - mapY) * zoom;
+            double half = preview.settings.worldSize * 0.5;
+            if (Math.abs(x) < half && Math.abs(z) < half) {
+                status = Component.translatable("terraforged.settings.here", (long) Math.floor(x), (long) Math.floor(z),
+                        Math.round(preview.settings.seaLevel + preview.height(x, z)), Math.round(preview.temperature(x, z)),
+                        Math.round(Mth.clamp(preview.moisture(x, z) / 1.2, 0, 1) * 100));
+            }
+        }
+
+        if (status != null) {
+            int textWidth = Math.min(font.width(status), mapWidth - 8);
+            graphics.fill(mapX + 3, mapY + 3, mapX + textWidth + 9, mapY + 16, 0x90000000);
+            graphics.drawString(font, status, mapX + 6, mapY + 6, failure != null ? 0xffff8080 : 0xffffffff);
+        }
+    }
+
+    /** The round number nearest below a length: 1, 2 or 5 and as many noughts as it takes. */
+    private static double round(double length) {
+        double power = Math.pow(10, Math.floor(Math.log10(Math.max(1, length))));
+        double lead = length / power;
+        return (lead >= 5 ? 5 : lead >= 2 ? 2 : 1) * power;
+    }
+
+    private void renderList(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        graphics.enableScissor(listX, listTop, listX + listWidth + 6, listBottom);
+        boolean over = mouseY >= listTop && mouseY < listBottom;
+        for (Row row : rows) {
+            int y = listTop + row.offset - (int) scroll;
+            if (row.slider != null) {
+                // A slider cut off by the list's edge does not light up for a mouse beyond that edge.
+                row.slider.render(graphics, over ? mouseX : -1, over ? mouseY : -1, partialTick);
+            } else if (y + HEADING > listTop && y < listBottom) {
+                graphics.drawString(font, row.heading, listX + 2, y + 4, 0xffa0a0a0);
+            }
+        }
+        graphics.disableScissor();
+
+        int view = listBottom - listTop;
+        if (listHeight > view) {
+            int barX = listX + listWidth + 3;
+            int length = Math.max(12, view * view / listHeight);
+            int at = listTop + (int) ((view - length) * scroll / (listHeight - view));
+            graphics.fill(barX, listTop, barX + 3, listBottom, 0x60000000);
+            graphics.fill(barX, at, barX + 3, at + length, 0xffc0c0c0);
+        }
+    }
+
+    // ---- the mouse ----
+
+    private boolean overMap(double x, double y) {
+        return x >= mapX && x < mapX + mapWidth && y >= mapY && y < mapY + mapHeight;
+    }
+
+    private boolean overList(double x, double y) {
+        return x >= listX && x < listX + listWidth + 6 && y >= listTop && y < listBottom;
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (overMap(mouseX, mouseY)) {
+            dragging = true;
+            setFocused(null);
+            return true;
+        }
+        // The cut-off part of a slider at the list's edge lies under other things, and is not to be clicked.
+        if (!overList(mouseX, mouseY)) {
+            for (Row row : rows) {
+                if (row.slider != null && row.slider.isMouseOver(mouseX, mouseY)) {
+                    row.slider.visible = false;
+                }
+            }
+            boolean handled = super.mouseClicked(mouseX, mouseY, button);
+            arrange();
+            return handled;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        dragging = false;
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (dragging) {
+            centreX -= dragX * zoom;
+            centreZ -= dragY * zoom;
+            hold();
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (overMap(mouseX, mouseY)) {
+            // The block under the mouse stays under it.
+            double x = centreX + (mouseX - mapX - mapWidth * 0.5) * zoom;
+            double z = centreZ + (mouseY - mapY - mapHeight * 0.5) * zoom;
+            zoom = Mth.clamp(zoom * Math.pow(1.25, -scrollY), Math.min(CLOSEST, farthest()), farthest() * 1.5);
+            centreX = x - (mouseX - mapX - mapWidth * 0.5) * zoom;
+            centreZ = z - (mouseY - mapY - mapHeight * 0.5) * zoom;
+            hold();
+            return true;
+        }
+        if (overList(mouseX, mouseY)) {
+            scroll -= scrollY * ROW;
+            arrange();
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    /** Keeps the middle of the map within the world. */
+    private void hold() {
+        double half = options.get(StrathfallOptions.WORLD_SIZE) * 0.5;
+        centreX = Mth.clamp(centreX, -half, half);
+        centreZ = Mth.clamp(centreZ, -half, half);
+    }
+
+    private final class OptionSlider extends AbstractSliderButton {
+        private final Option option;
+
+        OptionSlider(Option option, int width) {
+            super(0, 0, width, 20, CommonComponents.EMPTY, 0);
+            this.option = option;
+            read();
+        }
+
+        /** Takes the slider's place from the option's value. */
+        void read() {
+            value = (options.get(option) - option.min()) / (option.max() - option.min());
+            updateMessage();
+        }
+
+        @Override
+        protected void updateMessage() {
+            double amount = options.get(option);
+            String text = option.whole() ? Long.toString(Math.round(amount)) : String.format(Locale.ROOT, "%.2f", amount);
+            if (option == StrathfallOptions.LAND_FRACTION) text = Math.round(amount * 100) + "%";
+            setMessage(Component.translatable("terraforged.option." + option.key()).append(": " + text));
+        }
+
+        @Override
+        protected void applyValue() {
+            double before = options.get(option);
+            options.set(option, option.min() + value * (option.max() - option.min()));
+            if (options.get(option) == before) return;
+
+            if (option == StrathfallOptions.WORLD_SIZE) fit();
+            changed();
+        }
+    }
+}
