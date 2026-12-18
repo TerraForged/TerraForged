@@ -185,7 +185,7 @@ public class PositionSampler {
 
         int nextOffset = offset + context.features.trees().length + context.features.grass().length;
         int y = context.chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
-        if (y <= context.generator.getSeaLevel()) return nextOffset;
+        if (y <= (context.generator.getSeaLevel() - 1)) return nextOffset;
 
         context.pos.set(x, y, z);
 
@@ -211,7 +211,7 @@ public class PositionSampler {
 
         int nextOffset = offset + context.features.trees().length;
         int y = context.chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
-        if (y <= context.generator.getSeaLevel()) return nextOffset;
+        if (y <= (context.generator.getSeaLevel() - 1)) return nextOffset;
 
         context.pos.set(x, y, z);
 

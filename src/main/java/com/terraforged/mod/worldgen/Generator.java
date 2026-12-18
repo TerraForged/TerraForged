@@ -147,7 +147,9 @@ public class Generator extends ChunkGenerator implements IGenerator {
 
     @Override
     public int getSeaLevel() {
-        return levels.seaLevel;
+        // The game counts the sea level one above the highest water block (63 for water up to 62), as its own
+        // worlds do; the levels here hold the highest water block.
+        return levels.seaLevel + 1;
     }
 
     @Override
@@ -178,8 +180,8 @@ public class Generator extends ChunkGenerator implements IGenerator {
     @Override
     public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState state, StructureManager structureManager, ChunkAccess chunkAccess) {
         return terrainCache.combineAsync(ThreadPool.EXECUTOR, Seeds.get(state), chunkAccess, (chunk, terrainData) -> {
-            ChunkUtil.fillChunk(getSeaLevel(), chunk, terrainData, ChunkUtil.FILLER, localResource.get());
-            ChunkUtil.primeHeightmaps(getSeaLevel(), chunk, terrainData, ChunkUtil.FILLER);
+            ChunkUtil.fillChunk(levels.seaLevel, chunk, terrainData, ChunkUtil.FILLER, localResource.get());
+            ChunkUtil.primeHeightmaps(levels.seaLevel, chunk, terrainData, ChunkUtil.FILLER);
             ChunkUtil.buildStructureTerrain(chunk, structureManager);
             return chunk;
         });

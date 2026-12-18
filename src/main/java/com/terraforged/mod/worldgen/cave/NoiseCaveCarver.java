@@ -65,7 +65,7 @@ public class NoiseCaveCarver {
             if (cavern == 0) continue;
 
             int floor = config.getFloorDepth(seed, x, z, cavern);
-            int plannedSurface = getSurface(carver.terrainData.getHeight(x, z), generator.getSeaLevel(), mask);
+            int plannedSurface = getSurface(carver.terrainData.getHeight(x, z), generator.getSeaLevel() - 1, mask);
             int plannedTop = MathUtil.clamp(y + cavern, minY, plannedSurface);
             int plannedBottom = MathUtil.clamp(y - floor, minY, plannedSurface);
             if (plannedTop - plannedBottom >= 2) {
@@ -74,7 +74,7 @@ public class NoiseCaveCarver {
 
             if (!carve) continue;
 
-            int surface = getSurface(chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z) - 1, generator.getSeaLevel(), mask);
+            int surface = getSurface(chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z) - 1, generator.getSeaLevel() - 1, mask);
             int top = MathUtil.clamp(y + cavern, minY, surface);
             int bottom = MathUtil.clamp(y - floor, minY, surface);
             if (top - bottom < 2) continue;
