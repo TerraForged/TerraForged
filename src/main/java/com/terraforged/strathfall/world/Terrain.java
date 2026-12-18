@@ -574,19 +574,21 @@ public final class Terrain {
 
         // Level country: here and there a patch of low rounded hills, so the plains are not level all the way.
         double rises = 0.0;
+        double rolled = 0.0;
         final double plain = (1.0 - mountain) * (1.0 - strata) * Math.max(0.0, 1.0 - hills);
         if (settings.plainHills > 0 && plain > 0.01) {
             final double patch = Noise.smoothstep(0.02, 0.22,
                     Noise.fbm(seed + 165, wx / (900.0 * detailLength), wz / (900.0 * detailLength), 2, 0.5));
             if (patch > 0.0) {
-                final double rise = Noise.fbm(seed + 166, wx / (150.0 * detailLength), wz / (150.0 * detailLength), 2, 0.45);
+                final double rise = Noise.fbm(seed + 166, wx / (150.0 * detailLength), wz / (150.0 * detailLength), 2, 0.3);
                 final double vale = Noise.smoothstep(3.0, 0.6 * DALE_WIDTH, cell.bilinear(rivers.waterDistance));
 
-                rises = plain * patch * vale * settings.plainHills * Noise.smoothstep(-0.5, 0.5, rise);
+                rolled = plain * patch * vale;
+                rises = rolled * settings.plainHills * Noise.smoothstep(-0.8, 0.8, rise);
             }
         }
 
-        final double detail = (rolling + craggy + knolls + fells + swells + rises - scored) * (0.25 + 0.75 * shore)
+        final double detail = (rolling + craggy + knolls + fells + swells - scored) * (0.25 + 0.75 * shore)
                 + micro * 0.45 * (1.0 - 0.6 * calm);
 
         // Mesas and massifs stand on the ground as it is so far, and dunes lie over all of it.
@@ -629,8 +631,12 @@ public final class Terrain {
         final double seabed = -Noise.clamp((offshore - 1.0) * 0.15, 0.0, 1.2);
         // The floor's detail and steps stay off the upper part of rock that stands out of it, so a mesa's top is
         // level; lower down they run up against the rock's sides.
-        final double floor = bench(macro + (detail - gullies) * river.detail, x, z, calm, stepped, crags, scars,
-                benching);
+        // The low hills of the plains are laid on after the steps, and the field terraces are let go under them,
+        // so they roll and are not cut into benches.
+        final double risen = rises * (0.25 + 0.75 * shore) * river.detail;
+        final double fields = calm * (1.0 - Noise.smoothstep(0.0, 0.5, rolled));
+        final double floor = bench(macro + (detail - gullies) * river.detail, x, z, fields, stepped, crags, scars,
+                benching) + risen;
         final double pan = Noise.smoothstep(SALT_EDGE - 0.05, SALT_EDGE + 0.05, out.salt) * dry;
         final double level = Noise.lerp(Noise.lerp(floor, macro, out.summit * dry), macro - SALT_SINK, pan);
         // Land standing above the sea's edge is eased down to meet it, except where a cliff is kept.
