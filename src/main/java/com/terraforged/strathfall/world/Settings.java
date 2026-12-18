@@ -223,7 +223,7 @@ public final class Settings {
 
     /** HillHeight as applied: no more than 0.12 of the relief. */
     public double hillRise() {
-        return Math.min(hillHeight, relief() * 0.12);
+        return Math.min(hillHeight, relief() * 0.2);
     }
 
     /** VolcanoHeight as applied: no more than 0.4 of the relief. */
