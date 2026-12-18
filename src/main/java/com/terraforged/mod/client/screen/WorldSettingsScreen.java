@@ -49,8 +49,8 @@ public class WorldSettingsScreen extends Screen {
     private static final int HEADING = 14;
     /** How long after the last change to a setting the world is worked out again, in milliseconds. */
     private static final long SETTLE = 200L;
-    /** The closest the map zooms, in blocks to a pixel of the screen's layout. A cell of the map is 64 blocks. */
-    private static final double CLOSEST = 6.0;
+    /** The closest the map zooms, in blocks to a pixel of the screen's layout: any closer and the cells of the map, 64 blocks each, begin to show. */
+    private static final double CLOSEST = 16.0;
     private static final int LARGEST_TEXTURE = 2048;
 
     private final CreateWorldScreen parent;
