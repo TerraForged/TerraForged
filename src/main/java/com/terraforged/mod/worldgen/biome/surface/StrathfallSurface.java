@@ -27,7 +27,7 @@ public final class StrathfallSurface {
     private static final BlockState[] SOIL = new BlockState[Soil.VALUES.length];
     private static final BlockState[] ROCK = new BlockState[Rock.values().length];
     private static final BlockState[] FROST = new BlockState[ChunkPlan.FROSTS];
-    /** The same rock outside deserts and hot country, where sandstone and coloured clay would clash with the green. */
+    /** The same rock outside deserts, where sandstone and coloured clay would clash with the green. */
     private static final BlockState[] COOL_ROCK = new BlockState[Rock.values().length];
 
     static {
@@ -252,10 +252,15 @@ public final class StrathfallSurface {
         for (var rock : rocks) COOL_ROCK[rock.ordinal()] = block.defaultBlockState();
     }
 
-    /** Deserts and the hot dry country beside them, where sandstone and bands of clay belong. */
-    private static boolean hot(ChunkPlan plan, int index) {
+    /**
+     * Desert alone, where sandstone and bands of clay belong: the desert's own ground, and the cliffs of its mesas
+     * and badlands, which are too steep to count as anything but mountain. Savanna, scrub and every other country
+     * take plain stone, whatever landform stands in them.
+     */
+    public static boolean hot(ChunkPlan plan, int index) {
         var habitat = ChunkPlan.Habitat.VALUES[plan.habitat[index]];
-        if (habitat == ChunkPlan.Habitat.DESERT || habitat == ChunkPlan.Habitat.SCRUB || habitat == ChunkPlan.Habitat.SAVANNA) return true;
+        if (habitat == ChunkPlan.Habitat.DESERT) return true;
+        if (habitat != ChunkPlan.Habitat.MOUNTAIN) return false;
 
         byte form = plan.form[index];
         return form == ChunkPlan.FORM_BADLAND || form == ChunkPlan.FORM_MESA || form == ChunkPlan.FORM_DUNES || form == ChunkPlan.FORM_SALT;

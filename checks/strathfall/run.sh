@@ -15,6 +15,7 @@ case "$mode" in
 --find-hills) main=FindHills ;;
 --find-ice) main=FindIce ;;
 --find-jungle) main=FindJungle ;;
+--find-sandstone) main=FindSandstone ;;
 --hill-profile) main=HillProfile ;;
 *) exit 2 ;;
 esac
