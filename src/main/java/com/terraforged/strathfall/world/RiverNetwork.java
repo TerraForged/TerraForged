@@ -57,6 +57,19 @@ public final class RiverNetwork {
     private static final int BUCKET_SHIFT = 5;
     private static final double BANK_HEIGHT = 0.7;
     private static final double LEVEE_REACH = 2.5;
+    /** How far a stream along the edge of a piece of an endless world's ground is bent off it, in cells. */
+    private static final double EDGE_BEND = Double.parseDouble(System.getProperty("edgeBendCells", "1.1"));
+    /** The length in blocks of the bends. */
+    private static final double EDGE_WAVE = 110.0;
+
+    /** One for the two rows of nodes that meet at the edge of a piece, a half for the rows next to them. */
+    private static double edge(final int node, final int cells) {
+        final int within = Math.floorMod(node, cells);
+        final int from = Math.min(within, cells - 1 - within);
+
+        return from == 0 ? 1.0 : from == 1 ? 0.5 : 0.0;
+    }
+
     /** How far past a brink the ground beside the lip holds the water going over it. */
     private static final double LIP_HOLD = 1.0;
     /** How far downstream of a piece's end a brink is looked for, past which no bank could reach it. */
@@ -373,6 +386,18 @@ public final class RiverNetwork {
 
             px[index] = (float) (map.positionX(i) + (Noise.hash01(map.seed + 101, map.baseI + i, map.baseJ + j) - 0.5) * jitter * map.cell);
             pz[index] = (float) (map.positionZ(j) + (Noise.hash01(map.seed + 102, map.baseI + i, map.baseJ + j) - 0.5) * jitter * map.cell);
+
+            // The ground of an endless world is made in pieces whose edges keep to the coarser ground, and a
+            // stream that follows an edge would run dead straight along it. The two rows of nodes that meet at
+            // an edge are bent together across it, by where they lie along it, and the rows next to them by half.
+            if (land && settings.edgeCells > 0) {
+                final int gi = Noise.floor(map.positionX(i) / map.cell);
+                final int gj = Noise.floor(map.positionZ(j) / map.cell);
+                px[index] += (float) (EDGE_BEND * map.cell * edge(gi, settings.edgeCells)
+                        * Noise.simplex(map.seed + 103, Math.floorDiv(gi + 2, settings.edgeCells) * 7.31, map.positionZ(j) / EDGE_WAVE));
+                pz[index] += (float) (EDGE_BEND * map.cell * edge(gj, settings.edgeCells)
+                        * Noise.simplex(map.seed + 104, map.positionX(i) / EDGE_WAVE, Math.floorDiv(gj + 2, settings.edgeCells) * 7.31));
+            }
 
             if (!land || map.discharge[index] < gully) continue;
 

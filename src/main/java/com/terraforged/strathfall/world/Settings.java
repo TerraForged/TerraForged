@@ -26,6 +26,11 @@ public final class Settings {
      * grades it alike. Zero in a finite world, which is graded from the sea upward as one piece.
      */
     public int gradeCells;
+    /**
+     * In an endless world, the number of map cells between the lines along which the ground was made in separate
+     * pieces, or zero. A stream that follows such a line runs dead straight, so the river network bends it.
+     */
+    public int edgeCells;
     /** Simulation cells per side. Must be a multiple of 4. Memory and build time grow with its square. */
     public int mapResolution = 1024;
 
@@ -104,6 +109,7 @@ public final class Settings {
         copy.originZ = originZ;
         copy.climateSpan = climateSpan;
         copy.gradeCells = gradeCells;
+        copy.edgeCells = edgeCells;
         copy.mapResolution = mapResolution;
         copy.seaLevel = seaLevel;
         copy.baseHeight = baseHeight;

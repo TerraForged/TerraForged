@@ -480,6 +480,9 @@ public final class Erosion {
      * zero where no island stands: the cone, or the terraces of its shelf, whichever is higher.
      */
     public double island(final double x, final double z, final double landness) {
+        final double held = hold(x, z);
+        if (held > 0.0) return held;
+
         double height = 0.0;
         for (int cz = (int) Math.floor((z - ARC_REACH) / ARC_CELL); cz <= (int) Math.floor((z + ARC_REACH) / ARC_CELL); cz++) {
             for (int cx = (int) Math.floor((x - ARC_REACH) / ARC_CELL); cx <= (int) Math.floor((x + ARC_REACH) / ARC_CELL); cx++) {
@@ -517,6 +520,111 @@ public final class Erosion {
         final double foot = site.radius() * 0.8;
 
         return Math.min(1.0, (edge - distance) / (edge - foot));
+    }
+
+    /** How far from its cone's middle a shelf reaches toward a place. */
+    private double shelfEdge(final MacroMap.Volcano site, final double x, final double z) {
+        final double dx = x - site.x();
+        final double dz = z - site.z();
+        final double distance = Math.max(1.0, Math.hypot(dx, dz));
+        final double lobe = Noise.simplex(site.seed() + 21, dx / distance * 1.25, dz / distance * 1.25);
+        final double swell = Noise.fbm(seed + 94, x / 330.0, z / 330.0, 2, 0.5);
+        final double ragged = 1.0 + 0.1 * Noise.simplex(seed + 92, x / 95.0, z / 95.0);
+
+        return site.radius() * Math.max(1.0, (1.1 + 0.6 * Noise.smoothstep(-0.3, 0.45, lobe) + 0.45 * swell) * ragged);
+    }
+
+    /** Each shelf has up to this many holds, wherever it is at least SHELF_ROOM wide; as in a finite world. */
+    private static final int SHELF_HOLDS = 3;
+    private static final double SHELF_ROOM = 130.0;
+
+    private final Map<Long, List<double[]>> holdCells = new ConcurrentHashMap<>();
+
+    /**
+     * The holds of the shelves of the arc that starts in one cell of the lattice of arcs, each as {x, z, radius,
+     * height above the sea}: rounds of unbroken level ground a block above the terrace around them, to build on.
+     * Like the islands they are found from the land field alone, so everyone finds the same ones.
+     */
+    public List<double[]> holds(final int cx, final int cz) {
+        final long key = ((long) cx << 32) | (cz & 0xffffffffL);
+        List<double[]> found = holdCells.get(key);
+        if (found != null) return found;
+
+        found = new ArrayList<>();
+        final List<MacroMap.Volcano> sites = arc(cx, cz);
+        for (final MacroMap.Volcano site : sites) {
+            final int before = found.size();
+            final int places = 6 * SHELF_HOLDS;
+            for (int place = 0; place < places && found.size() < before + SHELF_HOLDS; place++) {
+                final double angle = (place * 7 % places + Noise.hash01(site.seed() + 31, place, 0)) * Math.PI * 2.0 / places;
+                final double out = site.radius() * 1.3;
+                final double edge = shelfEdge(site, site.x() + Math.cos(angle) * out, site.z() + Math.sin(angle) * out);
+                if (edge - site.radius() * 0.8 < SHELF_ROOM) continue;
+
+                boolean placed = false;
+                for (double radius = 115.0; radius >= 48.0 && !placed; radius -= 22.0) {
+                    for (double centre = site.radius() + 8.0 + radius; centre + radius + 12.0 <= edge && !placed; centre += 24.0) {
+                        final double x = site.x() + Math.cos(angle) * centre;
+                        final double z = site.z() + Math.sin(angle) * centre;
+                        if (!whole(site, found, x, z, radius)) continue;
+
+                        // The terrace it stands on is the one nearest in height to the ground at its middle.
+                        final double ground = terrace(site, x, z, 0.5, centre);
+                        double level = SHELF_LEVELS[0];
+                        for (final double terrace : SHELF_LEVELS) {
+                            if (Math.abs(terrace - ground) < Math.abs(level - ground)) {
+                                level = terrace;
+                            }
+                        }
+
+                        found.add(new double[] {x, z, radius, level + 1.0});
+                        placed = true;
+                    }
+                }
+            }
+        }
+
+        if (holdCells.size() > 4096) {
+            holdCells.clear();
+        }
+        holdCells.put(key, found);
+
+        return found;
+    }
+
+    /** True when a round of ground lies wholly on a shelf: clear of the sea, the strait, every cone and hold. */
+    private boolean whole(final MacroMap.Volcano site, final List<double[]> found, final double x, final double z,
+                          final double radius) {
+        for (final double[] other : found) {
+            if (Math.hypot(x - other[0], z - other[1]) <= other[2] + radius + 40.0) return false;
+        }
+
+        for (int spoke = 0; spoke < 16; spoke++) {
+            final double reach = radius * (spoke < 8 ? 1.0 : 0.55);
+            final double px = x + Math.cos(spoke * Math.PI / 4.0) * reach;
+            final double pz = z + Math.sin(spoke * Math.PI / 4.0) * reach;
+            if (shelf(site, px, pz, Math.hypot(px - site.x(), pz - site.z())) <= 0.05
+                    || tectonics.landness(px, pz) >= seaThreshold - STRAIT) return false;
+
+            for (final MacroMap.Volcano other : islands(px, pz, px, pz)) {
+                if (Math.hypot(px - other.x(), pz - other.z()) <= other.radius() * 0.97) return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** The height above the sea of the hold a place lies on, or zero where it lies on none. */
+    public double hold(final double x, final double z) {
+        for (int cz = (int) Math.floor((z - ARC_REACH) / ARC_CELL); cz <= (int) Math.floor((z + ARC_REACH) / ARC_CELL); cz++) {
+            for (int cx = (int) Math.floor((x - ARC_REACH) / ARC_CELL); cx <= (int) Math.floor((x + ARC_REACH) / ARC_CELL); cx++) {
+                for (final double[] round : holds(cx, cz)) {
+                    if (Math.hypot(x - round[0], z - round[1]) < round[2]) return round[3];
+                }
+            }
+        }
+
+        return 0.0;
     }
 
     /** Height above the sea of a shelf's ground: level terraces, the higher ones nearer the cone, with coves. */
