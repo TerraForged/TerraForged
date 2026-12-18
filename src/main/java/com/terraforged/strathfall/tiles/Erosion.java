@@ -2,6 +2,7 @@ package com.terraforged.strathfall.tiles;
 
 import com.terraforged.strathfall.world.Climate;
 import com.terraforged.strathfall.world.Geology;
+import com.terraforged.strathfall.world.MacroBuilder;
 import com.terraforged.strathfall.world.MacroMap;
 import com.terraforged.strathfall.world.Noise;
 import com.terraforged.strathfall.world.Settings;
@@ -329,7 +330,7 @@ public final class Erosion {
     }
 
     /** Island arcs start one to a cell of this many blocks, where there is open sea for one. */
-    private static final double ARC_CELL = 8192.0;
+    public static final double ARC_CELL = 8192.0;
     /** How far from where its arc starts an island's shelf can reach. */
     private static final double ARC_REACH = 4500.0;
     /** A lava shelf keeps this far short of the mainland, as a difference in landness, which leaves a strait. */
@@ -359,7 +360,8 @@ public final class Erosion {
         return found;
     }
 
-    private List<MacroMap.Volcano> arc(final int cx, final int cz) {
+    /** The cones of the island arc that starts in one cell of the lattice of arcs, in order along it; often none. */
+    public List<MacroMap.Volcano> arc(final int cx, final int cz) {
         final long key = ((long) cx << 32) | (cz & 0xffffffffL);
         List<MacroMap.Volcano> made = arcs.get(key);
         if (made != null) return made;
@@ -397,6 +399,73 @@ public final class Erosion {
             arcs.clear();
         }
         arcs.put(key, made);
+
+        return made;
+    }
+
+    private final Map<Long, List<MacroMap.Trench>> trenchCells = new ConcurrentHashMap<>();
+
+    /** The trenches beside the island arcs that start within reach of a stretch of the world. */
+    public List<MacroMap.Trench> trenches(final double x0, final double z0, final double x1, final double z1) {
+        final List<MacroMap.Trench> found = new ArrayList<>();
+        final double reach = ARC_REACH + 1200.0;
+        for (int cz = (int) Math.floor((z0 - reach) / ARC_CELL); cz <= (int) Math.floor((z1 + reach) / ARC_CELL); cz++) {
+            for (int cx = (int) Math.floor((x0 - reach) / ARC_CELL); cx <= (int) Math.floor((x1 + reach) / ARC_CELL); cx++) {
+                found.addAll(trench(cx, cz));
+            }
+        }
+
+        return found;
+    }
+
+    /** The trench of the arc of one cell, if it has one, laid on a grid of its own round the arc. */
+    private List<MacroMap.Trench> trench(final int cx, final int cz) {
+        final long key = ((long) cx << 32) | (cz & 0xffffffffL);
+        List<MacroMap.Trench> made = trenchCells.get(key);
+        if (made != null) return made;
+
+        made = List.of();
+        final List<MacroMap.Volcano> cones = arc(cx, cz);
+        if (cones.size() >= 2) {
+            final List<double[]> line = new ArrayList<>();
+            double x0 = Double.MAX_VALUE;
+            double z0 = Double.MAX_VALUE;
+            double x1 = -Double.MAX_VALUE;
+            double z1 = -Double.MAX_VALUE;
+            for (final MacroMap.Volcano cone : cones) {
+                line.add(new double[] {cone.x(), cone.z(), cone.radius()});
+                x0 = Math.min(x0, cone.x());
+                z0 = Math.min(z0, cone.z());
+                x1 = Math.max(x1, cone.x());
+                z1 = Math.max(z1, cone.z());
+            }
+
+            // A square of level 1 cells round the arc, with room for the trench and the open sea it needs beyond.
+            final double dx = cell(1);
+            final double room = 3600.0;
+            final int n = (int) Math.ceil((Math.max(x1 - x0, z1 - z0) + 2.0 * room) / dx);
+            final int i0 = (int) Math.floor(((x0 + x1) * 0.5) / dx) - n / 2;
+            final int j0 = (int) Math.floor(((z0 + z1) * 0.5) / dx) - n / 2;
+            final Grid grid = new Grid(1, i0, j0, n, n, dx);
+            IntStream.range(0, n).parallel().forEach(j -> {
+                for (int i = 0; i < n; i++) {
+                    final double landness = tectonics.landness(grid.x(i), grid.z(j));
+                    grid.ocean[j * n + i] = landness < seaThreshold && !raised(grid.x(i), grid.z(j), landness);
+                }
+            });
+            coastDistance(grid);
+
+            final MacroMap.Trench trench = MacroBuilder.planTrench(seed, settings, tectonics, n, dx, (i0 + n * 0.5) * dx,
+                    (j0 + n * 0.5) * dx, grid.ocean, grid.coast, line);
+            if (trench != null) {
+                made = List.of(trench);
+            }
+        }
+
+        if (trenchCells.size() > 4096) {
+            trenchCells.clear();
+        }
+        trenchCells.put(key, made);
 
         return made;
     }

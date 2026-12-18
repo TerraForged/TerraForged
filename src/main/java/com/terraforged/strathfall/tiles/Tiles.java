@@ -513,10 +513,13 @@ public final class Tiles {
 
         final double tile = size * erosion.cell(0);
 
+        final List<MacroMap.Volcano> islands = erosion.islands(grid.x(0), grid.z(0), grid.x(grid.nx - 1), grid.z(grid.nz - 1));
+
         return MacroBuilder.planSea(erosion.seed, erosion.settings, erosion.tectonics, grid.nx, grid.dx,
                 (grid.i0 + grid.nx * 0.5) * grid.dx, (grid.j0 + grid.nz * 0.5) * grid.dx, tile,
                 Noise.hash(erosion.seed + 505, coarse.tx, coarse.tz), grid.ocean, coarse.grid.coast,
-                Erosion.discharge(grid, rain));
+                Erosion.discharge(grid, rain), islands,
+                erosion.trenches(grid.x(0), grid.z(0), grid.x(grid.nx - 1), grid.z(grid.nz - 1)));
     }
 
     /**

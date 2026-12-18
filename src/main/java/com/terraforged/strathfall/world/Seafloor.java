@@ -331,13 +331,37 @@ final class Seafloor {
     }
 
     /**
+     * Plans a tile of an endless world: sculpts it as {@link #sculpt} would a whole world, with the trenches
+     * given in place of those it would lay itself, so that its seamounts and canyons keep clear of them.
+     */
+    void plan(final float[] discharge, final Volcano[] volcanoes, final List<Trench> deeps, final double[] relief) {
+        final double oceanDepth = settings.oceanDepth;
+        final double trenchDepth = Math.min(oceanDepth * TRENCH_DEPTH, settings.seaLevel - settings.bottom - TRENCH_FLOOR);
+        final float[] plain = h.clone();
+        final double marginReach = margins(volcanoes, relief);
+        for (final Trench deep : deeps) {
+            trenches.add(deep);
+            cut(deep, -trenchDepth);
+        }
+        seamountChains(settings.worldSize / 16384.0, oceanDepth);
+        fill(plain, marginReach);
+        canyons(discharge, settings.worldSize / 16384.0, oceanDepth);
+    }
+
+    /**
      * Sculpts a window of an endless world in place: its margins and abyssal hills, then the seamounts and canyons
      * given, which the tiles under the window planned, each in the same order whichever window is asked. Returns
      * the share of the sculpted floor each node took, as {@link #sculpt} does.
      */
-    float[] sculpt(final Volcano[] volcanoes, final List<Seamount> mounts, final List<Canyon> cuts,
-                   final double[] relief) {
+    float[] sculpt(final Volcano[] volcanoes, final List<Trench> deeps, final List<Seamount> mounts,
+                   final List<Canyon> cuts, final double[] relief) {
+        final double trenchDepth = Math.min(settings.oceanDepth * TRENCH_DEPTH,
+                settings.seaLevel - settings.bottom - TRENCH_FLOOR);
         margins(volcanoes, relief);
+        for (final Trench deep : deeps) {
+            trenches.add(deep);
+            cut(deep, -trenchDepth);
+        }
         for (final Seamount seamount : mounts) {
             seamounts.add(seamount);
             raise(seamount);
@@ -346,7 +370,7 @@ final class Seafloor {
             canyons.add(canyon);
             incise(canyon);
         }
-        clamp(settings.oceanDepth, settings.oceanDepth);
+        clamp(settings.oceanDepth, trenchDepth);
 
         return weight;
     }
@@ -1082,8 +1106,17 @@ final class Seafloor {
      * on whichever side lies further from land, and only where open ocean lies beyond it.
      */
     private void trench(final List<double[]> arc, final double floor) {
+        final Trench made = lay(arc);
+        if (made != null) {
+            trenches.add(made);
+            cut(made, floor);
+        }
+    }
+
+    /** Where the trench beside an arc runs, or null if there is no room for one. Only the distances offshore are read. */
+    Trench lay(final List<double[]> arc) {
         final int cones = arc.size();
-        if (cones < 2) return;
+        if (cones < 2) return null;
 
         // 1. A normal at each cone, square to the arc there.
         final double[][] normals = new double[cones][2];
@@ -1121,7 +1154,7 @@ final class Seafloor {
             }
             if (clear.size() == axis.size()) break;
         }
-        if (length(kept) < TRENCH_MIN_LENGTH) return;
+        if (length(kept) < TRENCH_MIN_LENGTH) return null;
 
         final double[] xs = new double[kept.size()];
         final double[] zs = new double[kept.size()];
@@ -1130,9 +1163,13 @@ final class Seafloor {
             zs[k] = kept.get(k)[1];
         }
 
-        trenches.add(new Trench(xs, zs));
+        return new Trench(xs, zs);
+    }
 
-        // 4. Cut it: an asymmetric trough, and the outer rise on the ocean side, which lifts nothing above HIGHEST.
+    /** Cuts a trench: an asymmetric trough, and the outer rise on the ocean side, which lifts nothing above HIGHEST. */
+    private void cut(final Trench made, final double floor) {
+        final double[] xs = made.xs();
+        final double[] zs = made.zs();
         final double[] along = new double[xs.length];
         for (int k = 1; k < xs.length; k++) {
             along[k] = along[k - 1] + Math.hypot(xs[k] - xs[k - 1], zs[k] - zs[k - 1]);
@@ -1234,12 +1271,12 @@ final class Seafloor {
         final double length = Math.max(1e-6, Math.hypot(to[0] - from[0], to[1] - from[1]));
         final double nx = -(to[1] - from[1]) / length;
         final double nz = (to[0] - from[0]) / length;
-        final double edge = settings.halfSize() * 0.97;
+        final double edge = core > 0.0 ? half - 4.0 * dx : settings.halfSize() * 0.97;
 
         for (double out = 0.0; out <= TRENCH_OPEN; out += TRENCH_OPEN_STEP) {
             final double x = point[0] + nx * out;
             final double z = point[1] + nz * out;
-            if (Math.max(Math.abs(x), Math.abs(z)) > edge || sample(offshore, x, z) < TRENCH_CLEAR) return false;
+            if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) > edge || sample(offshore, x, z) < TRENCH_CLEAR) return false;
         }
 
         return true;
@@ -1274,7 +1311,7 @@ final class Seafloor {
         final double bz = (end[1] - before[1]) / length - TRENCH_BEND * side * normal[1];
         final double ux = bx / Math.hypot(bx, bz);
         final double uz = bz / Math.hypot(bx, bz);
-        final double edge = settings.halfSize() * 0.94 - TRENCH_OCEAN_WIDTH;
+        final double edge = (core > 0.0 ? half - 4.0 * dx : settings.halfSize() * 0.94) - TRENCH_OCEAN_WIDTH;
 
         final double step = spacing / 8.0;
         double reach = 0.0;

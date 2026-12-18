@@ -2,6 +2,7 @@ package com.terraforged.strathfall.world;
 
 import com.terraforged.strathfall.world.MacroMap.Canyon;
 import com.terraforged.strathfall.world.MacroMap.Seamount;
+import com.terraforged.strathfall.world.MacroMap.Trench;
 import com.terraforged.strathfall.world.MacroMap.Volcano;
 
 import java.util.ArrayList;
@@ -305,7 +306,9 @@ public final class MacroBuilder {
 
         final Seafloor seafloor = new Seafloor(seed, world, tectonics, n, grid.dx, grid.h, ocean, coastDistance,
                 window.originX, window.originZ, 0.0, seed);
-        final float[] weight = seafloor.sculpt(volcanoes.toArray(new Volcano[0]), mounts, canyons, relief);
+        final List<Trench> trenches = new ArrayList<>(sea.trenches());
+        trenches.sort(Comparator.comparingDouble((Trench trench) -> trench.x(0)).thenComparingDouble(trench -> trench.z(0)));
+        final float[] weight = seafloor.sculpt(volcanoes.toArray(new Volcano[0]), trenches, mounts, canyons, relief);
         final float[] seaSlope = slope(grid);
         final float[] seaBroadSlope = seaSlope.clone();
         blur(seaBroadSlope, n, Math.max(1, (int) Math.round(BROAD_SLOPE / grid.dx)), 2);
@@ -319,12 +322,12 @@ public final class MacroBuilder {
         return new MacroMap(seed, window, grid.h, precipitation, moisture, discharge, coast, slope, broadSlope,
                 receiver, calm, table, hills, downs, glacial, volcanic, broadVolcanic, basalt, isle,
                 volcanoes.toArray(new Volcano[0]),
-                List.of(), seafloor.seamounts(), List.of(), seafloor.canyons());
+                List.of(), seafloor.seamounts(), seafloor.trenches(), seafloor.canyons());
     }
 
     /** The seamounts and canyons of a stretch of sea floor, for {@link #assemble} to build. */
-    public record SeaPlan(List<Seamount> seamounts, List<Canyon> canyons) {
-        public static final SeaPlan NONE = new SeaPlan(List.of(), List.of());
+    public record SeaPlan(List<Seamount> seamounts, List<Canyon> canyons, List<Trench> trenches) {
+        public static final SeaPlan NONE = new SeaPlan(List.of(), List.of(), List.of());
     }
 
     /**
@@ -336,7 +339,8 @@ public final class MacroBuilder {
     public static SeaPlan planSea(final int seed, final Settings world, final Tectonics tectonics, final int n,
                                   final double dx, final double cx, final double cz, final double core,
                                   final int salt, final boolean[] ocean, final float[] coastDistance,
-                                  final float[] discharge) {
+                                  final float[] discharge, final List<Volcano> islands,
+                                  final List<Trench> trenches) {
         final float[] h = new float[n * n];
         final double[] relief = new double[n * n];
         final double half = n * dx * 0.5;
@@ -356,9 +360,21 @@ public final class MacroBuilder {
 
         final Seafloor seafloor = new Seafloor(seed, world, tectonics, n, dx, h, ocean, coastDistance, cx, cz, core,
                 salt);
-        seafloor.sculpt(discharge, new Volcano[0], List.of(), relief);
+        seafloor.plan(discharge, islands.toArray(new Volcano[0]), trenches, relief);
 
-        return new SeaPlan(seafloor.seamounts(), seafloor.canyons());
+        return new SeaPlan(seafloor.seamounts(), seafloor.canyons(), List.of());
+    }
+
+    /**
+     * Where the trench beside an island arc runs, or null for none: worked out on a small grid of its own round
+     * the arc, given which of its nodes are sea and how far each lies from the shore, so that it comes out the
+     * same whoever asks. The arc is its cones {x, z, radius} in order.
+     */
+    public static Trench planTrench(final int seed, final Settings world, final Tectonics tectonics, final int n,
+                                    final double dx, final double cx, final double cz, final boolean[] ocean,
+                                    final float[] coastDistance, final List<double[]> arc) {
+        return new Seafloor(seed, world, tectonics, n, dx, new float[n * n], ocean, coastDistance, cx, cz, 1.0, seed)
+                .lay(arc);
     }
 
     private MacroMap build() {
