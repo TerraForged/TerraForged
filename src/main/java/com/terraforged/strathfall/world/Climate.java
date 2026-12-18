@@ -6,6 +6,8 @@ public final class Climate {
     private static final double SUMMIT_COOLING = 30.0;
     /** Regions run this much warmer or colder than their latitude and height alone would make them, at most. */
     public static final double REGIONAL = 2.5;
+    /** How far from the middle of a finite world, as a share of half its size, its land reaches north and south. */
+    private static final double LAND_REACH = 0.72;
 
     private Climate() {}
 
@@ -17,7 +19,10 @@ public final class Climate {
             return Noise.lerp(settings.temperatureNorth, settings.temperatureSouth, wrapped <= 1.0 ? wrapped : 2.0 - wrapped);
         }
 
-        final double t = Noise.clamp((z + settings.halfSize()) / settings.worldSize, 0.0, 1.0);
+        // A finite world's land fades out well short of its edge, so the climate runs from one end of the land to
+        // the other, not from edge to edge: the coldest and warmest settings then fall on land, not open sea.
+        final double reach = settings.halfSize() * LAND_REACH;
+        final double t = Noise.clamp((z + reach) / (2.0 * reach), 0.0, 1.0);
         return Noise.lerp(settings.temperatureNorth, settings.temperatureSouth, t);
     }
 
