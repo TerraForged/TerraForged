@@ -66,8 +66,18 @@ public class Surface {
         }
     }
 
+    /** Snow does not lie on ground whose gradient, scaled by {@link #gradientNorm}, is this or more. */
+    public static final float SNOW_SLOPE = 0.625F;
+    /** How many blocks down the soil under cleared snow is turned to stone. */
+    public static final int SNOW_SCOUR = 15;
+
+    /** What a gradient in heights as noise is multiplied by before it is held against a limit of steepness. */
+    public static float gradientNorm(int genDepth) {
+        return 70 * (genDepth / 255F);
+    }
+
     public static void applyPost(ChunkAccess chunk, TerrainData terrainData, ChunkGenerator generator) {
-        float norm = 70 * (generator.getGenDepth() / 255F);
+        float norm = gradientNorm(generator.getGenDepth());
         var pos = new BlockPos.MutableBlockPos();
 
         for (int dz = 0; dz < 16; dz++) {
@@ -78,7 +88,7 @@ public class Surface {
                 var state = chunk.getBlockState(pos);
                 float gradient = terrainData.getGradient(dx, dz, norm);
 
-                if (gradient < 0.625F) {
+                if (gradient < SNOW_SLOPE) {
                     if (state.getBlock() instanceof SnowLayerBlock) {
                         smoothSnow(pos, state, chunk, terrainData);
                     }
@@ -162,7 +172,7 @@ public class Surface {
         chunk.setBlockState(pos, Blocks.AIR.defaultBlockState(), false);
 
         int y0 = pos.getY() - 1;
-        int y1 = Math.max(pos.getY() - 15, 0);
+        int y1 = Math.max(pos.getY() - SNOW_SCOUR, 0);
 
         for (int y = y0; y > y1; y--) {
             pos.setY(y);

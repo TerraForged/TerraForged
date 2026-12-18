@@ -22,7 +22,15 @@ public final class FarColumns {
     /** Y of the highest block of anything in each column: ground, water, ice or lava. */
     public final int[] top = new int[ChunkPlan.AREA];
 
+    /**
+     * How steep the ground is at each column: the fall in blocks across the two columns either side of it, west to
+     * east and north to south taken together. It is measured as the generator measures it for a chunk, so that what is
+     * kept off steep ground there, snow above all, can be kept off the same ground here.
+     */
+    public final float[] slope = new float[ChunkPlan.AREA];
+
     private final int[] around = new int[WIDTH * WIDTH];
+    private final float[] height = new float[WIDTH * WIDTH];
     private final Terrain.Column column = new Terrain.Column();
 
     /** Reads the plan whose lowest corner is at block ({@code planX * 32}, {@code planZ * 32}) of a world. */
@@ -36,10 +44,12 @@ public final class FarColumns {
                 final int at = (z + 1) * WIDTH + x + 1;
                 if (x >= 0 && z >= 0 && x < SIZE && z < SIZE) {
                     around[at] = plan.ground[ChunkPlan.index(x, z)];
+                    height[at] = surface(around[at], plan.fraction[ChunkPlan.index(x, z)]);
                 } else if ((x >= 0 && x < SIZE) || (z >= 0 && z < SIZE)) {
                     // The ring of columns round the plan, for the slopes that cross its edge. Corners are not needed.
                     world.terrain.sample(originX + x, originZ + z, column);
                     around[at] = column.ground;
+                    height[at] = surface(column.ground, (float) Math.min(0.999, column.surface - Math.floor(column.surface)));
                 }
             }
         }
@@ -55,7 +65,16 @@ public final class FarColumns {
                 // A block under the lowest neighbour, since a plan's ground and the terrain's may sit a block apart.
                 floor[index] = Math.max(bottom, Math.min(plan.ground[index], lowest - 1));
                 top[index] = plan.top(index);
+
+                final float dx = height[at + 1] - height[at - 1];
+                final float dz = height[at + WIDTH] - height[at - WIDTH];
+                slope[index] = (float) Math.sqrt(dx * dx + dz * dz);
             }
         }
+    }
+
+    /** The height of a column's surface as the generator holds it: never quite at the bottom of its block. */
+    private static float surface(final int ground, final float fraction) {
+        return ground + Math.max(0.02F, fraction);
     }
 }
