@@ -9,6 +9,7 @@ import com.terraforged.mod.worldgen.noise.ContinentMode;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions.Option;
 import com.terraforged.mod.worldgen.terrain.TerrainLevels;
+import com.terraforged.strathfall.preview.TilePreview;
 import com.terraforged.strathfall.preview.WorldPreview;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -79,6 +80,9 @@ public class WorldSettingsScreen extends Screen {
     private int changes;
     private long simulateAt;
     private boolean simulating;
+    /** Whether the last drawing may have left parts of an endless world blank, and one is being worked out. */
+    private boolean more;
+    private boolean extending;
     private String failure;
 
     // Drawing it.
@@ -156,13 +160,16 @@ public class WorldSettingsScreen extends Screen {
         addRenderableWidget(Button.builder(Component.translatable("terraforged.settings.random"), button -> seedBox.setValue(randomSeed()))
                 .bounds(panelX + panelWidth - 50, TOP, 50, 20).build());
 
+        int halfWidth = (panelWidth - 4) / 2;
         addRenderableWidget(CycleButton.<WorldPreview.Layer>builder(value -> Component.translatable("terraforged.layer." + value.name().toLowerCase(Locale.ROOT)))
                 .withValues(WorldPreview.Layer.values())
                 .withInitialValue(layer)
-                .create(panelX, TOP + 24, panelWidth, 20, Component.translatable("terraforged.settings.layer"), (button, value) -> {
+                .create(panelX, TOP + 24, halfWidth, 20, Component.translatable("terraforged.settings.layer"), (button, value) -> {
                     layer = value;
                     stale = true;
                 }));
+        addRenderableWidget(CycleButton.onOffBuilder(options.endless())
+                .create(panelX + panelWidth - halfWidth, TOP + 24, halfWidth, 20, Component.translatable("terraforged.settings.endless"), (button, value) -> endless(value)));
 
         int third = (panelWidth - 8) / 3;
         addRenderableWidget(Button.builder(Component.translatable("terraforged.settings.reset"), button -> reset())
@@ -181,6 +188,7 @@ public class WorldSettingsScreen extends Screen {
         int offset = 0;
         String group = null;
         for (Option option : StrathfallOptions.OPTIONS) {
+            if (option == StrathfallOptions.ENDLESS) continue;
             if (!option.group().equals(group)) {
                 group = option.group();
                 rows.add(new Row(Component.translatable("terraforged.group." + group), null, offset));
@@ -195,15 +203,29 @@ public class WorldSettingsScreen extends Screen {
         stale = true;
     }
 
-    /** Shows the whole world in the middle of the map. */
+    /** Shows the whole world in the middle of the map, or of an endless one the four tiles round the origin. */
     private void fit() {
         centreX = 0;
         centreZ = 0;
-        zoom = farthest();
+        zoom = options.get(StrathfallOptions.WORLD_SIZE) * (options.endless() ? 2.0 : 1.04) / Math.min(mapWidth, mapHeight);
     }
 
     private double farthest() {
-        return options.get(StrathfallOptions.WORLD_SIZE) * 1.04 / Math.min(mapWidth, mapHeight);
+        return options.get(StrathfallOptions.WORLD_SIZE) * (options.endless() ? 5.0 : 1.56) / Math.min(mapWidth, mapHeight);
+    }
+
+    /** Turns the endless world on or off. Each kind has its own usual share of land, so that follows unless it was changed. */
+    private void endless(boolean on) {
+        double usual = on ? StrathfallOptions.LAND_FRACTION.fallback() : StrathfallOptions.ENDLESS_LAND;
+        options.set(StrathfallOptions.ENDLESS, on ? 1 : 0);
+        if (Math.abs(options.get(StrathfallOptions.LAND_FRACTION) - usual) < 1e-6) {
+            options.set(StrathfallOptions.LAND_FRACTION, on ? StrathfallOptions.ENDLESS_LAND : StrathfallOptions.LAND_FRACTION.fallback());
+        }
+        for (Row row : rows) {
+            if (row.slider != null) row.slider.read();
+        }
+        fit();
+        changed();
     }
 
     private void arrange() {
@@ -225,6 +247,7 @@ public class WorldSettingsScreen extends Screen {
             if (row.slider != null) row.slider.read();
         }
         fit();
+        rebuildWidgets();
         changed();
     }
 
@@ -281,11 +304,12 @@ public class WorldSettingsScreen extends Screen {
             int started = changes;
             int worldSeed = seedValue();
             var settings = options.settings(levels);
+            boolean tiled = options.endless();
             simulator.execute(() -> {
                 WorldPreview result = null;
                 String error = null;
                 try {
-                    result = WorldPreview.build(worldSeed, settings);
+                    result = tiled ? TilePreview.build(worldSeed, settings) : WorldPreview.build(worldSeed, settings);
                 } catch (Throwable t) {
                     error = String.valueOf(t.getMessage());
                     TerraForged.LOG.warn("World preview failed", t);
@@ -303,6 +327,29 @@ public class WorldSettingsScreen extends Screen {
                     }
                     // Something changed while this was worked out, so it is out of date already.
                     if (started != changes && simulateAt == 0) simulateAt = System.currentTimeMillis();
+                });
+            });
+        }
+
+        // An endless world is worked out a tile at a time, the ones the last drawing missed, nearest the middle first.
+        if (more && !extending && !simulating && simulateAt == 0 && preview != null) {
+            extending = true;
+            var world = preview;
+            simulator.execute(() -> {
+                boolean added = false;
+                try {
+                    added = world.extend();
+                } catch (Throwable t) {
+                    TerraForged.LOG.warn("World preview could not be extended", t);
+                }
+
+                boolean grown = added;
+                minecraft.execute(() -> {
+                    if (closed) return;
+                    extending = false;
+                    if (world != preview) return;
+                    more = grown;
+                    if (grown) stale = true;
                 });
             });
         }
@@ -333,7 +380,10 @@ public class WorldSettingsScreen extends Screen {
                 minecraft.execute(() -> {
                     if (closed) return;
                     painting = false;
-                    if (done != null) show(done);
+                    if (done != null) {
+                        show(done);
+                        if (done.preview == preview && preview.endless() && !extending) more = true;
+                    }
                 });
             });
         }
@@ -411,13 +461,13 @@ public class WorldSettingsScreen extends Screen {
         Component status = null;
         if (failure != null) {
             status = Component.translatable("terraforged.settings.failed", failure);
-        } else if (simulating || simulateAt != 0 || preview == null) {
+        } else if (simulating || simulateAt != 0 || preview == null || extending) {
             status = Component.translatable("terraforged.settings.working");
         } else if (overMap(mouseX, mouseY)) {
             double x = west + (mouseX - mapX) * zoom;
             double z = north + (mouseY - mapY) * zoom;
             double half = preview.settings.worldSize * 0.5;
-            if (Math.abs(x) < half && Math.abs(z) < half) {
+            if (preview.endless() || Math.abs(x) < half && Math.abs(z) < half) {
                 status = Component.translatable("terraforged.settings.here", (long) Math.floor(x), (long) Math.floor(z),
                         Math.round(preview.settings.seaLevel + preview.height(x, z)), Math.round(preview.temperature(x, z)),
                         Math.round(Mth.clamp(preview.moisture(x, z) / 1.2, 0, 1) * 100));
@@ -516,7 +566,7 @@ public class WorldSettingsScreen extends Screen {
             // The block under the mouse stays under it.
             double x = centreX + (mouseX - mapX - mapWidth * 0.5) * zoom;
             double z = centreZ + (mouseY - mapY - mapHeight * 0.5) * zoom;
-            zoom = Mth.clamp(zoom * Math.pow(1.25, -scrollY), Math.min(CLOSEST, farthest()), farthest() * 1.5);
+            zoom = Mth.clamp(zoom * Math.pow(1.25, -scrollY), Math.min(CLOSEST, farthest()), farthest());
             centreX = x - (mouseX - mapX - mapWidth * 0.5) * zoom;
             centreZ = z - (mouseY - mapY - mapHeight * 0.5) * zoom;
             hold();
@@ -532,6 +582,7 @@ public class WorldSettingsScreen extends Screen {
 
     /** Keeps the middle of the map within the world. */
     private void hold() {
+        if (options.endless()) return;
         double half = options.get(StrathfallOptions.WORLD_SIZE) * 0.5;
         centreX = Mth.clamp(centreX, -half, half);
         centreZ = Mth.clamp(centreZ, -half, half);

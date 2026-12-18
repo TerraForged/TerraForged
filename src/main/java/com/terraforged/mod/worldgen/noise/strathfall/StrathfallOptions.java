@@ -29,13 +29,22 @@ public final class StrathfallOptions {
     public record Option(String key, String group, double min, double max, double step, double fallback, boolean whole) {
         public double clamp(double value) {
             double stepped = Math.round((value - min) / step) * step + min;
-            return Math.max(min, Math.min(max, whole ? Math.rint(stepped) : stepped));
+            // Rounded so that a sum of steps reads 0.42 and not 0.42000000000000004.
+            return Math.max(min, Math.min(max, whole ? Math.rint(stepped) : Math.rint(stepped * 1e6) / 1e6));
         }
     }
 
     /** Blocks to a cell of the simulated map. */
     public static final int CELL = 16;
 
+    /** The share of an endless world that is land where none is given: more than of a finite one, which is ringed by sea. */
+    public static final double ENDLESS_LAND = 0.42;
+
+    /**
+     * One for an endless world, the simulation tiled for ever, and nothing for the one finite world. World size is
+     * then the size of a tile, and the distance over which the climate runs from north to south and back.
+     */
+    public static final Option ENDLESS = new Option("endless", "continents", 0, 1, 1, 0, true);
     public static final Option WORLD_SIZE = new Option("world_size", "continents", 8192, 32768, 1024, 16384, true);
     public static final Option LAND_FRACTION = new Option("land_fraction", "continents", 0.10, 0.80, 0.01, 0.36, false);
     public static final Option CONTINENT_SCALE = new Option("continent_scale", "continents", 0.5, 2.0, 0.05, 1.0, false);
@@ -46,7 +55,7 @@ public final class StrathfallOptions {
     public static final Option MOUNTAIN_HEIGHT = new Option("mountain_height", "heights", 96, 400, 8, 320, true);
     public static final Option BASE_HEIGHT = new Option("base_height", "heights", 8, 64, 1, 25, true);
     public static final Option PLATEAU_HEIGHT = new Option("plateau_height", "heights", 0, 160, 4, 60, true);
-    public static final Option HILL_HEIGHT = new Option("hill_height", "heights", 0, 96, 2, 30, true);
+    public static final Option HILL_HEIGHT = new Option("hill_height", "heights", 0, 120, 1, 55, true);
     public static final Option VOLCANO_HEIGHT = new Option("volcano_height", "heights", 0, 240, 4, 100, true);
     public static final Option OCEAN_DEPTH = new Option("ocean_depth", "heights", 16, 112, 4, 72, true);
 
@@ -60,7 +69,7 @@ public final class StrathfallOptions {
     public static final Option FOREST_COVER = new Option("forest_cover", "climate", 0.0, 2.0, 0.05, 1.0, false);
 
     public static final List<Option> OPTIONS = List.of(
-            WORLD_SIZE, LAND_FRACTION, CONTINENT_SCALE, MOUNTAIN_SCALE, DETAIL_SCALE,
+            ENDLESS, WORLD_SIZE, LAND_FRACTION, CONTINENT_SCALE, MOUNTAIN_SCALE, DETAIL_SCALE,
             MOUNTAIN_HEIGHT, BASE_HEIGHT, PLATEAU_HEIGHT, HILL_HEIGHT, VOLCANO_HEIGHT, OCEAN_DEPTH,
             RIVER_DENSITY, RIVER_WIDTH, TIDAL_REACH,
             TEMPERATURE_NORTH, TEMPERATURE_SOUTH, RAINFALL, FOREST_COVER);
@@ -79,6 +88,11 @@ public final class StrathfallOptions {
         // Both of these could be set when the game was started before they could be set on a screen, and still can.
         set(RIVER_WIDTH, Double.parseDouble(System.getProperty("terraforged.riverWidth", "1.5")));
         set(TIDAL_REACH, Double.parseDouble(System.getProperty("terraforged.tidalReach", "4")));
+        set(HILL_HEIGHT, Integer.getInteger("terraforged.hillHeight", 55));
+        if (Boolean.getBoolean("terraforged.endless")) {
+            set(ENDLESS, 1);
+            set(LAND_FRACTION, Double.parseDouble(System.getProperty("terraforged.land", Double.toString(ENDLESS_LAND))));
+        }
     }
 
     private StrathfallOptions(Map<String, Double> map) {
@@ -96,6 +110,10 @@ public final class StrathfallOptions {
     public StrathfallOptions set(Option option, double value) {
         values[OPTIONS.indexOf(option)] = option.clamp(value);
         return this;
+    }
+
+    public boolean endless() {
+        return get(ENDLESS) > 0.5;
     }
 
     public StrathfallOptions copy() {

@@ -154,6 +154,107 @@ public final class MacroBuilder {
         return new MacroBuilder(seed, settings, tectonics, geology, progress).build();
     }
 
+    /**
+     * A map of one window of an endless world, from ground that was simulated elsewhere. {@code window} is the
+     * window's own settings: its size, resolution and origin. {@code world} is the settings of the whole world,
+     * which {@code tectonics} was made with. Heights are blocks above the sea on land; the sea floor is laid here.
+     * A land node whose receiver is {@code UNROUTED} is sent down the steepest way within the window; one whose
+     * water leaves the window has {@link MacroMap#OUTLET}.
+     *
+     * <p>Only what can be told from the window itself is filled in, so that two windows agree where they overlap:
+     * there are no volcanoes, glacial troughs or sculpted sea floor, and moisture is the rain dried by heat.
+     */
+    public static final int UNROUTED = -2;
+
+    public static MacroMap assemble(final int seed, final Settings window, final Settings world,
+                                    final Tectonics tectonics, final float[] height, final boolean[] ocean,
+                                    final float[] coastDistance, final float[] table, final float[] hills,
+                                    final float[] downs, final int[] receiver, final float[] precipitation,
+                                    final float[] discharge) {
+        final int n = window.mapResolution;
+        final Grid grid = new Grid(n, window.cellSize());
+        final int baseI = (int) Math.round(window.originX / grid.dx);
+        final int baseJ = (int) Math.round(window.originZ / grid.dx);
+        final float[] coast = new float[n * n];
+        final float[] moisture = precipitation.clone();
+        final float[] calm = new float[n * n];
+
+        System.arraycopy(ocean, 0, grid.ocean, 0, n * n);
+        System.arraycopy(coastDistance, 0, grid.coast, 0, n * n);
+        System.arraycopy(table, 0, grid.table, 0, n * n);
+        for (int index = 0; index < n * n; index++) {
+            grid.h[index] = ocean[index] ? 0f : Math.max(0.05f, height[index]);
+            coast[index] = ocean[index] ? -coastDistance[index] : coastDistance[index];
+        }
+
+        IntStream.range(0, n).parallel().forEach(j -> {
+            for (int i = 0; i < n; i++) {
+                final int index = j * n + i;
+                if (ocean[index]) {
+                    receiver[index] = MacroMap.OUTLET;
+                    continue;
+                }
+                if (receiver[index] != UNROUTED) continue;
+
+                final float h = grid.h[index];
+                final int bias = Noise.hash(seed, baseI + i, baseJ + j);
+                int best = MacroMap.OUTLET;
+                double bestSlope = 0.0;
+                for (int k = 0; k < 8; k++) {
+                    final int ni = i + DX[k];
+                    final int nj = j + DZ[k];
+                    if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+
+                    final int neighbour = nj * n + ni;
+                    final double drop = h - grid.h[neighbour];
+                    if (drop <= 0.0) continue;
+
+                    final double weight = 0.8 + 0.4 * ((bias >>> (k * 4)) & 15) / 15.0;
+                    final double slope = drop * weight / ((k & 1) == 0 ? 1.0 : DIAGONAL);
+                    if (slope > bestSlope) {
+                        bestSlope = slope;
+                        best = neighbour;
+                    }
+                }
+
+                receiver[index] = best;
+            }
+        });
+
+        final float[] slope = slope(grid);
+        final float[] broadSlope = slope.clone();
+        blur(broadSlope, n, Math.max(1, (int) Math.round(BROAD_SLOPE / grid.dx)), 2);
+
+        IntStream.range(0, n).parallel().forEach(j -> {
+            for (int i = 0; i < n; i++) {
+                final int index = j * n + i;
+                final double x = grid.position(i) + window.originX;
+                final double z = grid.position(j) + window.originZ;
+                if (ocean[index]) {
+                    final double depth = Seafloor.depth(world, coastDistance[index], Seafloor.relief(seed, x, z), 1.0, 1.0);
+                    grid.h[index] = (float) -Noise.clamp(depth, 0.6, world.oceanDepth);
+                    continue;
+                }
+
+                final double level = 1.0 - Noise.smoothstep(0.05, 0.22, slope[index]);
+                calm[index] = (float) (Math.max(tectonics.lowland(x, z), table[index]) * level);
+
+                final double temperature = Climate.temperature(window, seed, x, z, grid.h[index]);
+                final double heat = HEAT_DRYING * Noise.smoothstep(HEAT_FROM, HEAT_FULL, temperature)
+                        * (1.0 - 0.8 * Noise.smoothstep(23.0, 28.0, temperature));
+                final double rain = precipitation[index];
+                moisture[index] = (float) (rain * (1.0 - heat * (1.0 - Noise.smoothstep(HEAT_SPARES - 0.3, HEAT_SPARES, rain))));
+            }
+        });
+        blur(calm, n, 1, 1);
+
+        final float[] none = new float[n * n];
+
+        return new MacroMap(seed, window, grid.h, precipitation, moisture, discharge, coast, slope, broadSlope,
+                receiver, calm, table, hills, downs, none, none, none, none, new byte[n * n], new Volcano[0],
+                List.of(), List.of(), List.of(), List.of());
+    }
+
     private MacroMap build() {
         final int full = settings.mapResolution;
 

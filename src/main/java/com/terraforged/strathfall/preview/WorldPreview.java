@@ -18,9 +18,12 @@ import java.util.stream.IntStream;
  * chunk is planned, so the country drawn is told from the climate and the ground the way a plan would tell it, but
  * without the block-by-block detail.
  *
- * <p>Nothing here needs the game. A preview does not change once built and may be drawn from any thread.
+ * <p>An endless world is previewed tile by tile instead ({@link TilePreview}), each worked out when a drawing first
+ * wants it.
+ *
+ * <p>Nothing here needs the game. A preview may be drawn from any thread.
  */
-public final class WorldPreview {
+public abstract class WorldPreview {
     /** Blocks to a cell of a preview's map: the coarsest the simulation takes. */
     public static final int CELL = 64;
 
@@ -50,25 +53,43 @@ public final class WorldPreview {
     private static final int[] RAIN_RAMP = {0xd8b46a, 0xe6dc9a, 0xa8d08a, 0x4fa77a, 0x2a7a8c, 0x23407c};
     private static final int[] HEAT_RAMP = {0xf2f2ff, 0x9cc2ea, 0x6fb0a0, 0xa9c66a, 0xe8c85a, 0xdb7a3c, 0xa8322a};
     private static final int DARK_SEA = 0x1d2f4a;
+    /** Where there is no map: beyond a finite world's edge, or a part of an endless one not yet worked out. */
     private static final int BEYOND = 0x102a4e;
     private static final int RIVER = 0x2f6fb5;
     private static final int LAKE = 0x3f86c4;
 
+    /** What the map knows of one place. */
+    protected static final class Sample {
+        /** Blocks above the sea; below zero under it, where the map knows the depth. */
+        double height;
+        /** How deep the sea is here, from nothing at the shore to one in the abyss. */
+        double depth;
+        double moisture;
+        double discharge;
+        /** Blocks inland of the coast. */
+        double coast;
+        /** How steep the country is, in blocks to a block. */
+        double steep;
+        double volcanic;
+        double glacial;
+        boolean lake;
+        /** False where the map has nothing to show yet. */
+        boolean known;
+    }
+
     public final int seed;
     /** The settings of the world itself, at its full detail. */
     public final Settings settings;
-    public final MacroMap map;
-    public final RiverNetwork rivers;
-    /** How long the preview took to work out. */
-    public final long millis;
+    /** The settings the map is worked out with; the climate is read with these. */
+    protected final Settings coarse;
+    /** Blocks to a cell of the map. */
+    protected final double cell;
 
-    private WorldPreview(final int seed, final Settings settings, final MacroMap map, final RiverNetwork rivers,
-                         final long millis) {
+    protected WorldPreview(final int seed, final Settings settings, final Settings coarse, final double cell) {
         this.seed = seed;
         this.settings = settings;
-        this.map = map;
-        this.rivers = rivers;
-        this.millis = millis;
+        this.coarse = coarse;
+        this.cell = cell;
     }
 
     /** The settings a world of the given settings is previewed with: the same but for the detail of the map. */
@@ -84,8 +105,8 @@ public final class WorldPreview {
     }
 
     /**
-     * Works out the preview of a world. This takes a fraction of a second on several cores; it is not for the
-     * thread that draws.
+     * Works out the preview of a finite world. This takes a fraction of a second on several cores; it is not for
+     * the thread that draws.
      */
     public static WorldPreview build(final int seed, final Settings settings) {
         return build(seed, settings, CELL);
@@ -100,7 +121,90 @@ public final class WorldPreview {
         final MacroMap map = MacroBuilder.build(seed, coarse, tectonics, geology, MacroBuilder.Progress.NONE);
         final RiverNetwork rivers = new RiverNetwork(map);
 
-        return new WorldPreview(seed, settings, map, rivers, (System.nanoTime() - start) / 1_000_000);
+        return new Finite(seed, settings, map, rivers, (System.nanoTime() - start) / 1_000_000);
+    }
+
+    /** Whether the world goes on for ever, so that the map may be moved without end. */
+    public boolean endless() {
+        return false;
+    }
+
+    /**
+     * Works out one more piece of the map that a drawing found missing, if there is one, and says whether it did:
+     * the map is then worth drawing again. Not for the thread that draws.
+     */
+    public boolean extend() {
+        return false;
+    }
+
+    /** Reads the map at a block. A place the map does not reach is left not known. */
+    protected abstract void sample(double x, double z, Sample out);
+
+    /** The height alone at a block, for shading; {@code close} when a pixel is smaller than a cell. */
+    protected abstract double relief(double x, double z, boolean close);
+
+    /** The one finite world of a seed, ringed by sea. */
+    public static final class Finite extends WorldPreview {
+        public final MacroMap map;
+        public final RiverNetwork rivers;
+        /** How long the preview took to work out. */
+        public final long millis;
+
+        private Finite(final int seed, final Settings settings, final MacroMap map, final RiverNetwork rivers,
+                       final long millis) {
+            super(seed, settings, map.settings, map.cell);
+            this.map = map;
+            this.rivers = rivers;
+            this.millis = millis;
+        }
+
+        /** A block's place on the map in cells. */
+        private double grid(final double block) {
+            return Noise.clamp(map.gridCoord(block), 0.0, map.size - 1.0);
+        }
+
+        @Override
+        protected void sample(final double x, final double z, final Sample out) {
+            // Beyond the world's edge the open ocean carries on for ever.
+            out.known = Math.abs(x) <= coarse.halfSize() && Math.abs(z) <= coarse.halfSize();
+            if (!out.known) return;
+
+            final double gx = grid(x);
+            final double gz = grid(z);
+            out.height = map.bilinear(map.height, gx, gz);
+            out.depth = -out.height / coarse.oceanDepth;
+            out.moisture = map.bilinear(map.moisture, gx, gz);
+            out.discharge = map.bilinear(map.discharge, gx, gz);
+            out.coast = map.bilinear(map.coast, gx, gz);
+            out.steep = map.bilinear(map.broadSlope, gx, gz);
+            out.volcanic = map.bilinear(map.volcanic, gx, gz);
+            out.glacial = map.bilinear(map.glacial, gx, gz);
+            out.lake = false;
+            if (out.height > 0.0) {
+                final int lake = rivers.lakeAt(map.index((int) Math.round(gx), (int) Math.round(gz)));
+                if (lake != 0) {
+                    final float[] fields = new float[4];
+                    rivers.lake(lake - 1, fields);
+                    out.lake = out.height < fields[2] + fields[3];
+                }
+            }
+        }
+
+        @Override
+        protected double relief(final double x, final double z, final boolean close) {
+            final double gx = grid(x);
+            final double gz = grid(z);
+            if (!close) return map.bilinear(map.height, gx, gz);
+
+            // Closer in than a cell to a pixel, the ground is rounded between the cells rather than creased at them.
+            final double cx = Noise.clamp(gx, 1.0, map.size - 3.0);
+            final double cz = Noise.clamp(gz, 1.0, map.size - 3.0);
+            final double flat = map.bilinear(map.height, cx, cz);
+            final double curved = map.bicubic(map.height, cx, cz);
+
+            // A curve can swing across the shore where a straight line would not; the shore stays where it is.
+            return (flat > 0.0) == (curved > 0.0) ? curved : flat;
+        }
     }
 
     /**
@@ -121,42 +225,41 @@ public final class WorldPreview {
         });
     }
 
-    /** Height in blocks above the sea at a block, below zero under it. */
+    /** Height in blocks above the sea at a block; under the sea, below zero where the map knows the depth. */
     public double height(final double x, final double z) {
-        return map.bilinear(map.height, grid(x), grid(z));
+        final Sample sample = new Sample();
+        sample(x, z, sample);
+
+        return sample.known ? sample.height : 0.0;
     }
 
     /** Mean temperature at a block in deg C, at the height of its ground or of the sea over it. */
     public double temperature(final double x, final double z) {
-        return Climate.temperature(map.settings, seed, x, z, Math.max(0.0, height(x, z)));
+        return Climate.temperature(coarse, seed, x, z, Math.max(0.0, height(x, z)));
     }
 
     public double moisture(final double x, final double z) {
-        return map.bilinear(map.moisture, grid(x), grid(z));
-    }
+        final Sample sample = new Sample();
+        sample(x, z, sample);
 
-    /** A block's place on the map in cells. A block beyond the world's edge takes the edge's. */
-    private double grid(final double block) {
-        return Noise.clamp(map.gridCoord(block), 0.0, map.size - 1.0);
+        return sample.known ? sample.moisture : 0.0;
     }
 
     private int paint(final Layer layer, final double x, final double z, final double step) {
-        final Settings s = map.settings;
-        // Beyond the world's edge the open ocean carries on for ever.
-        if (Math.abs(x) > s.halfSize() || Math.abs(z) > s.halfSize()) return BEYOND;
+        final Sample at = new Sample();
+        sample(x, z, at);
+        if (!at.known) return BEYOND;
 
-        final double gx = grid(x);
-        final double gz = grid(z);
-        // Closer in than a cell to a pixel, the ground is rounded between the cells rather than creased at them.
-        final boolean close = step < map.cell;
-        final double h = close ? smooth(gx, gz) : map.bilinear(map.height, gx, gz);
+        final Settings s = coarse;
+        final double h = at.height;
         final boolean land = h > 0.0;
+        final boolean close = step < cell;
         double relief = land ? 1.0 : 0.25;
         int color;
 
         switch (layer) {
             case ELEVATION -> {
-                color = land ? ramp(LAND_RAMP, Math.pow(h / s.relief(), 0.62)) : ramp(SEA_RAMP, -h / s.oceanDepth);
+                color = land ? ramp(LAND_RAMP, Math.pow(h / s.relief(), 0.62)) : ramp(SEA_RAMP, at.depth);
                 relief = land ? 1.25 : 0.4;
             }
             case TEMPERATURE -> {
@@ -166,18 +269,18 @@ public final class WorldPreview {
                 relief *= 0.6;
             }
             case MOISTURE -> {
-                color = land ? ramp(RAIN_RAMP, map.bilinear(map.moisture, gx, gz) / 1.2) : DARK_SEA;
+                color = land ? ramp(RAIN_RAMP, at.moisture / 1.2) : DARK_SEA;
                 relief *= 0.6;
             }
             case CLIMATE -> {
-                color = land ? ZONES[country(x, z, gx, gz, h)] : DARK_SEA;
+                color = land ? ZONES[country(x, z, at)] : DARK_SEA;
                 relief *= 0.35;
             }
             default -> {
                 if (land) {
-                    color = NATURAL[country(x, z, gx, gz, h)];
+                    color = NATURAL[country(x, z, at)];
                 } else {
-                    color = ramp(SEA_RAMP, -h / s.oceanDepth);
+                    color = ramp(SEA_RAMP, at.depth);
                     // Pack ice over the coldest seas.
                     final double t = Climate.temperature(s, seed, x, z, 0.0);
                     color = mix(color, 0xdfeaf2, 0.8 * Noise.smoothstep(-3.0, -7.0, t));
@@ -185,27 +288,18 @@ public final class WorldPreview {
             }
         }
 
-        final double reach = close ? 0.5 : step / map.cell;
-        final double east = close ? smooth(gx + reach, gz) - smooth(gx - reach, gz)
-                : map.bilinear(map.height, gx + reach, gz) - map.bilinear(map.height, gx - reach, gz);
-        final double south = close ? smooth(gx, gz + reach) - smooth(gx, gz - reach)
-                : map.bilinear(map.height, gx, gz + reach) - map.bilinear(map.height, gx, gz - reach);
-        final double run = 2.0 * reach * map.cell;
+        final double reach = close ? 0.5 * cell : step;
+        final double east = relief(x + reach, z, close) - relief(x - reach, z, close);
+        final double south = relief(x, z + reach, close) - relief(x, z - reach, close);
+        final double run = 2.0 * reach;
         color = shade(color, light(east / run, south / run, relief));
 
         if (land && (layer == Layer.WORLD || layer == Layer.ELEVATION || layer == Layer.CLIMATE)) {
-            final double q = map.bilinear(map.discharge, gx, gz) * s.riverDensity;
+            final double q = at.discharge * s.riverDensity;
             if (q > 40000.0) {
                 color = mix(color, RIVER, Noise.clamp((Math.log10(q) - 4.6) / 2.2, 0.25, 1.0));
             }
-
-            final int cell = map.index((int) Math.round(gx), (int) Math.round(gz));
-            final int lake = rivers.lakeAt(cell);
-            if (lake != 0) {
-                final float[] fields = new float[4];
-                rivers.lake(lake - 1, fields);
-                if (h < fields[2] + fields[3]) color = LAKE;
-            }
+            if (at.lake) color = LAKE;
         }
 
         return color;
@@ -215,16 +309,16 @@ public final class WorldPreview {
      * The kind of country at a place on land, by the rules a chunk's plan sorts its columns with, from the
      * climate and the lie of the land alone.
      */
-    private int country(final double x, final double z, final double gx, final double gz, final double h) {
-        final Settings s = map.settings;
+    private int country(final double x, final double z, final Sample at) {
+        final Settings s = coarse;
+        final double h = at.height;
         final double temperature = Climate.temperature(s, seed, x, z, h);
-        final double moisture = map.bilinear(map.moisture, gx, gz);
-        final double steep = map.bilinear(map.broadSlope, gx, gz);
+        final double moisture = at.moisture;
 
-        if (map.bilinear(map.volcanic, gx, gz) > 0.5) return VOLCANIC;
-        if (temperature < -2.0) return map.bilinear(map.glacial, gx, gz) > 0.5 ? ICE : SNOW;
-        if (h < 5.0 && map.bilinear(map.coast, gx, gz) < 40.0) return SHORE;
-        if (steep > 0.45 || h > s.relief() * 0.45) return temperature < 2.0 ? SNOW : ROCK;
+        if (at.volcanic > 0.5) return VOLCANIC;
+        if (temperature < -2.0) return at.glacial > 0.5 ? ICE : SNOW;
+        if (h < 5.0 && at.coast < 40.0) return SHORE;
+        if (at.steep > 0.45 || h > s.relief() * 0.45) return temperature < 2.0 ? SNOW : ROCK;
         if (moisture < 0.2 && temperature > 10.0) return DESERT;
 
         final double hardy = temperature - 9.0 * h / s.relief();
@@ -247,17 +341,6 @@ public final class WorldPreview {
         if (temperature < 4.0) return wooded > 0.3 ? TAIGA : TUNDRA;
 
         return wooded > 0.4 ? FOREST : PLAINS;
-    }
-
-    /** The height at a place on the map in cells, curved through the cells round it. */
-    private double smooth(final double gx, final double gz) {
-        final double x = Noise.clamp(gx, 1.0, map.size - 3.0);
-        final double z = Noise.clamp(gz, 1.0, map.size - 3.0);
-        final double flat = map.bilinear(map.height, x, z);
-        final double curved = map.bicubic(map.height, x, z);
-
-        // A curve can swing across the shore where a straight line would not; the shore stays where it is.
-        return (flat > 0.0) == (curved > 0.0) ? curved : flat;
     }
 
     private static double light(final double gx, final double gz, final double strength) {

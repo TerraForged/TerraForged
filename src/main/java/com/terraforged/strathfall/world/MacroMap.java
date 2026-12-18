@@ -13,6 +13,12 @@ public final class MacroMap {
     public final Settings settings;
     public final int size;
     public final double cell;
+    /**
+     * What to add to a node's column and row for its place among the nodes of the whole world: zero in a finite
+     * world. Anything drawn by lot for a node is drawn by this place, so two maps that share ground agree on it.
+     */
+    public final int baseI;
+    public final int baseJ;
 
     public final float[] height;
     /** Annual precipitation index, roughly 0 (hyper-arid) to 1.2 (rainforest). Rivers, lakes and ice follow it. */
@@ -257,6 +263,8 @@ public final class MacroMap {
         this.settings = settings;
         this.size = settings.mapResolution;
         this.cell = settings.cellSize();
+        this.baseI = (int) Math.round(settings.originX / cell);
+        this.baseJ = (int) Math.round(settings.originZ / cell);
         this.height = height;
         this.precipitation = precipitation;
         this.moisture = moisture;
@@ -327,6 +335,26 @@ public final class MacroMap {
     /** Continuous node-space coordinate of a world X (or Z); integer values sit on node centres. */
     public double gridCoord(final double world) {
         return (world + settings.halfSize()) / cell - 0.5;
+    }
+
+    /** World X of the centre of node column {@code i}, wherever the map lies in the world. */
+    public double positionX(final int i) {
+        return position(i) + settings.originX;
+    }
+
+    /** World Z of the centre of node row {@code j}. */
+    public double positionZ(final int j) {
+        return position(j) + settings.originZ;
+    }
+
+    /** Node-space coordinate of a world X. */
+    public double gridX(final double world) {
+        return gridCoord(world - settings.originX);
+    }
+
+    /** Node-space coordinate of a world Z. */
+    public double gridZ(final double world) {
+        return gridCoord(world - settings.originZ);
     }
 
     public boolean isLand(final int index) {

@@ -20,9 +20,22 @@ public final class Tectonics {
     /** Share of a mountain belt's uplift that is lost where it crosses a basin, which keeps the plains level. */
     private static final double BASIN_SHELTER = 0.8;
 
+    /** In an endless world: how much broader the continents are than the coastal field, and the weight of each. */
+    private static final double MACRO_BREADTH = Double.parseDouble(System.getProperty("macroBreadth", "4.5"));
+    private static final double MACRO_WEIGHT = Double.parseDouble(System.getProperty("macroWeight", "1.0"));
+    private static final double STRAIT_WEIGHT = Double.parseDouble(System.getProperty("straitWeight", "0.1"));
+    private static final double COAST_WEIGHT = Double.parseDouble(System.getProperty("coastWeight", "0.3"));
+    /** True when the land has no edge: the fields run on for ever and a world is a window onto them. */
+    private final boolean unbounded;
+
     public Tectonics(final int seed, final Settings settings) {
+        this(seed, settings, false);
+    }
+
+    public Tectonics(final int seed, final Settings settings, final boolean unbounded) {
         final double size = settings.worldSize;
 
+        this.unbounded = unbounded;
         this.seed = seed;
         this.half = settings.halfSize();
         this.continentLength = size * 0.30 * settings.continentScale;
@@ -36,13 +49,23 @@ public final class Tectonics {
     public double landness(final double x, final double z) {
         final double u = Math.abs(x) / half;
         final double v = Math.abs(z) / half;
-        final double edge = Math.sqrt(Math.sqrt(u * u * u * u + v * v * v * v));
+        final double edge = unbounded ? 0.0 : Math.sqrt(Math.sqrt(u * u * u * u + v * v * v * v));
         if (edge >= 0.97) return -10.0;
 
         final double wx = x + warpAmount * Noise.fbm(seed + 11, x / warpLength, z / warpLength, 3, 0.5);
         final double wz = z + warpAmount * Noise.fbm(seed + 12, x / warpLength, z / warpLength, 3, 0.5);
         final double continent = Noise.fbm(seed + 13, wx / continentLength, wz / continentLength, 6, 0.53);
         final double strait = 1.0 - Math.abs(Noise.simplex(seed + 14, wx / (continentLength * 1.6), wz / (continentLength * 1.6)));
+
+        if (unbounded) {
+            // A finite world gathers its land toward the middle. Without an edge to do that the same field makes
+            // an archipelago, so a far broader one decides where the continents and the oceans are and the
+            // first is left to shape their coasts.
+            final double macroLength = continentLength * MACRO_BREADTH;
+            final double macro = Noise.fbm(seed + 15, wx / macroLength, wz / macroLength, 3, 0.5);
+
+            return MACRO_WEIGHT * macro + COAST_WEIGHT * continent - STRAIT_WEIGHT * Noise.smoothstep(0.8, 1.0, strait);
+        }
 
         return continent - 0.28 * Noise.smoothstep(0.8, 1.0, strait) - 1.1 * Noise.smoothstep(0.7, 0.97, edge);
     }

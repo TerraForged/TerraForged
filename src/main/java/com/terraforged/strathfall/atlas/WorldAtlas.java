@@ -1,5 +1,6 @@
 package com.terraforged.strathfall.atlas;
 
+import com.terraforged.strathfall.tiles.Regions;
 import com.terraforged.strathfall.world.MacroBuilder;
 import com.terraforged.strathfall.world.Noise;
 import com.terraforged.strathfall.world.Settings;
@@ -52,6 +53,8 @@ public final class WorldAtlas {
     private static final Region[] NONE = {};
     /** Plans kept in each generation of a region's cache, about 40 KiB apiece. */
     private static final int PLANS = 512;
+    /** The same for a window of an endless world, of which many more are held at once. */
+    private static final int WINDOW_PLANS = 192;
     /**
      * Regions are simulated on one thread of their own, never on a caller's. The simulation runs parallel streams,
      * and a pool worker that started one would take other work of its pool while it waited on them.
@@ -69,6 +72,8 @@ public final class WorldAtlas {
     private final int half;
     private final int capacity;
     private final MacroBuilder.Progress progress;
+    /** The endless world the regions are windows of, or null when each region is a finite world of its own. */
+    private final Regions endless;
     private final Object lock = new Object();
     private volatile Region[] regions = NONE;
     private long clock;
@@ -85,6 +90,33 @@ public final class WorldAtlas {
         this.half = size / 2;
         this.capacity = Math.max(1, capacity);
         this.progress = progress;
+        this.endless = null;
+    }
+
+    /**
+     * An atlas over one endless world: every region is a window of the same simulated ground, in world coordinates,
+     * and regions meet without a seam. {@code land} is the share of the world that is land.
+     */
+    public static WorldAtlas endless(final int seed, final Settings settings, final int capacity, final double land) {
+        final Settings world = settings.copy().validate();
+        world.landFraction = land;
+
+        return new WorldAtlas(seed, world, capacity, new Regions(seed, world));
+    }
+
+    private WorldAtlas(final int seed, final Settings settings, final int capacity, final Regions endless) {
+        this.seed = seed;
+        this.settings = settings;
+        this.size = endless.blocks;
+        this.half = 0;
+        this.capacity = Math.max(1, capacity);
+        this.progress = MacroBuilder.Progress.NONE;
+        this.endless = endless;
+    }
+
+    /** True when the regions are windows of one endless world, addressed in world coordinates. */
+    public boolean endless() {
+        return endless != null;
     }
 
     public Settings settings() {
@@ -102,6 +134,8 @@ public final class WorldAtlas {
 
     /** A world X or Z in the coordinates of the region that holds it. */
     public int local(final int block) {
+        if (endless != null) return block;
+
         return Math.floorMod(block + half, size) - half;
     }
 
@@ -178,6 +212,15 @@ public final class WorldAtlas {
 
     private void simulate(final Region region) {
         try {
+            if (endless != null) {
+                final World world = endless.window(region.regionX, region.regionZ);
+                region.plans = new PlanCache(world.planner, WINDOW_PLANS);
+                region.world = world;
+                region.pending.complete(region);
+
+                return;
+            }
+
             final Settings local = settings.copy();
             if (turned(region.regionZ)) {
                 local.temperatureNorth = settings.temperatureSouth;
