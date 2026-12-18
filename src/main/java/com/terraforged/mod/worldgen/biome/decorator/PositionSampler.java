@@ -24,6 +24,7 @@
 
 package com.terraforged.mod.worldgen.biome.decorator;
 
+import com.terraforged.mod.worldgen.biome.util.BiomeUtil;
 import com.terraforged.mod.util.MathUtil;
 import com.terraforged.mod.worldgen.Generator;
 import com.terraforged.mod.worldgen.asset.VegetationConfig;
@@ -85,7 +86,7 @@ public class PositionSampler {
             var biome = context.biomeList.get(i);
 
             // Remove annoying river trees!
-            if (biome.is(BiomeTags.IS_RIVER)) continue;
+            if (BiomeUtil.has(biome, BiomeTags.IS_RIVER)) continue;
 
             var vegetation = decorator.getVegetationManager().getVegetation(biome);
             var config = vegetation.config;

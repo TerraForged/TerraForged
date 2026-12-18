@@ -1,6 +1,12 @@
 {
   "pack": {
     "description": "TerraForged Mod",
-    "pack_format": 34
+    "min_format": 75,
+    "max_format": 94,
+    "pack_format": 75,
+    "supported_formats": [
+      75,
+      81
+    ]
   }
 }

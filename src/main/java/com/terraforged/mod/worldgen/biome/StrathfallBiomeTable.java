@@ -156,7 +156,7 @@ public final class StrathfallBiomeTable {
      */
     public StrathfallBiomeTable(List<Placement> placements, float moddedShare, float rareShare) {
         var sorted = new ArrayList<>(moddedShare > 0F ? placements : List.<Placement>of());
-        sorted.sort(Comparator.comparing(placement -> placement.biome().location()));
+        sorted.sort(Comparator.comparing(placement -> placement.biome().identifier()));
 
         var unique = new LinkedHashMap<Cell, Integer>();
         index = new int[ZONES * SUBS * temperatureBands * moistureBands * heightBands];

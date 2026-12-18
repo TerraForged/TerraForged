@@ -56,7 +56,7 @@ public class TFCommands {
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> root(String name) {
-        return Commands.literal(name).requires(s -> s.hasPermission(2));
+        return Commands.literal(name).requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> getLocateTerrainCommand() {
@@ -114,7 +114,7 @@ public class TFCommands {
 
         var player = context.getSource().getPlayerOrException();
         var at = player.blockPosition();
-        var state = player.serverLevel().getChunkSource().randomState();
+        var state = player.level().getChunkSource().randomState();
 
         Component result;
         if (terrain == null) {
@@ -153,8 +153,8 @@ public class TFCommands {
                 .append(text("Teleport")
                         .withStyle(ChatFormatting.YELLOW, ChatFormatting.UNDERLINE)
                         .withStyle(style -> style
-                                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, commandText))
-                                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                .withClickEvent(new ClickEvent.RunCommand(commandText))
+                                .withHoverEvent(new HoverEvent.ShowText(
                                         text("Location: ").withStyle(ChatFormatting.GREEN)
                                                 .append(text(positionText).withStyle(ChatFormatting.YELLOW))))));
     }

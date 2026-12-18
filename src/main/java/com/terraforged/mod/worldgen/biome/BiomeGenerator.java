@@ -71,7 +71,6 @@ public class BiomeGenerator {
                       ChunkAccess chunk,
                       WorldGenRegion region,
                       BiomeManager biomes,
-                      GenerationStep.Carving step,
                       Generator generator) {
 
         // A world of the simulation takes the simulation's caves, and none of the mod's older ones.

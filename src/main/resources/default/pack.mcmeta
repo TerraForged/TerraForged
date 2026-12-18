@@ -1,6 +1,7 @@
 {
   "pack": {
     "description": "TerraForged Datapack",
-    "pack_format": 48
+    "min_format": [94, 1],
+    "max_format": [94, 1]
   }
 }

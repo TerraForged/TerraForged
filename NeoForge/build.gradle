@@ -26,12 +26,12 @@ neoForge {
             programArgument "nogui"
         }
         data {
-            data()
+            serverData()
             programArguments.addAll "--mod", "terraforged", "--server", "--output", rootProject.file(providers.gradleProperty("dataOutput").getOrElse("generated")).absolutePath
             jvmArgument "-Ddatagen"
         }
         configureEach {
-            gameDirectory = rootProject.file("run/neoforge-1.21.1")
+            gameDirectory = rootProject.file("run/neoforge-1.21.11")
             if (providers.gradleProperty("terraforgedDev").getOrElse("true").toBoolean()) {
                 jvmArgument "-Ddev"
             }

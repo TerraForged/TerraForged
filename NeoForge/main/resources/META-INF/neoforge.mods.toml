@@ -16,14 +16,14 @@ description="A terrain generator!"
 [[dependencies.terraforged]]
     modId="neoforge"
     type="required"
-    versionRange="[21.1.268,)"
+    versionRange="[21.11.48,)"
     ordering="NONE"
     side="BOTH"
 
 [[dependencies.terraforged]]
     modId="minecraft"
     type="required"
-    versionRange="[1.21.1,1.21.2)"
+    versionRange="[1.21.11,1.21.12)"
     ordering="NONE"
     side="BOTH"
 

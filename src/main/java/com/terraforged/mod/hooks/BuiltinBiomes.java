@@ -48,7 +48,11 @@ public final class BuiltinBiomes {
         CommonAPI.get().collectDataPacks(packs::add);
         packs.add(new PathPackResources(new PackLocationInfo("terraforged:default", Component.literal("TerraForged"), PackSource.BUILT_IN, Optional.empty()), defaults.getLeft().resolve(defaults.getRight())));
         try (var resources = new MultiPackResourceManager(PackType.SERVER_DATA, packs)) {
-            var dynamic = RegistryDataLoader.load(resources, base, RegistryDataLoader.WORLDGEN_REGISTRIES);
+            // The worldgen registries refer to the tags of the static ones, which have to be loaded first.
+            var tags = net.minecraft.tags.TagLoader.loadTagsForExistingRegistries(resources, base);
+            var lookups = net.minecraft.tags.TagLoader.buildUpdatedLookups(base, tags);
+            var dynamic = RegistryDataLoader.load(resources, lookups, RegistryDataLoader.WORLDGEN_REGISTRIES);
+            tags.forEach(net.minecraft.core.Registry.PendingTags::apply);
             return new RegistryAccess.ImmutableRegistryAccess(Stream.concat(base.registries(), dynamic.registries()).map(RegistryAccess.RegistryEntry::value).toList()).freeze();
         }
     }

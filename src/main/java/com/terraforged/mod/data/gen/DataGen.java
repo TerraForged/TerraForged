@@ -44,7 +44,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.dimension.LevelStem;
@@ -60,6 +60,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 public class DataGen {
+    private static final float CLOUD_HEIGHT = 300F;
+
     private final CachedOutput cache;
     private final List<CompletableFuture<?>> tasks = new ObjectArrayList<>();
 
@@ -87,28 +89,28 @@ public class DataGen {
     }
 
     private void genPreset(Path dir, RegistryAccess registries, RegistryOps<JsonElement> writeOps) {
-        var normal = registries.registryOrThrow(Registries.WORLD_PRESET)
+        var normal = registries.lookupOrThrow(Registries.WORLD_PRESET)
                 .getOrThrow(WorldPresets.NORMAL);
 
-        var json = Codecs.encode(normal, WorldPreset.DIRECT_CODEC, writeOps).getAsJsonObject();
+        var json = Codecs.encode(normal.value(), WorldPreset.DIRECT_CODEC, writeOps).getAsJsonObject();
         var dimension = GeneratorPreset.getDefault(registries);
         var dimensionJson = Codecs.encode(dimension, LevelStem.CODEC, writeOps).getAsJsonObject();
         dimensionJson.addProperty("type", TerraForged.location("overworld").toString());
 
         var dimensions = json.getAsJsonObject("dimensions");
-        dimensions.add(LevelStem.OVERWORLD.location().toString(), dimensionJson);
+        dimensions.add(LevelStem.OVERWORLD.identifier().toString(), dimensionJson);
 
         export(dir, Registries.WORLD_PRESET, TerraForged.WORLD_PRESET, json);
     }
 
     private void genDimensionType(Path dir, RegistryAccess registries, RegistryOps<JsonElement> writeOps) {
-        var registry = registries.registryOrThrow(Registries.DIMENSION_TYPE);
+        var registry = registries.lookupOrThrow(Registries.DIMENSION_TYPE);
         var overworld = registry.getOrThrow(BuiltinDimensionTypes.OVERWORLD);
 
-        var json = Codecs.encode(overworld, DimensionType.DIRECT_CODEC, writeOps).getAsJsonObject();
+        var json = Codecs.encode(overworld.value(), DimensionType.DIRECT_CODEC, writeOps).getAsJsonObject();
         json.addProperty("height", 1024);
         json.addProperty("logical_height", 1024);
-        json.addProperty("effects", TerraForged.DIMENSION_EFFECTS.toString());
+        json.getAsJsonObject("attributes").addProperty(net.minecraft.core.registries.BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.getKey(net.minecraft.world.attribute.EnvironmentAttributes.CLOUD_HEIGHT).toString(), CLOUD_HEIGHT);
 
         export(dir, Registries.DIMENSION_TYPE, TerraForged.location("overworld"), json);
     }
@@ -124,7 +126,7 @@ public class DataGen {
     }
 
     private <T> void export(Path dir, DataRegistry<T> builtin, RegistryAccess access, DynamicOps<JsonElement> ops) {
-        var registry = access.registryOrThrow(builtin.key().get());
+        var registry = access.lookupOrThrow(builtin.key().get());
 
         TerraForged.LOG.info("Exporting registry: {}", registry.key());
         for (var entry : builtin) {
@@ -134,7 +136,7 @@ public class DataGen {
                         ? encodeBiome(biome, ops)
                         : builtin.codec().encodeStart(ops, value).getOrThrow();
 
-                export(dir, registry.key(), entry.getKey().location(), json);
+                export(dir, registry.key(), entry.getKey().identifier(), json);
             } catch (Throwable t) {
                 throw new EncodingException(entry.getKey(), t);
             }
@@ -151,6 +153,7 @@ public class DataGen {
                 .downfall(CommonAPI.get().getDownfall(biome))
                 .hasPrecipitation(biome.hasPrecipitation())
                 .specialEffects(biome.getSpecialEffects())
+                .putAttributes(biome.getAttributes())
                 .mobSpawnSettings(biome.getMobSettings())
                 .generationSettings(net.minecraft.world.level.biome.BiomeGenerationSettings.EMPTY)
                 .build();
@@ -162,29 +165,25 @@ public class DataGen {
         for (var step : source.features()) {
             var names = new com.google.gson.JsonArray();
             for (var feature : step) {
-                names.add(feature.unwrapKey().orElseThrow().location().toString());
+                names.add(feature.unwrapKey().orElseThrow().identifier().toString());
             }
             features.add(names);
         }
         json.add("features", features);
 
-        var carvers = new com.google.gson.JsonObject();
-        for (var step : net.minecraft.world.level.levelgen.GenerationStep.Carving.values()) {
-            var names = new com.google.gson.JsonArray();
-            for (var carver : source.getCarvers(step)) {
-                names.add(carver.unwrapKey().orElseThrow().location().toString());
-            }
-            if (!names.isEmpty()) carvers.add(step.getSerializedName(), names);
+        var carvers = new com.google.gson.JsonArray();
+        for (var carver : source.getCarvers()) {
+            carvers.add(carver.unwrapKey().orElseThrow().identifier().toString());
         }
         json.add("carvers", carvers);
 
         return json;
     }
 
-    private void export(Path dir, ResourceKey<?> registry, ResourceLocation name, JsonElement json) {
+    private void export(Path dir, ResourceKey<?> registry, Identifier name, JsonElement json) {
         var file = dir.resolve("data")
                 .resolve(name.getNamespace())
-                .resolve(registry.location().getPath())
+                .resolve(registry.identifier().getPath())
                 .resolve(name.getPath() + ".json");
 
         if (cache != null) {

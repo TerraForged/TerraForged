@@ -25,7 +25,7 @@
   "depends": {
     "fabricloader": ">=0.20.1",
     "fabric": "*",
-    "minecraft": "1.21.1",
+    "minecraft": "1.21.11",
     "java": ">=21"
   },
   "accessWidener": "terraforged.accesswidener"

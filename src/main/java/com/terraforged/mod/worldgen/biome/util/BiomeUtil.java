@@ -24,27 +24,26 @@
 
 package com.terraforged.mod.worldgen.biome.util;
 
-import com.terraforged.mod.CommonAPI;
 import com.terraforged.engine.world.biome.type.BiomeType;
+import com.terraforged.mod.CommonAPI;
 import com.terraforged.mod.TerraForged;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 
 import java.util.*;
 import java.util.stream.Collectors;
 
 public class BiomeUtil {
-    private static final Map<BiomeType, ResourceLocation> TYPE_NAMES = new EnumMap<>(BiomeType.class);
+    private static final Map<BiomeType, Identifier> TYPE_NAMES = new EnumMap<>(BiomeType.class);
 
-    private static final Comparator<ResourceKey<?>> KEY_COMPARATOR = Comparator.comparing(ResourceKey::location);
+    private static final Comparator<ResourceKey<?>> KEY_COMPARATOR = Comparator.comparing(ResourceKey::identifier);
 
     public static Comparator<Holder<Biome>> BIOME_SORTER = (o1, o2) -> {
         var k1 = o1.unwrapKey().orElseThrow();
@@ -60,19 +59,31 @@ public class BiomeUtil {
         }
     }
 
-    public static ResourceLocation getRegistryName(BiomeType type) {
+    public static Identifier getRegistryName(BiomeType type) {
         return TYPE_NAMES.get(type);
     }
 
+    /**
+     * Whether a biome has a tag. While the registries are still being loaded their tags are not yet bound, and a
+     * biome then has none.
+     */
+    public static boolean has(Holder<Biome> biome, net.minecraft.tags.TagKey<Biome> tag) {
+        try {
+            return biome.is(tag);
+        } catch (IllegalStateException unbound) {
+            return false;
+        }
+    }
+
     public static List<Holder<Biome>> getOverworldBiomes(RegistryAccess access) {
-        return getOverworldBiomes(access.registryOrThrow(Registries.BIOME));
+        return getOverworldBiomes(access.lookupOrThrow(Registries.BIOME));
     }
 
     public static List<Holder<Biome>> getOverworldBiomes(Registry<Biome> biomes) {
         var holders = new ObjectArrayList<Holder<Biome>>();
 
         for (var biome : biomes.asHolderIdMap()) {
-            if (biome.is(BiomeTags.IS_OVERWORLD)) {
+            if (BiomeUtil.has(biome, BiomeTags.IS_OVERWORLD)) {
                 holders.add(biome);
             }
         }
@@ -83,15 +94,15 @@ public class BiomeUtil {
     }
 
     public static BiomeType getType(Holder<Biome> biome) {
-        if (biome.is(BiomeTags.IS_BADLANDS) || biome.is(BiomeTags.HAS_VILLAGE_DESERT))
+        if (BiomeUtil.has(biome, BiomeTags.IS_BADLANDS) || BiomeUtil.has(biome, BiomeTags.HAS_VILLAGE_DESERT))
             return BiomeType.DESERT;
-        if (biome.is(BiomeTags.IS_SAVANNA))
+        if (BiomeUtil.has(biome, BiomeTags.IS_SAVANNA))
             return BiomeType.SAVANNA;
-        if (biome.is(BiomeTags.IS_JUNGLE))
+        if (BiomeUtil.has(biome, BiomeTags.IS_JUNGLE))
             return BiomeType.TROPICAL_RAINFOREST;
-        if (biome.is(BiomeTags.IS_TAIGA))
+        if (BiomeUtil.has(biome, BiomeTags.IS_TAIGA))
             return getByTemp(biome.value(), BiomeType.TUNDRA, BiomeType.TAIGA);
-        if (biome.is(BiomeTags.IS_FOREST))
+        if (BiomeUtil.has(biome, BiomeTags.IS_FOREST))
             return getByRain(biome.value(), BiomeType.TUNDRA, BiomeType.TEMPERATE_RAINFOREST, BiomeType.TEMPERATE_FOREST);
         return BiomeType.GRASSLAND;
     }
@@ -114,7 +125,7 @@ public class BiomeUtil {
 
     private static Set<Holder<Biome>> getVanillaOverworldBiomes(Registry<Biome> biomes) {
         return net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList.Preset.OVERWORLD.usedBiomes()
-                .map(biomes::getHolderOrThrow)
+                .map(biomes::getOrThrow)
                 .collect(Collectors.toSet());
     }
 }

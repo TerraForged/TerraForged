@@ -48,6 +48,10 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.loading.FMLLoader;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Consumer;
 
@@ -68,7 +72,7 @@ public class TFMain extends TerraForged implements CommonAPI {
             TFData.STAGE.run();
         }
 
-        if (FMLLoader.getDist().isClient()) {
+        if (FMLLoader.getCurrent().getDist().isClient()) {
             TFClient.STAGE.run();
         }
     }
@@ -103,6 +107,19 @@ public class TFMain extends TerraForged implements CommonAPI {
     }
 
     private static Path getRootPath() {
-        return ModList.get().getModContainerById(MODID).orElseThrow().getModInfo().getOwningFile().getFile().getSecureJar().getRootPath();
+        var contents = ModList.get().getModContainerById(MODID).orElseThrow().getModInfo().getOwningFile().getFile().getContents();
+        try {
+            for (var root : contents.getContentRoots()) {
+                if (Files.isDirectory(root)) {
+                    if (Files.exists(root.resolve("default"))) return root;
+                } else {
+                    // The mod's jar: opened as a file system of its own, and left open for as long as the game runs.
+                    return FileSystems.newFileSystem(root).getPath("/");
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        throw new IllegalStateException("No default datapack among " + contents.getContentRoots());
     }
 }

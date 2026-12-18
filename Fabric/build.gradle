@@ -1,6 +1,6 @@
 plugins {
 	id 'java'
-	id 'fabric-loom'
+	id 'net.fabricmc.fabric-loom-remap'
 }
 
 apply from: rootProject.file("common.gradle")
@@ -19,6 +19,9 @@ processResources {
 	filesMatching("fabric.mod.json") {
 		expand "version": project.version
 	}
+	filesMatching("terraforged.mixins.json") {
+		filter { line -> line.contains('"refmap"') ? null : line }
+	}
 }
 
 base {
@@ -27,14 +30,13 @@ base {
 
 loom {
 	accessWidenerPath = file("src/main/resources/terraforged.accesswidener")
-	mixin.defaultRefmapName = "terraforged.mixins.refmap.json"
 
 	runs {
 		client {
 			client()
 			setConfigName("Fabric Client")
 			ideConfigGenerated(true)
-			runDir("run/1.21.1")
+			runDir("../run/fabric-1.21.11")
 			if (providers.gradleProperty("terraforgedDev").getOrElse("true").toBoolean()) {
 				vmArgs "-Ddev"
 			}
@@ -43,14 +45,10 @@ loom {
 			server()
 			setConfigName("Fabric Server")
 			ideConfigGenerated(true)
-			runDir("run/1.21.1")
+			runDir("../run/fabric-1.21.11")
 			if (providers.gradleProperty("terraforgedDev").getOrElse("true").toBoolean()) {
 				vmArgs "-Ddev"
 			}
 		}
 	}
-}
-
-tasks.withType(JavaCompile).configureEach {
-	it.options.release = 21
 }

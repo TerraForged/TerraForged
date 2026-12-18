@@ -2,6 +2,11 @@
   "downfall": 0.9,
   "has_precipitation": true,
   "temperature": 0.6,
+  "carvers": [
+    "minecraft:cave",
+    "minecraft:cave_extra_underground",
+    "minecraft:canyon"
+  ],
   "features": [
     [],
     ["minecraft:lake_lava_underground", "minecraft:lake_lava_surface"],
@@ -56,26 +61,27 @@
     ],
     ["minecraft:freeze_top_layer"]
   ],
-  "carvers": {
-    "air": [
-      "minecraft:cave",
-      "minecraft:cave_extra_underground",
-      "minecraft:canyon"
-    ]
+  "attributes": {
+    "minecraft:visual/fog_color": "#c0d8ff",
+    "minecraft:visual/sky_color": "#78a7ff",
+    "minecraft:visual/water_fog_color": "#1f2a22",
+    "minecraft:gameplay/increased_fire_burnout": true,
+    "minecraft:audio/background_music": {
+      "default": {
+        "sound": "minecraft:music.overworld.swamp",
+        "max_delay": 24000,
+        "min_delay": 12000
+      }
+    },
+    "minecraft:visual/water_fog_end_distance": {
+      "modifier": "multiply",
+      "argument": 0.85
+    }
   },
   "effects": {
-    "fog_color": 12638463,
-    "foliage_color": 6195770,
-    "grass_color": 7248458,
-    "sky_color": 7907327,
-    "water_color": 5666410,
-    "water_fog_color": 2042402,
-    "mood_sound": {
-      "sound": "minecraft:ambient.cave",
-      "block_search_extent": 8,
-      "offset": 2,
-      "tick_delay": 6000
-    }
+    "foliage_color": "#5e8a3a",
+    "grass_color": "#6e9a4a",
+    "water_color": "#56766a"
   },
   "spawn_costs": {},
   "spawners": {

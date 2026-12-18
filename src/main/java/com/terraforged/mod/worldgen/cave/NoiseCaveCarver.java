@@ -96,7 +96,7 @@ public class NoiseCaveCarver {
 
             if (!chunk.getBlockState(pos).getFluidState().isEmpty()) continue;
 
-            chunk.setBlockState(pos, air, false);
+            chunk.setBlockState(pos, air);
 
             if ((cy >> 2) >= maxBiomeY) continue;
 

@@ -31,19 +31,11 @@ import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.ServerPacksSource;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.tags.TagKey;
-import net.minecraft.tags.TagManager;
-import net.minecraft.util.profiling.InactiveProfiler;
 import net.minecraft.world.level.validation.DirectoryValidator;
 
 import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
-import java.util.stream.Collectors;
 
 public class TagLoader {
-    private static final Executor DIRECT_EXECUTOR = Runnable::run;
     public static void bindTags(RegistryAccess access) {
         var sources = new ArrayList<PackResources>();
         sources.add(new ServerPacksSource(new DirectoryValidator(path -> false)).getVanillaPack());
@@ -55,37 +47,8 @@ public class TagLoader {
     }
     
     public static void bindTags(RegistryAccess access, ResourceManager resources) {
-        var tagManager = new TagManager(access);
-        
-        tagManager.reload(
-                TagLoader::complete,
-                resources,
-                InactiveProfiler.INSTANCE,
-                InactiveProfiler.INSTANCE,
-                DIRECT_EXECUTOR,
-                DIRECT_EXECUTOR
-        ).join();
-
-        var result = tagManager.getResult();
-        for (var entry : result) {
-            bind(entry, access);
+        for (var pending : net.minecraft.tags.TagLoader.loadTagsForExistingRegistries(resources, access)) {
+            pending.apply();
         }
-    }
-
-    private static <T> void bind(TagManager.LoadResult<T> result, RegistryAccess access) {
-        var registry = access.registry(result.key());
-
-        if (registry.isEmpty()) return;
-
-        var tags = result.tags().entrySet().stream().collect(Collectors.toMap(
-                e -> TagKey.create(result.key(), e.getKey()),
-                e -> List.copyOf(e.getValue())
-        ));
-
-        registry.get().bindTags(tags);
-    }
-
-    private static <T> CompletableFuture<T> complete(T t) {
-        return CompletableFuture.completedFuture(t);
     }
 }

@@ -197,8 +197,8 @@ public class Generator extends ChunkGenerator implements IGenerator {
     }
 
     @Override
-    public void applyCarvers(WorldGenRegion region, long seed, RandomState state, BiomeManager biomes, StructureManager structures, ChunkAccess chunk, GenerationStep.Carving stage) {
-        biomeGenerator.carve(seed, chunk, region, biomes, stage, this);
+    public void applyCarvers(WorldGenRegion region, long seed, RandomState state, BiomeManager biomes, StructureManager structures, ChunkAccess chunk) {
+        biomeGenerator.carve(seed, chunk, region, biomes, this);
     }
 
     @Override
@@ -215,7 +215,7 @@ public class Generator extends ChunkGenerator implements IGenerator {
         if (settings.disableMobGeneration()) return;
 
         var chunkPos = region.getCenter();
-        var position = chunkPos.getWorldPosition().atY(region.getMaxBuildHeight() - 1);
+        var position = chunkPos.getWorldPosition().atY(region.getMaxY());
 
         var holder = region.getBiome(position);
         var random = new WorldgenRandom(new LegacyRandomSource(region.getSeed()));
@@ -238,7 +238,7 @@ public class Generator extends ChunkGenerator implements IGenerator {
             case WORLD_SURFACE, WORLD_SURFACE_WG, MOTION_BLOCKING, MOTION_BLOCKING_NO_LEAVES -> Math.max(base, height) + 1;
             case OCEAN_FLOOR, OCEAN_FLOOR_WG -> height + 1;
         };
-        return Math.max(levelHeightAccessor.getMinBuildHeight(), Math.min(levelHeightAccessor.getMaxBuildHeight(), result));
+        return Math.max(levelHeightAccessor.getMinY(), Math.min((levelHeightAccessor.getMaxY() + 1), result));
     }
 
     @Override
@@ -252,8 +252,8 @@ public class Generator extends ChunkGenerator implements IGenerator {
         int height = levels.getHeight(scaledHeight);
         int surface = Math.max(base, height);
 
-        int minY = levelHeightAccessor.getMinBuildHeight();
-        int maxY = levelHeightAccessor.getMaxBuildHeight();
+        int minY = levelHeightAccessor.getMinY();
+        int maxY = (levelHeightAccessor.getMaxY() + 1);
         int stoneEnd = Math.max(minY, Math.min(maxY, height + 1));
         int waterEnd = Math.max(stoneEnd, Math.min(maxY, surface + 1));
         var states = new BlockState[waterEnd - minY];

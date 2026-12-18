@@ -48,11 +48,11 @@ public class TFData extends Stage {
         DataGenSetup.STAGE.run();
 
         for (var entry : CommonAPI.get().getRegistryManager().getRegistry(TerraForged.BIOMES)) {
-            register.register(entry.getKey().location().getPath(), entry::getValue);
+            register.register(entry.getKey().identifier().getPath(), entry::getValue);
         }
     }
 
-    void onGenerateData(GatherDataEvent event) {
+    void onGenerateData(GatherDataEvent.Server event) {
         var path = event.getGenerator().getPackOutput().getOutputFolder().resolve("resources/default");
 
         event.getGenerator().addProvider(true, new TerraForgedDataProvider(path));

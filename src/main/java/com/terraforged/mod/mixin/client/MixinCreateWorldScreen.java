@@ -60,7 +60,7 @@ public abstract class MixinCreateWorldScreen implements SettingsPackHost {
     WorldCreationUiState uiState;
 
     @Shadow
-    protected abstract Path getTempDataPackDir();
+    protected abstract Path getOrCreateTempDataPackDir();
 
     @Shadow
     protected abstract Pair<Path, PackRepository> getDataPackSelectionSettings(WorldDataConfiguration configuration);
@@ -81,7 +81,7 @@ public abstract class MixinCreateWorldScreen implements SettingsPackHost {
 
     @Inject(target = @Desc(value = "tryApplyNewDataPacks", args = {PackRepository.class, boolean.class, Consumer.class}), at = @At("HEAD"))
     private void onTryApplyNewDataPacks(PackRepository repository, boolean apply, Consumer<WorldDataConfiguration> consumer, CallbackInfo ci) {
-        DatapackHook.injectDatapack(repository, getTempDataPackDir());
+        DatapackHook.injectDatapack(repository, getOrCreateTempDataPackDir());
     }
 
     @Override

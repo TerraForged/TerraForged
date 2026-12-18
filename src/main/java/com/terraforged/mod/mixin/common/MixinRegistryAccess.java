@@ -25,6 +25,7 @@
 package com.terraforged.mod.mixin.common;
 
 import com.mojang.serialization.DynamicOps;
+import com.terraforged.mod.hooks.RegistryAccessUtil;
 import com.terraforged.mod.hooks.RegistryContext;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
@@ -63,9 +64,8 @@ public class MixinRegistryAccess implements RegistryContext {
     }
     @Inject(method = "create(Lcom/mojang/serialization/DynamicOps;Lnet/minecraft/core/HolderLookup$Provider;)Lnet/minecraft/resources/RegistryOps;", at = @At("RETURN"))
     private static <T> void captureAccess(DynamicOps<T> ops, HolderLookup.Provider provider, CallbackInfoReturnable<RegistryOps<T>> cir) {
-        if (provider instanceof RegistryAccess access) {
-            ((RegistryContext) cir.getReturnValue()).terraforged$setRegistries(access);
-        }
+        var access = provider instanceof RegistryAccess registries ? registries : RegistryAccessUtil.fromLookups(provider.listRegistries());
+        ((RegistryContext) cir.getReturnValue()).terraforged$setRegistries(access);
     }
     @Inject(method = "withParent", at = @At("RETURN"))
     private <T> void copyContext(DynamicOps<T> parent, CallbackInfoReturnable<RegistryOps<T>> cir) {

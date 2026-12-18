@@ -33,7 +33,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderOwner;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 
 public record LazyHolder<T>(T value, Supplier<ResourceKey<T>> key) implements Holder<T> {
@@ -43,8 +43,8 @@ public record LazyHolder<T>(T value, Supplier<ResourceKey<T>> key) implements Ho
     }
 
     @Override
-    public boolean is(ResourceLocation name) {
-        return name.equals(key.get().location());
+    public boolean is(Identifier name) {
+        return name.equals(key.get().identifier());
     }
 
     @Override

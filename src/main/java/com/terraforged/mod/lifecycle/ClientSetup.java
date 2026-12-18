@@ -24,9 +24,6 @@
 
 package com.terraforged.mod.lifecycle;
 
-import com.terraforged.mod.TerraForged;
-import com.terraforged.mod.client.ingame.DimensionEffects;
-
 public class ClientSetup extends Stage {
     public static final ClientSetup STAGE = new ClientSetup();
 
@@ -34,7 +31,5 @@ public class ClientSetup extends Stage {
 
     @Override
     protected void doInit() {
-        TerraForged.LOG.info("Registering custom overworld effects");
-        DimensionEffects.register(TerraForged.location("overworld"), new DimensionEffects());
     }
 }

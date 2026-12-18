@@ -1,5 +1,6 @@
 package com.terraforged.mod.worldgen.biome;
 
+import com.terraforged.mod.worldgen.biome.util.BiomeUtil;
 import com.terraforged.mod.CommonAPI;
 import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomeClassifier.Candidate;
@@ -30,17 +31,17 @@ public final class StrathfallBiomeReport {
             if (key == null || rules.has(key)) continue;
 
             var biome = holder.value();
-            var candidate = new Candidate(key, holder::is, biome.getBaseTemperature(), CommonAPI.get().getDownfall(biome), biome.hasPrecipitation());
+            var candidate = new Candidate(key, tag -> BiomeUtil.has(holder, tag), biome.getBaseTemperature(), CommonAPI.get().getDownfall(biome), biome.hasPrecipitation());
 
             // The game's own biomes and ours that the rules leave out stay out, unless a pack gives them a habitat.
-            String namespace = key.location().getNamespace();
+            String namespace = key.identifier().getNamespace();
             if ((namespace.equals("minecraft") || namespace.equals(TerraForged.MODID)) && !forced(candidate)) {
                 own++;
                 continue;
             }
             candidates.add(candidate);
         }
-        candidates.sort(Comparator.comparing(candidate -> candidate.biome().location()));
+        candidates.sort(Comparator.comparing(candidate -> candidate.biome().identifier()));
 
         var points = StrathfallBiomePoints.read(registry);
         var lines = new ArrayList<String>();
@@ -87,12 +88,12 @@ public final class StrathfallBiomeReport {
             placed++;
             int kinds = table.kinds(verdict.biome());
             lines.add(String.format(Locale.ROOT, "  %-40s %s [by %s] -> %.1f%% of biome cells in the %d kinds of country it fits",
-                    verdict.biome().location(), verdict.country(), verdict.by(), 100 * table.share(verdict.biome()), kinds)
+                    verdict.biome().identifier(), verdict.country(), verdict.by(), 100 * table.share(verdict.biome()), kinds)
                     + (kinds == 0 ? (moddedShare <= 0F ? " (modded biomes are turned off)" : " (NOT PLACED: nothing in the world matches)") : ""));
         }
         for (var verdict : verdicts) {
             if (verdict.skipped() == null) continue;
-            lines.add(String.format(Locale.ROOT, "  %-40s left out: %s", verdict.biome().location(), verdict.skipped()));
+            lines.add(String.format(Locale.ROOT, "  %-40s left out: %s", verdict.biome().identifier(), verdict.skipped()));
         }
         lines.add(String.format(Locale.ROOT, "  %d placed, %d left out", placed, verdicts.size() - placed));
         return table;

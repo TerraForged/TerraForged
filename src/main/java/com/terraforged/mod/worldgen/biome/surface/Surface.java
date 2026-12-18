@@ -59,7 +59,7 @@ public class Surface {
 
                 int bottom = pos.getY();
                 while (y > bottom) {
-                    chunk.setBlockState(pos.setY(y), solid, false);
+                    chunk.setBlockState(pos.setY(y), solid);
                     y--;
                 }
             }
@@ -124,7 +124,7 @@ public class Surface {
                 var state = chunk.getBlockState(pos.set(x, y, z));
                 if (state.is(Blocks.WATER) && state.getValue(LiquidBlock.LEVEL) == 0) {
                     if (shouldSmooth(x, y, z, chunk, region, pos)) {
-                        chunk.setBlockState(pos.set(x, y, z), waterState, false);
+                        chunk.setBlockState(pos.set(x, y, z), waterState);
                     }
                 }
             }
@@ -165,11 +165,11 @@ public class Surface {
 
         int layers = 1 + NoiseUtil.floor(delta * 7.9999F);
         state = state.setValue(SnowLayerBlock.LAYERS, layers);
-        chunk.setBlockState(pos, state, false);
+        chunk.setBlockState(pos, state);
     }
 
     protected static void erodeSnow(BlockPos.MutableBlockPos pos, ChunkAccess chunk) {
-        chunk.setBlockState(pos, Blocks.AIR.defaultBlockState(), false);
+        chunk.setBlockState(pos, Blocks.AIR.defaultBlockState());
 
         int y0 = pos.getY() - 1;
         int y1 = Math.max(pos.getY() - SNOW_SCOUR, 0);
@@ -179,7 +179,7 @@ public class Surface {
 
             var state = chunk.getBlockState(pos);
             if (isErodible(state)) {
-                chunk.setBlockState(pos, Blocks.STONE.defaultBlockState(), false);
+                chunk.setBlockState(pos, Blocks.STONE.defaultBlockState());
             } else {
                 return;
             }

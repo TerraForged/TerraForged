@@ -109,9 +109,10 @@ final class FarSections {
      * order of {@link #chunk}. Returns how many sections went to Voxy.
      *
      * @param minY the lowest block of the world, and {@code maxY} the one above its highest
+     * @param seaLevel the level's sea level, above which the air grows colder
      */
     int build(Object engine, World world, StrathfallBiomeSampler sampler, FarFlora.Source source, int seed, int planX, int planZ,
-              boolean[] skip, int minY, int maxY) throws Throwable {
+              boolean[] skip, int minY, int maxY, int seaLevel) throws Throwable {
         if (source != grown) {
             grown = source;
             for (var known : florasOn) known.clear();
@@ -169,7 +170,7 @@ final class FarSections {
             for (int dz = 0; dz < BIOME_CELL; dz++) {
                 for (int dx = 0; dx < BIOME_CELL; dx++) {
                     int index = ChunkPlan.index(x + dx, z + dz);
-                    cold[index] = holder.value().coldEnoughToSnow(pos.set(originX + x + dx, columns.top[index] + 1, originZ + z + dz));
+                    cold[index] = holder.value().coldEnoughToSnow(pos.set(originX + x + dx, columns.top[index] + 1, originZ + z + dz), seaLevel);
                 }
             }
         }
@@ -491,7 +492,7 @@ final class FarSections {
         static final Wood NONE = new Wood(null, null, 0F, 0, 0, Shape.ROUND);
 
         static Wood of(Holder<Biome> biome) {
-            String name = biome.unwrapKey().map(key -> key.location().getPath()).orElse("");
+            String name = biome.unwrapKey().map(key -> key.identifier().getPath()).orElse("");
 
             if (name.contains("birch")) return of(Blocks.BIRCH_LOG, Blocks.BIRCH_LEAVES, 0.7F, 5, 2, Shape.ROUND);
             if (name.contains("dark_forest")) return of(Blocks.DARK_OAK_LOG, Blocks.DARK_OAK_LEAVES, 0.9F, 6, 2, Shape.ROUND);

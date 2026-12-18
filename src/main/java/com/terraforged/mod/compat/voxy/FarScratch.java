@@ -7,13 +7,13 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.particles.ParticleOptions;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.DifficultyInstance;
+import net.minecraft.world.attribute.EnvironmentAttributeReader;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlagSet;
@@ -28,10 +28,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.border.WorldBorder;
-import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.ChunkSource;
-import net.minecraft.world.level.chunk.ProtoChunk;
-import net.minecraft.world.level.chunk.UpgradeData;
+import net.minecraft.world.level.chunk.*;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.entity.EntityTypeTest;
@@ -92,7 +89,7 @@ final class FarScratch implements WorldGenLevel {
     @Override
     public BlockState getBlockState(BlockPos pos) {
         int y = pos.getY();
-        if (y < getMinBuildHeight() || y >= getMaxBuildHeight()) return Blocks.VOID_AIR.defaultBlockState();
+        if (y < getMinY() || y >= (getMaxY() + 1)) return Blocks.VOID_AIR.defaultBlockState();
 
         var state = set.get(pos.asLong());
         if (state != null) return state;
@@ -103,7 +100,7 @@ final class FarScratch implements WorldGenLevel {
     @Override
     public boolean setBlock(BlockPos pos, BlockState state, int flags, int recursion) {
         int y = pos.getY();
-        if (y < getMinBuildHeight() || y >= getMaxBuildHeight()) return false;
+        if (y < getMinY() || y >= (getMaxY() + 1)) return false;
 
         set.put(pos.asLong(), state);
         if (!state.isAir()) {
@@ -164,7 +161,7 @@ final class FarScratch implements WorldGenLevel {
         var chunk = chunks.get(key);
         if (chunk == null) {
             // Only somewhere for a feature to leave its notes: the blocks are kept by the patch itself.
-            chunk = new ProtoChunk(new ChunkPos(x, z), UpgradeData.EMPTY, this, registryAccess().registryOrThrow(Registries.BIOME), null);
+            chunk = new ProtoChunk(new ChunkPos(x, z), UpgradeData.EMPTY, this, PalettedContainerFactory.create(registryAccess()), null);
             chunks.put(key, chunk);
         }
         return chunk;
@@ -201,8 +198,13 @@ final class FarScratch implements WorldGenLevel {
     }
 
     @Override
-    public int getMinBuildHeight() {
-        return world.getMinBuildHeight();
+    public int getMinY() {
+        return world.getMinY();
+    }
+
+    @Override
+    public EnvironmentAttributeReader environmentAttributes() {
+        return world.environmentAttributes();
     }
 
     @Override
@@ -286,11 +288,6 @@ final class FarScratch implements WorldGenLevel {
     }
 
     @Override
-    public long dayTime() {
-        return 6000L;
-    }
-
-    @Override
     public int getSkyDarken() {
         return 0;
     }
@@ -351,13 +348,13 @@ final class FarScratch implements WorldGenLevel {
     }
 
     @Override
-    public void playSound(Player player, BlockPos pos, SoundEvent sound, SoundSource source, float volume, float pitch) {}
+    public void playSound(Entity player, BlockPos pos, SoundEvent sound, SoundSource source, float volume, float pitch) {}
 
     @Override
     public void addParticle(ParticleOptions particle, double x, double y, double z, double dx, double dy, double dz) {}
 
     @Override
-    public void levelEvent(Player player, int type, BlockPos pos, int data) {}
+    public void levelEvent(Entity player, int type, BlockPos pos, int data) {}
 
     @Override
     public void gameEvent(Holder<GameEvent> event, Vec3 at, GameEvent.Context context) {}
