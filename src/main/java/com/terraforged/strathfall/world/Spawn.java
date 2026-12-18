@@ -104,8 +104,8 @@ public record Spawn(int x, int z, Step step, double volcanoDistance, double fiel
             if (map.slope[index] > STEEPEST || map.discharge[index] > LARGEST_RIVER) continue;
             if (map.glacial[index] > 0f || map.broadVolcanic[index] > 0f) continue;
 
-            final double x = map.position(index % map.size);
-            final double z = map.position(index / map.size);
+            final double x = map.positionX(index % map.size);
+            final double z = map.positionZ(index / map.size);
             final double volcano = volcanoDistance(map, x, z);
             final double temperature = Climate.temperature(settings, seed, x, z, height);
             final double warmth = Climate.seaLevelTemperature(settings, z) + Climate.regional(seed, x, z);
@@ -136,8 +136,8 @@ public record Spawn(int x, int z, Step step, double volcanoDistance, double fiel
                     && (relaxed.anyClimate() || mild[candidate]), (a, b) -> Double.compare(scores[b], scores[a]));
             for (int i = 0; i < Math.min(CHECKED, order.length); i++) {
                 final int candidate = order[i];
-                final int x = (int) map.position(nodes[candidate] % map.size);
-                final int z = (int) map.position(nodes[candidate] / map.size);
+                final int x = (int) map.positionX(nodes[candidate] % map.size);
+                final int z = (int) map.positionZ(nodes[candidate] / map.size);
                 if (suits(x, z, terrain, column)) {
                     return spawn(x, z, relaxed.step(), volcanoes[candidate], fields[nodes[candidate]], terrain,
                             column);
@@ -175,15 +175,15 @@ public record Spawn(int x, int z, Step step, double volcanoDistance, double fiel
     private static Spawn farthestSpawn(final int candidate, final int[] nodes, final double[] volcanoes,
                                        final float[] fields, final MacroMap map, final Terrain terrain,
                                        final Terrain.Column column) {
-        final int x = (int) map.position(nodes[candidate] % map.size);
-        final int z = (int) map.position(nodes[candidate] / map.size);
+        final int x = (int) map.positionX(nodes[candidate] % map.size);
+        final int z = (int) map.positionZ(nodes[candidate] / map.size);
         return spawn(x, z, Step.FARTHEST, volcanoes[candidate], fields[nodes[candidate]], terrain, column);
     }
 
     private static Spawn gentlestSpawn(final int index, final float[] fields, final MacroMap map,
                                        final Terrain terrain, final Terrain.Column column) {
-        final int x = (int) map.position(index % map.size);
-        final int z = (int) map.position(index / map.size);
+        final int x = (int) map.positionX(index % map.size);
+        final int z = (int) map.positionZ(index / map.size);
         return spawn(x, z, Step.GENTLEST, volcanoDistance(map, x, z), fields[index], terrain, column);
     }
 
@@ -214,8 +214,8 @@ public record Spawn(int x, int z, Step step, double volcanoDistance, double fiel
         int first = -1;
         int checked = 0;
         for (int i = 0; i < order.length && checked < CHECKED; i++) {
-            final int x = (int) map.position(order[i] % map.size);
-            final int z = (int) map.position(order[i] / map.size);
+            final int x = (int) map.positionX(order[i] % map.size);
+            final int z = (int) map.positionZ(order[i] / map.size);
             terrain.sample(x, z, column, false);
             if (Structures.region(column) != Structures.Region.TEMPERATE) continue;
 

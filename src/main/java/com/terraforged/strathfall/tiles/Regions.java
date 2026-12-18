@@ -191,6 +191,36 @@ public final class Regions {
         return World.window(seed, tiles.erosion.tectonics, tiles.erosion.geology, map(wx, wz));
     }
 
+    /**
+     * Where players start: the best ground of the nearest window to the origin whose middle is well inland. The
+     * windows are tried in rings outward, by the land field alone, so only the one chosen is simulated.
+     */
+    public int[] spawn() {
+        final double inland = tiles.erosion.seaThreshold + 0.015;
+        for (int ring = 0; ring < 64; ring++) {
+            for (int wz = -ring; wz <= ring; wz++) {
+                for (int wx = -ring; wx <= ring; wx++) {
+                    if (Math.max(Math.abs(wx), Math.abs(wz)) != ring) continue;
+
+                    final double x = (wx + 0.5) * blocks;
+                    final double z = (wz + 0.5) * blocks;
+                    boolean land = true;
+                    for (int k = 0; k < 9 && land; k++) {
+                        land = tiles.erosion.tectonics.landness(x + (k % 3 - 1) * blocks * 0.2, z + (k / 3 - 1) * blocks * 0.2) >= inland;
+                    }
+                    if (!land) continue;
+
+                    final var spawn = window(wx, wz).findSpawn();
+                    if (Math.abs(spawn.x() - x) < blocks * 0.5 && Math.abs(spawn.z() - z) < blocks * 0.5) {
+                        return new int[] {spawn.x(), spawn.z()};
+                    }
+                }
+            }
+        }
+
+        return new int[] {0, 0};
+    }
+
     private static long key(final int x, final int z) {
         return ((long) x << 32) | (z & 0xffffffffL);
     }

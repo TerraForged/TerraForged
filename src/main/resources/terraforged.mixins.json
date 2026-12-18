@@ -8,6 +8,7 @@
     "client.MixinCreateWorldScreen"
   ],
   "mixins": [
+    "common.MixinMinecraftServer",
     "common.MixinPackRepository",
     "common.MixinRegistryAccess",
     "common.MixinRegistryOps",

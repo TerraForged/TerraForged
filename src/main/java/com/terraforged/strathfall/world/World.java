@@ -61,6 +61,11 @@ public final class World {
         this.planner = new Planner(this);
     }
 
+    /** Where players would best start within this world's map: for a window, which has no spawn of its own. */
+    public Spawn findSpawn() {
+        return Spawn.find(seed, settings, map, terrain);
+    }
+
     public static World window(final int seed, final Tectonics tectonics, final Geology geology, final MacroMap map) {
         return new World(seed, tectonics, geology, map);
     }
