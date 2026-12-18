@@ -73,6 +73,11 @@ public final class StrathfallOptions {
     public static final Option RAINFALL = new Option("rainfall", "climate", 0.25, 3.0, 0.05, 1.0, false);
     public static final Option FOREST_COVER = new Option("forest_cover", "climate", 0.0, 2.0, 0.05, 1.0, false);
 
+    /** How many caves there are, as a share of the usual. Nothing leaves the ground solid. */
+    public static final Option CAVE_DENSITY = new Option("cave_density", "caves", 0.0, 1.6, 0.05, 1.0, false);
+    /** Blocks across the squares of ground that each hold at most one way down into the caves. */
+    public static final Option CAVE_ENTRANCES = new Option("cave_entrances", "caves", 64, 400, 4, 100, true);
+
     /**
      * How many blocks out from the player the ground is shown from far off, where a mod that draws distant ground
      * is there to show it. It is read straight from the simulation with no chunks made. Nothing turns it off.
@@ -84,6 +89,7 @@ public final class StrathfallOptions {
             MOUNTAIN_HEIGHT, MOUNTAIN_STEEPNESS, BASE_HEIGHT, PLATEAU_HEIGHT, HILL_HEIGHT, PLAIN_HILLS, EROSION, VOLCANO_HEIGHT, OCEAN_DEPTH,
             RIVER_DENSITY, RIVER_WIDTH, TIDAL_REACH,
             TEMPERATURE_NORTH, TEMPERATURE_SOUTH, RAINFALL, FOREST_COVER,
+            CAVE_DENSITY, CAVE_ENTRANCES,
             FAR_TERRAIN);
 
     public static final Codec<StrathfallOptions> CODEC = Codec.unboundedMap(Codec.STRING, Codec.DOUBLE)
@@ -172,8 +178,10 @@ public final class StrathfallOptions {
         settings.structureSpacing = 0;
         settings.settlementSpacing = 0;
         settings.dungeonSpacing = 0;
-        settings.caveDensity = 0.0;
-        settings.caveEntranceSpacing = 0;
+        settings.caveDensity = get(CAVE_DENSITY);
+        settings.caveEntranceSpacing = get(CAVE_DENSITY) > 0 ? (int) get(CAVE_ENTRANCES) : 0;
+        // The game's own lava line, ten blocks over the bottom of the world.
+        settings.caveFlood = levels.minY + 10;
         return settings;
     }
 
