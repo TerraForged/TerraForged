@@ -31,6 +31,7 @@ import com.terraforged.mod.worldgen.biome.BiomeGenerator;
 import com.terraforged.mod.worldgen.biome.Source;
 import com.terraforged.mod.worldgen.noise.INoiseGenerator;
 import com.terraforged.mod.worldgen.noise.ContinentMode;
+import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions;
 import com.terraforged.mod.worldgen.terrain.TerrainCache;
 import com.terraforged.mod.worldgen.terrain.TerrainData;
 import com.terraforged.mod.worldgen.terrain.TerrainLevels;
@@ -64,12 +65,14 @@ public class Generator extends ChunkGenerator implements IGenerator {
     public static final MapCodec<Generator> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             TerrainLevels.CODEC.optionalFieldOf("levels", TerrainLevels.DEFAULT.get()).forGetter(g -> g.levels),
             ContinentMode.CODEC.optionalFieldOf("continent", ContinentMode.LEGACY).forGetter(g -> g.continentMode),
+            StrathfallOptions.CODEC.optionalFieldOf("strathfall", StrathfallOptions.DEFAULT).forGetter(g -> g.strathfallOptions),
             WorldGenCodec.CODEC.forGetter(Generator::getRegistries)
     ).apply(instance, instance.stable(GeneratorPreset::build)));
 
     protected final Source biomeSource;
     protected final TerrainLevels levels;
     protected final ContinentMode continentMode;
+    protected final StrathfallOptions strathfallOptions;
     protected final VanillaGen vanillaGen;
     protected final BiomeGenerator biomeGenerator;
     protected final INoiseGenerator noiseGenerator;
@@ -78,6 +81,7 @@ public class Generator extends ChunkGenerator implements IGenerator {
 
     public Generator(TerrainLevels levels,
                      ContinentMode continentMode,
+                     StrathfallOptions strathfallOptions,
                      VanillaGen vanillaGen,
                      Source biomeSource,
                      BiomeGenerator biomeGenerator,
@@ -85,6 +89,7 @@ public class Generator extends ChunkGenerator implements IGenerator {
         super(biomeSource);
         this.levels = levels;
         this.continentMode = continentMode;
+        this.strathfallOptions = strathfallOptions;
         this.vanillaGen = vanillaGen;
         this.biomeSource = biomeSource;
         this.biomeGenerator = biomeGenerator;
@@ -100,6 +105,18 @@ public class Generator extends ChunkGenerator implements IGenerator {
 
     protected RegistryAccess getRegistries() {
         return biomeSource.getRegistries();
+    }
+
+    public TerrainLevels getLevels() {
+        return levels;
+    }
+
+    public ContinentMode getContinentMode() {
+        return continentMode;
+    }
+
+    public StrathfallOptions getStrathfallOptions() {
+        return strathfallOptions;
     }
 
     public VanillaGen getVanillaGen() {

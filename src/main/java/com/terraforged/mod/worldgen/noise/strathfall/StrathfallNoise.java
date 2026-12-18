@@ -60,31 +60,18 @@ public class StrathfallNoise implements INoiseGenerator {
     private record Seeded(int seed, WorldAtlas atlas) {}
 
     public StrathfallNoise(TerrainLevels levels) {
+        this(levels, StrathfallOptions.DEFAULT);
+    }
+
+    public StrathfallNoise(TerrainLevels levels, StrathfallOptions options) {
         this.levels = levels;
-        this.settings = settings(levels);
+        this.settings = options.settings(levels);
         this.continent = new StrathfallContinent(this, levels);
     }
 
-    /** The simulation's settings for a world of the given levels. */
+    /** The simulation's settings for a world of the given levels, with nothing changed by the player. */
     public static Settings settings(TerrainLevels levels) {
-        var settings = new Settings();
-        settings.seaLevel = levels.seaLevel;
-        settings.bottom = levels.minY;
-        settings.oceanDepth = Math.max(8, Math.min(settings.oceanDepth, levels.seaLevel - levels.minY - 8));
-        settings.maxHeight = Math.max(levels.seaLevel + settings.baseHeight + 32,
-                Math.min(levels.maxY - 24, levels.seaLevel + 320));
-        // Rivers run wider than the simulation's own, and come down to sea level some way up their valleys.
-        // Both can be set when the game is started: -Dterraforged.riverWidth=1.5 -Dterraforged.tidalReach=4
-        settings.riverWidth = Math.max(0.1, Math.min(10.0, Double.parseDouble(System.getProperty("terraforged.riverWidth", "1.5"))));
-        settings.tidalReach = Math.max(0.0, Math.min(32.0, Double.parseDouble(System.getProperty("terraforged.tidalReach", "4"))));
-        // The game's own structures, caves and plants stand in for the simulation's.
-        settings.minorStructureSpacing = 0;
-        settings.structureSpacing = 0;
-        settings.settlementSpacing = 0;
-        settings.dungeonSpacing = 0;
-        settings.caveDensity = 0.0;
-        settings.caveEntranceSpacing = 0;
-        return settings;
+        return StrathfallOptions.DEFAULT.settings(levels);
     }
 
     public WorldAtlas atlas(int seed) {
