@@ -52,7 +52,7 @@ public class Surface {
                 int y = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, dx, dz);
 
                 float gradient = terrainData.getGradient(dx, dz, norm);
-                if (y < generator.getSeaLevel() || gradient < 0.6F) continue;
+                if (y < generator.getSeaLevel() - 1 || gradient < 0.6F) continue;
 
                 var solid = findSolid(pos.set(dx, y, dz), chunk);
                 if (solid == null) continue;
