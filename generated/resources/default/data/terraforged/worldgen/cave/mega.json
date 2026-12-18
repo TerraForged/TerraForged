@@ -89,7 +89,7 @@
               "type": "Bias",
               "bias": {
                 "type": "Const",
-                "value": -0.5
+                "value": 0
               },
               "source": {
                 "interpolation": "CURVE3",

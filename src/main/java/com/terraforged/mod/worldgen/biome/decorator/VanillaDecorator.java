@@ -73,7 +73,7 @@ public class VanillaDecorator {
                                         List<Holder<Structure>> structures) {
 
         var chunkPos = chunk.getPos();
-        var sectionPos = SectionPos.of(chunkPos, level.getMinSection());
+        var sectionPos = SectionPos.of(chunkPos, level.getMinSectionY());
 
         for (int structureIndex = 0; structureIndex < structures.size(); structureIndex++) {
             random.setFeatureSeed(seed, structureIndex, stage);
@@ -101,7 +101,7 @@ public class VanillaDecorator {
 
             var holder = features.get(i);
             // No magma blocks anywhere: the game's own patches of them under water turn up on every river bed.
-            if (holder.unwrapKey().map(key -> key.location().getPath().equals("underwater_magma")).orElse(false)) continue;
+            if (holder.unwrapKey().map(key -> key.identifier().getPath().equals("underwater_magma")).orElse(false)) continue;
 
             holder.value().placeWithBiomeCheck(level, generator, random, origin);
         }
@@ -109,16 +109,16 @@ public class VanillaDecorator {
 
     public static Map<GenerationStep.Decoration, List<Holder<Structure>>> buildStructureMap(RegistryAccess access) {
         final var map = new EnumMap<GenerationStep.Decoration, List<Holder<Structure>>>(GenerationStep.Decoration.class);
-        final var registry = access.registryOrThrow(Registries.STRUCTURE);
+        final var registry = access.lookupOrThrow(Registries.STRUCTURE);
 
         for (var entry : registry.entrySet()) {
             var key = entry.getKey();
             var value = entry.getValue();
-            map.computeIfAbsent(value.step(), s -> new ArrayList<>()).add(registry.getHolderOrThrow(key));
+            map.computeIfAbsent(value.step(), s -> new ArrayList<>()).add(registry.getOrThrow(key));
         }
 
         for (var structures : map.values()) {
-            structures.sort(Comparator.comparing(holder -> holder.unwrapKey().orElseThrow().location()));
+            structures.sort(Comparator.comparing(holder -> holder.unwrapKey().orElseThrow().identifier()));
         }
 
         for (var stage : FeatureDecorator.STAGES) {
@@ -136,8 +136,8 @@ public class VanillaDecorator {
         int minZ = chunkPos.getMinBlockZ();
 
         LevelHeightAccessor levelHeightAccessor = chunkAccess.getHeightAccessorForGeneration();
-        int minY = levelHeightAccessor.getMinBuildHeight() + 1;
-        int maxY = levelHeightAccessor.getMaxBuildHeight() - 1;
+        int minY = levelHeightAccessor.getMinY() + 1;
+        int maxY = levelHeightAccessor.getMaxY();
 
         return new BoundingBox(minX, minY, minZ, minX + 15, maxY, minZ + 15);
     }

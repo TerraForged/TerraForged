@@ -22,8 +22,10 @@ import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.levelgen.WorldOptions;
 
@@ -43,7 +45,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * either: the last picture drawn is moved and stretched under the mouse until a new one arrives.
  */
 public class WorldSettingsScreen extends Screen {
-    private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(TerraForged.MODID, "world_preview");
+    private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath(TerraForged.MODID, "world_preview");
     private static final int MARGIN = 8;
     private static final int TOP = 24;
     private static final int ROW = 22;
@@ -161,9 +163,8 @@ public class WorldSettingsScreen extends Screen {
                 .bounds(panelX + panelWidth - 50, TOP, 50, 20).build());
 
         int halfWidth = (panelWidth - 4) / 2;
-        addRenderableWidget(CycleButton.<WorldPreview.Layer>builder(value -> Component.translatable("terraforged.layer." + value.name().toLowerCase(Locale.ROOT)))
+        addRenderableWidget(CycleButton.<WorldPreview.Layer>builder(value -> Component.translatable("terraforged.layer." + value.name().toLowerCase(Locale.ROOT)), layer)
                 .withValues(WorldPreview.Layer.values())
-                .withInitialValue(layer)
                 .create(panelX, TOP + 24, halfWidth, 20, Component.translatable("terraforged.settings.layer"), (button, value) -> {
                     layer = value;
                     stale = true;
@@ -398,7 +399,7 @@ public class WorldSettingsScreen extends Screen {
     private void show(Picture picture) {
         if (texture == null || texture.getPixels() == null || texture.getPixels().getWidth() != picture.width
                 || texture.getPixels().getHeight() != picture.height) {
-            texture = new DynamicTexture(picture.width, picture.height, false);
+            texture = new DynamicTexture("terraforged_world_preview", picture.width, picture.height, false);
             minecraft.getTextureManager().register(TEXTURE, texture);
         }
 
@@ -406,9 +407,7 @@ public class WorldSettingsScreen extends Screen {
         int[] pixels = picture.pixels;
         for (int y = 0, i = 0; y < picture.height; y++) {
             for (int x = 0; x < picture.width; x++, i++) {
-                int argb = pixels[i];
-                // The texture keeps its bytes as red, green, blue, alpha: the other way about.
-                image.setPixelRGBA(x, y, (argb & 0xff00ff00) | ((argb & 0xff) << 16) | ((argb >> 16) & 0xff));
+                image.setPixel(x, y, pixels[i]);
             }
         }
         texture.upload();
@@ -437,11 +436,11 @@ public class WorldSettingsScreen extends Screen {
             // The picture was drawn for some view; it is laid where that view now falls until a new one is drawn.
             float size = (float) (shown.blocksPerPixel / zoom);
             var pose = graphics.pose();
-            pose.pushPose();
-            pose.translate(mapX + (shown.west - west) / zoom, mapY + (shown.north - north) / zoom, 0);
-            pose.scale(size, size, 1F);
-            graphics.blit(TEXTURE, 0, 0, 0F, 0F, shown.width, shown.height, shown.width, shown.height);
-            pose.popPose();
+            pose.pushMatrix();
+            pose.translate((float) (mapX + (shown.west - west) / zoom), (float) (mapY + (shown.north - north) / zoom));
+            pose.scale(size, size);
+            graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, 0, 0, 0F, 0F, shown.width, shown.height, shown.width, shown.height);
+            pose.popMatrix();
 
             if (shown.west != west || shown.north != north || shown.layer != layer || shown.preview != preview
                     || Math.abs(shown.blocksPerPixel * shown.width - zoom * mapWidth) > 1e-6 * zoom * mapWidth) {
@@ -529,7 +528,9 @@ public class WorldSettingsScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x();
+        double mouseY = event.y();
         if (overMap(mouseX, mouseY)) {
             dragging = true;
             setFocused(null);
@@ -542,28 +543,28 @@ public class WorldSettingsScreen extends Screen {
                     row.slider.visible = false;
                 }
             }
-            boolean handled = super.mouseClicked(mouseX, mouseY, button);
+            boolean handled = super.mouseClicked(event, doubleClick);
             arrange();
             return handled;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
         dragging = false;
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
         if (dragging) {
             centreX -= dragX * zoom;
             centreZ -= dragY * zoom;
             hold();
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override

@@ -2,6 +2,11 @@
   "downfall": 0.2,
   "has_precipitation": true,
   "temperature": 0.8,
+  "carvers": [
+    "minecraft:cave",
+    "minecraft:cave_extra_underground",
+    "minecraft:canyon"
+  ],
   "features": [
     [],
     ["minecraft:lake_lava_underground", "minecraft:lake_lava_surface"],
@@ -49,31 +54,21 @@
       "minecraft:patch_dead_bush",
       "minecraft:brown_mushroom_normal",
       "minecraft:red_mushroom_normal",
+      "minecraft:patch_pumpkin",
       "minecraft:patch_sugar_cane",
-      "minecraft:patch_pumpkin"
+      "minecraft:patch_firefly_bush_near_water"
     ],
     ["minecraft:freeze_top_layer"]
   ],
-  "carvers": {
-    "air": [
-      "minecraft:cave",
-      "minecraft:cave_extra_underground",
-      "minecraft:canyon"
-    ]
+  "attributes": {
+    "minecraft:visual/fog_color": "#c0d8ff",
+    "minecraft:visual/sky_color": "#78a7ff",
+    "minecraft:visual/water_fog_color": "#050533"
   },
   "effects": {
-    "fog_color": 12638463,
-    "foliage_color": 10725724,
-    "grass_color": 12169834,
-    "sky_color": 7907327,
-    "water_color": 4159204,
-    "water_fog_color": 329011,
-    "mood_sound": {
-      "sound": "minecraft:ambient.cave",
-      "block_search_extent": 8,
-      "offset": 2,
-      "tick_delay": 6000
-    }
+    "foliage_color": "#a3a95c",
+    "grass_color": "#b9b26a",
+    "water_color": "#3f76e4"
   },
   "spawn_costs": {},
   "spawners": {
@@ -142,10 +137,16 @@
         "type": "minecraft:zombie",
         "maxCount": 4,
         "minCount": 4,
-        "weight": 95
+        "weight": 90
       },
       {
         "type": "minecraft:zombie_villager",
+        "maxCount": 1,
+        "minCount": 1,
+        "weight": 5
+      },
+      {
+        "type": "minecraft:zombie_horse",
         "maxCount": 1,
         "minCount": 1,
         "weight": 5

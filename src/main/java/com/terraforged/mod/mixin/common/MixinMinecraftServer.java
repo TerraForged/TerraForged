@@ -6,6 +6,8 @@ import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.progress.LevelLoadListener;
+import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.ServerLevelData;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(MinecraftServer.class)
 public class MixinMinecraftServer {
     @Inject(method = "setInitialSpawn", at = @At("HEAD"), cancellable = true)
-    private static void terraforged$spawn(ServerLevel level, ServerLevelData data, boolean bonusChest, boolean debug, CallbackInfo ci) {
+    private static void terraforged$spawn(ServerLevel level, ServerLevelData data, boolean bonusChest, boolean debug, LevelLoadListener listener, CallbackInfo ci) {
         if (debug) return;
 
         var generator = GeneratorPreset.getGenerator(level);
@@ -31,7 +33,7 @@ public class MixinMinecraftServer {
 
         int y = generator.getBaseHeight(spawn[0], spawn[1], Heightmap.Types.WORLD_SURFACE_WG, level,
                 level.getChunkSource().randomState()) + 1;
-        data.setSpawn(new BlockPos(spawn[0], y, spawn[1]), 0.0F);
+        data.setSpawn(LevelData.RespawnData.of(level.dimension(), new BlockPos(spawn[0], y, spawn[1]), 0.0F, 0.0F));
         ci.cancel();
     }
 }

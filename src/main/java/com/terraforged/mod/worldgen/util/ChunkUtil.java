@@ -42,6 +42,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainer;
+import net.minecraft.world.level.chunk.Strategy;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.function.Supplier;
@@ -64,15 +65,15 @@ public class ChunkUtil {
             }
         }
 
-        for(int i = heightAccessor.getMinSection(); i < heightAccessor.getMaxSection(); ++i) {
+        for(int i = heightAccessor.getMinSectionY(); i < (heightAccessor.getMaxSectionY() + 1); ++i) {
             var chunkSection = chunk.getSection(chunk.getSectionIndexFromSectionY(i));
             chunkSection.fillBiomesFromNoise(biomeBuffer, Source.NOOP_CLIMATE_SAMPLER, 0, i << 2, 0);
         }
     }
 
     public static void fillChunk(int seaLevel, ChunkAccess chunk, TerrainData terrainData, FillerBlock filler, GeneratorResource resource) {
-        int limit = chunk.getMaxBuildHeight();
-        int min = Math.max(chunk.getMinBuildHeight(), Math.min(limit, getLowestSection(terrainData)));
+        int limit = (chunk.getMaxY() + 1);
+        int min = Math.max(chunk.getMinY(), Math.min(limit, getLowestSection(terrainData)));
         int max = Math.min(limit - 16, getHighestSection(terrainData));
 
         // @Optimization Note:
@@ -81,7 +82,7 @@ public class ChunkUtil {
         // section (determined from our heightmap). This is waaay faster than setting blocks
         // individually in the section so helps reduce the impact of low minY values.
         var sectionData = resource.fullSection;
-        for (int sy = chunk.getMinBuildHeight(); sy < min; sy += 16) {
+        for (int sy = chunk.getMinY(); sy < min; sy += 16) {
             int index = chunk.getSectionIndex(sy);
             var section = chunk.getSection(index);
             sectionData.resetReaderIndex();
@@ -168,8 +169,7 @@ public class ChunkUtil {
     }
 
     protected static ByteBuf createFullPalette() {
-        var stateRegistry = Block.BLOCK_STATE_REGISTRY;
-        var container = new PalettedContainer<>(stateRegistry, Blocks.STONE.defaultBlockState(), PalettedContainer.Strategy.SECTION_STATES);
+        var container = new PalettedContainer<>(Blocks.STONE.defaultBlockState(), Strategy.createForBlockStates(Block.BLOCK_STATE_REGISTRY));
 
         container.acquire();
         for (int x = 0; x < 16; x++) {

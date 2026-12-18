@@ -36,7 +36,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.biome.Biome;
 
 import java.util.*;
@@ -53,14 +53,14 @@ public class BiomeMapManager {
     private final Map<BiomeType, WeightMap<Holder<Biome>>> biomeMap;
 
     public BiomeMapManager(RegistryAccess access) {
-        biomes = access.registryOrThrow(Registries.BIOME);
-        climateTypes = access.registryOrThrow(TerraForged.CLIMATES.get());
+        biomes = access.lookupOrThrow(Registries.BIOME);
+        climateTypes = access.lookupOrThrow(TerraForged.CLIMATES.get());
         overworldBiomes = getOverworldBiomes(biomes, climateTypes);
         biomeMap = buildBiomeMap();
     }
 
     public Holder<Biome> get(ResourceKey<Biome> key) {
-        return biomes.getHolderOrThrow(key);
+        return biomes.getOrThrow(key);
     }
 
     public Registry<Biome> getBiomes() {
@@ -93,7 +93,7 @@ public class BiomeMapManager {
         var registered = new ObjectOpenHashSet<Holder<Biome>>();
 
         for (var typeHolder : HOLDERS) {
-            var biomeType = climateTypes.get(typeHolder.name);
+            var biomeType = climateTypes.getValue(typeHolder.name);
             if (biomeType == null) {
                 map.put(typeHolder.type(), newMutableWeightMap());
             } else {
@@ -119,7 +119,7 @@ public class BiomeMapManager {
 
         for (var entry : type.getWeights().object2FloatEntrySet()) {
             var key = biomes.getResourceKey(biomes.getOptional(entry.getKey()).orElseThrow()).orElseThrow();
-            var biome = biomes.getHolderOrThrow(key);
+            var biome = biomes.getOrThrow(key);
             map.put(biome, entry.getFloatValue());
             registered.accept(biome);
         }
@@ -134,7 +134,7 @@ public class BiomeMapManager {
         for (var type : biomeTypes) {
             for (var name : type.getWeights().keySet()) {
                 var key = ResourceKey.create(Registries.BIOME, name);
-                var biome = biomes.getHolderOrThrow(key);
+                var biome = biomes.getOrThrow(key);
 
                 if (added.add(biome)) {
                     list.add(biome);
@@ -151,7 +151,7 @@ public class BiomeMapManager {
         return new Object2FloatLinkedOpenHashMap<>();
     }
 
-    private record BiomeTypeHolder(BiomeType type, ResourceLocation name) {
+    private record BiomeTypeHolder(BiomeType type, Identifier name) {
         public BiomeTypeHolder(BiomeType type) {
             this(type, TerraForged.location(type.name().toLowerCase(Locale.ROOT)));
         }

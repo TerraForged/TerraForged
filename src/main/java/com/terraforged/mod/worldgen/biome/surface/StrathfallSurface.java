@@ -99,7 +99,7 @@ public final class StrathfallSurface {
         // The plan is found before anything is held, since finding it may wait on a region being simulated.
         var strata = new Geology.Strata();
         var pos = new BlockPos.MutableBlockPos();
-        int bottom = chunk.getMinBuildHeight() + 1;
+        int bottom = chunk.getMinY() + 1;
 
         for (int dz = 0; dz < 16; dz++) {
             for (int dx = 0; dx < 16; dx++) {
@@ -131,14 +131,14 @@ public final class StrathfallSurface {
                     BlockState state = solid(plan, index, strata, rocks, muddy, gravelly, y > soilFloor, y == ground, y + shift);
 
                     if (state != current) {
-                        chunk.setBlockState(pos, state, false);
+                        chunk.setBlockState(pos, state);
                     }
                 }
 
                 // Grass does not grow under water or under ice.
                 int surface = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, dx, dz);
                 if (surface > ground && chunk.getBlockState(pos.set(dx, ground, dz)).is(Blocks.GRASS_BLOCK)) {
-                    chunk.setBlockState(pos, Blocks.DIRT.defaultBlockState(), false);
+                    chunk.setBlockState(pos, Blocks.DIRT.defaultBlockState());
                 }
 
                 freeze(chunk, plan, index, pos, dx, dz, ground, surface);
@@ -180,7 +180,7 @@ public final class StrathfallSurface {
         var falling = net.minecraft.world.level.material.Fluids.FLOWING_WATER.getFlowing(8, true).createLegacyBlock();
         var running = net.minecraft.world.level.material.Fluids.FLOWING_WATER.getFlowing(7, false).createLegacyBlock();
         for (int y = top + 1; y <= brink; y++) {
-            chunk.setBlockState(pos.set(dx, y, dz), y == brink ? running : falling, false);
+            chunk.setBlockState(pos.set(dx, y, dz), y == brink ? running : falling);
         }
     }
 
@@ -255,7 +255,7 @@ public final class StrathfallSurface {
             } else {
                 state = Blocks.ICE.defaultBlockState();
             }
-            chunk.setBlockState(pos.set(dx, y, dz), state, false);
+            chunk.setBlockState(pos.set(dx, y, dz), state);
         }
     }
 
@@ -266,7 +266,7 @@ public final class StrathfallSurface {
 
         for (int y = ground + 1; y <= lava - shift; y++) {
             if (chunk.getBlockState(pos.set(dx, y, dz)).isAir()) {
-                chunk.setBlockState(pos, Blocks.LAVA.defaultBlockState(), false);
+                chunk.setBlockState(pos, Blocks.LAVA.defaultBlockState());
             }
         }
     }

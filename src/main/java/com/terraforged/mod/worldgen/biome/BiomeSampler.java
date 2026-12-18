@@ -51,7 +51,7 @@ public class BiomeSampler extends IBiomeSampler.Sampler implements IBiomeSampler
     private Holder<Biome> getInitialBiome(float noise, BiomeType climateType) {
         var map = biomeMapManager.getBiomeMap().get(climateType);
         if (map == null || map.isEmpty()) {
-            return biomeMapManager.getBiomes().getHolderOrThrow(Biomes.PLAINS);
+            return biomeMapManager.getBiomes().getOrThrow(Biomes.PLAINS);
         }
         return map.getValue(noise);
     }

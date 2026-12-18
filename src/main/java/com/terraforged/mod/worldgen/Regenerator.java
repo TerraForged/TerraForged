@@ -61,7 +61,7 @@ public class Regenerator {
 
         // Flush out any ChunkHolders that are queued to be written to disk
         chunkSource.save(true);
-        chunkSource.chunkMap.flushWorker();
+        chunkSource.chunkMap.synchronize(true).join();
 
         for (int dz = -radius; dz <= radius; dz++) {
             for (int dx = -radius; dx <= radius; dx++) {
@@ -70,7 +70,7 @@ public class Regenerator {
                 var chunkPos = new ChunkPos(x, z);
                 long chunkIndex = chunkPos.toLong();
 
-                chunkSource.chunkMap.write(chunkPos, null);
+                chunkSource.chunkMap.write(chunkPos, (net.minecraft.nbt.CompoundTag) null);
 
                 // Remove ChunkHolder from caches
                 for (var cache : caches) {

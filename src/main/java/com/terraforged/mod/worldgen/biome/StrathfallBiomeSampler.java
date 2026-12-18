@@ -74,7 +74,7 @@ public class StrathfallBiomeSampler extends BiomeSampler {
 
         var holders = new Holder[built.biomes().size()];
         for (int i = 0; i < holders.length; i++) {
-            holders[i] = registry.getHolderOrThrow(built.biomes().get(i));
+            holders[i] = registry.getOrThrow(built.biomes().get(i));
         }
         return baked = new Baked(built, holders);
     }

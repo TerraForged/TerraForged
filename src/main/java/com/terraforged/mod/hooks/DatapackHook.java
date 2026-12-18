@@ -66,7 +66,7 @@ public class DatapackHook {
             var state = screen.getUiState();
             for (var entry : state.getNormalPresetList()) {
                 var preset = entry.preset();
-                if (preset != null && preset.unwrapKey().map(key -> key.location().getNamespace().equals(TerraForged.MODID)).orElse(false)) {
+                if (preset != null && preset.unwrapKey().map(key -> key.identifier().getNamespace().equals(TerraForged.MODID)).orElse(false)) {
                     state.setWorldType(entry);
                     return;
                 }

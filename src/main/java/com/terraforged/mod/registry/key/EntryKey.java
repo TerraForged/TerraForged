@@ -29,12 +29,12 @@ import com.terraforged.mod.registry.lazy.LazyValue;
 import java.util.function.Supplier;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public class EntryKey<T> extends LazyValue<ResourceKey<T>> {
     protected final Supplier<ResourceKey<Registry<T>>> registry;
 
-    protected EntryKey(Supplier<ResourceKey<Registry<T>>> registry, ResourceLocation name) {
+    protected EntryKey(Supplier<ResourceKey<Registry<T>>> registry, Identifier name) {
         super(name);
         this.registry = registry;
     }

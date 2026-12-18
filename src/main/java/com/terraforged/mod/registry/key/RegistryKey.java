@@ -37,10 +37,10 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public class RegistryKey<T> extends LazyValue<ResourceKey<Registry<T>>> {
-    public RegistryKey(ResourceLocation name) {
+    public RegistryKey(Identifier name) {
         super(name);
     }
 
@@ -53,14 +53,14 @@ public class RegistryKey<T> extends LazyValue<ResourceKey<Registry<T>>> {
         if (access == null) {
             return new LazyHolder<>(defaultSupplier.get(), key);
         }
-        return access.registryOrThrow(get()).getHolderOrThrow(key.get());
+        return access.lookupOrThrow(get()).getOrThrow(key.get());
     }
 
     public T[] entries(RegistryAccess access, IntFunction<T[]> arrayFunc) {
         if (access == null) {
             return toSortedArray(CommonAPI.get().getRegistryManager().getRegistry(this).stream(), arrayFunc);
         }
-        return toSortedArray(access.registryOrThrow(get()).entrySet().stream(), arrayFunc);
+        return toSortedArray(access.lookupOrThrow(get()).entrySet().stream(), arrayFunc);
     }
 
     @Override
@@ -74,7 +74,7 @@ public class RegistryKey<T> extends LazyValue<ResourceKey<Registry<T>>> {
     }
 
     private static <T> T[] toSortedArray(Stream<Map.Entry<ResourceKey<T>, T>> stream, IntFunction<T[]> arrayFunc) {
-        return stream.sorted(Comparator.comparing(e -> e.getKey().location()))
+        return stream.sorted(Comparator.comparing(e -> e.getKey().identifier()))
                 .map(Map.Entry::getValue)
                 .toArray(arrayFunc);
     }

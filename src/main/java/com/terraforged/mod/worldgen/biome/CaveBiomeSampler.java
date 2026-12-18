@@ -24,6 +24,7 @@
 
 package com.terraforged.mod.worldgen.biome;
 
+import com.terraforged.mod.worldgen.biome.util.BiomeUtil;
 import com.terraforged.mod.data.ModBiomes;
 import com.terraforged.mod.util.storage.WeightMap;
 import com.terraforged.mod.worldgen.biome.util.BiomeMapManager;
@@ -32,7 +33,7 @@ import com.terraforged.noise.util.Noise;
 import com.terraforged.noise.util.NoiseUtil;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.biome.Biome;
 
@@ -42,7 +43,7 @@ import java.util.Map;
 
 public class CaveBiomeSampler {
     public static final int OFFSET = 124897;
-    private static final TagKey<Biome> UNDERGROUND = TagKey.create(Registries.BIOME, ResourceLocation.fromNamespaceAndPath("c", "is_underground"));
+    private static final TagKey<Biome> UNDERGROUND = TagKey.create(Registries.BIOME, Identifier.fromNamespaceAndPath("c", "is_underground"));
 
     protected final int scale;
     protected final float frequency;
@@ -53,13 +54,13 @@ public class CaveBiomeSampler {
         this.frequency = 1F / scale;
 
         var biomes = biomeMapManager.getBiomes();
-        var cave = biomes.getHolder(ModBiomes.CAVE.get());
+        var cave = biomes.get(ModBiomes.CAVE.get());
 
         Holder<Biome>[] global = cave.isPresent() ? new Holder[]{cave.get()} : new Holder[0];
 
         Holder<Biome>[] special = biomeMapManager.getBiomes()
-                .holders()
-                .filter(b -> b.is(UNDERGROUND))
+                .listElements()
+                .filter(b -> BiomeUtil.has(b, UNDERGROUND))
                 .toArray(Holder[]::new);
 
         this.typeMap.put(CaveType.GLOBAL, create(global));

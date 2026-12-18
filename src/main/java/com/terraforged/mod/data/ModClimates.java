@@ -34,7 +34,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import com.terraforged.mod.hooks.BuiltinBiomes;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 
@@ -57,7 +57,7 @@ public interface ModClimates {
 
     class Factory {
         static ClimateType create(BiomeType type, List<Holder<Biome>> biomes, Registry<Biome> registry) {
-            var weights = new Object2FloatOpenHashMap<ResourceLocation>();
+            var weights = new Object2FloatOpenHashMap<Identifier>();
 
             for (var biome : biomes) {
                 var biomeType = BiomeUtil.getType(biome);
@@ -65,7 +65,7 @@ public interface ModClimates {
 
                 var key = biome.unwrapKey().orElseThrow();
 
-                weights.put(key.location(), getWeight(key, biome));
+                weights.put(key.identifier(), getWeight(key, biome));
             }
 
             return new ClimateType(weights);

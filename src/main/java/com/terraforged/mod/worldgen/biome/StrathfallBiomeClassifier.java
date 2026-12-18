@@ -5,7 +5,7 @@ import com.terraforged.mod.worldgen.biome.StrathfallBiomeTable.Placement;
 import com.terraforged.strathfall.world.ChunkPlan.Habitat;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.biome.Biome;
 
@@ -93,7 +93,7 @@ public final class StrathfallBiomeClassifier {
     }
 
     private static TagKey<Biome> tag(String namespace, String path) {
-        return TagKey.create(Registries.BIOME, ResourceLocation.fromNamespaceAndPath(namespace, path));
+        return TagKey.create(Registries.BIOME, Identifier.fromNamespaceAndPath(namespace, path));
     }
 
     private static String[] zoneNames() {

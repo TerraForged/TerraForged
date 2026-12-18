@@ -40,7 +40,7 @@ import net.minecraft.data.worldgen.placement.MiscOverworldPlacements;
 import net.minecraft.data.worldgen.placement.VegetationPlacements;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.level.biome.AmbientMoodSettings;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.level.biome.BiomeSpecialEffects;
 import net.minecraft.world.level.biome.MobSpawnSettings;
 import static com.terraforged.mod.TerraForged.BIOMES;
@@ -83,14 +83,14 @@ public interface ModBiomes {
             BiomeDefaultFeatures.addDefaultMushrooms(features);
 
             var spawns = new MobSpawnSettings.Builder();
-            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.RABBIT, 8, 2, 3));
-            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.FOX, 6, 1, 2));
-            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.WOLF, 4, 2, 4));
-            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.SHEEP, 6, 2, 4));
+            spawns.addSpawn(MobCategory.CREATURE, 8, new MobSpawnSettings.SpawnerData(EntityType.RABBIT, 2, 3));
+            spawns.addSpawn(MobCategory.CREATURE, 6, new MobSpawnSettings.SpawnerData(EntityType.FOX, 1, 2));
+            spawns.addSpawn(MobCategory.CREATURE, 4, new MobSpawnSettings.SpawnerData(EntityType.WOLF, 2, 4));
+            spawns.addSpawn(MobCategory.CREATURE, 6, new MobSpawnSettings.SpawnerData(EntityType.SHEEP, 2, 4));
             BiomeDefaultFeatures.commonSpawns(spawns);
 
             builder.temperature(0.25F).downfall(0.5F).hasPrecipitation(true);
-            builder.specialEffects(effects(0x9A8A52, 0x7C8A4A, 0x3F76E4, 0x050533));
+            effects(builder, 0x9A8A52, 0x7C8A4A, 0x3F76E4, 0x050533);
             builder.generationSettings(features.build());
             builder.mobSpawnSettings(spawns.build());
         }));
@@ -111,11 +111,11 @@ public interface ModBiomes {
             var spawns = new MobSpawnSettings.Builder();
             BiomeDefaultFeatures.farmAnimals(spawns);
             BiomeDefaultFeatures.commonSpawns(spawns);
-            spawns.addSpawn(MobCategory.MONSTER, new MobSpawnSettings.SpawnerData(EntityType.SLIME, 1, 1, 1));
-            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.FROG, 10, 2, 5));
+            spawns.addSpawn(MobCategory.MONSTER, 1, new MobSpawnSettings.SpawnerData(EntityType.SLIME, 1, 1));
+            spawns.addSpawn(MobCategory.CREATURE, 10, new MobSpawnSettings.SpawnerData(EntityType.FROG, 2, 5));
 
             builder.temperature(0.6F).downfall(0.9F).hasPrecipitation(true);
-            builder.specialEffects(effects(0x6E9A4A, 0x5E8A3A, 0x56766A, 0x1F2A22));
+            effects(builder, 0x6E9A4A, 0x5E8A3A, 0x56766A, 0x1F2A22);
             builder.generationSettings(features.build());
             builder.mobSpawnSettings(spawns.build());
         }));
@@ -133,13 +133,13 @@ public interface ModBiomes {
             features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, AquaticPlacements.SEAGRASS_SWAMP);
 
             var spawns = new MobSpawnSettings.Builder();
-            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.RABBIT, 6, 2, 3));
-            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.FOX, 4, 1, 2));
-            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.FROG, 6, 2, 4));
+            spawns.addSpawn(MobCategory.CREATURE, 6, new MobSpawnSettings.SpawnerData(EntityType.RABBIT, 2, 3));
+            spawns.addSpawn(MobCategory.CREATURE, 4, new MobSpawnSettings.SpawnerData(EntityType.FOX, 1, 2));
+            spawns.addSpawn(MobCategory.CREATURE, 6, new MobSpawnSettings.SpawnerData(EntityType.FROG, 2, 4));
             BiomeDefaultFeatures.commonSpawns(spawns);
 
             builder.temperature(0.25F).downfall(0.8F).hasPrecipitation(true);
-            builder.specialEffects(effects(0x858A52, 0x6A7A46, 0x4C6A66, 0x1B2526));
+            effects(builder, 0x858A52, 0x6A7A46, 0x4C6A66, 0x1B2526);
             builder.generationSettings(features.build());
             builder.mobSpawnSettings(spawns.build());
         }));
@@ -151,14 +151,14 @@ public interface ModBiomes {
             features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_TALL_GRASS_2);
             features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_DEAD_BUSH);
             BiomeDefaultFeatures.addDefaultMushrooms(features);
-            BiomeDefaultFeatures.addDefaultExtraVegetation(features);
+            BiomeDefaultFeatures.addDefaultExtraVegetation(features, true);
 
             var spawns = new MobSpawnSettings.Builder();
             BiomeDefaultFeatures.plainsSpawns(spawns);
-            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.RABBIT, 6, 2, 3));
+            spawns.addSpawn(MobCategory.CREATURE, 6, new MobSpawnSettings.SpawnerData(EntityType.RABBIT, 2, 3));
 
             builder.temperature(0.8F).downfall(0.2F).hasPrecipitation(true);
-            builder.specialEffects(effects(0xB9B26A, 0xA3A95C, 0x3F76E4, 0x050533));
+            effects(builder, 0xB9B26A, 0xA3A95C, 0x3F76E4, 0x050533);
             builder.generationSettings(features.build());
             builder.mobSpawnSettings(spawns.build());
         }));
@@ -170,13 +170,13 @@ public interface ModBiomes {
             features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_DEAD_BUSH_2);
             features.addFeature(GenerationStep.Decoration.VEGETAL_DECORATION, VegetationPlacements.PATCH_CACTUS_DESERT);
             BiomeDefaultFeatures.addDefaultMushrooms(features);
-            BiomeDefaultFeatures.addDefaultExtraVegetation(features);
+            BiomeDefaultFeatures.addDefaultExtraVegetation(features, true);
 
             var spawns = new MobSpawnSettings.Builder();
             BiomeDefaultFeatures.desertSpawns(spawns);
 
             builder.temperature(1.6F).downfall(0.1F).hasPrecipitation(false);
-            builder.specialEffects(effects(0x9F9657, 0x8C8B4D, 0x3F76E4, 0x050533));
+            effects(builder, 0x9F9657, 0x8C8B4D, 0x3F76E4, 0x050533);
             builder.generationSettings(features.build());
             builder.mobSpawnSettings(spawns.build());
         }));
@@ -190,7 +190,7 @@ public interface ModBiomes {
             BiomeDefaultFeatures.commonSpawns(spawns);
 
             builder.temperature(1.0F).downfall(0.2F).hasPrecipitation(false);
-            builder.specialEffects(effects(0x5D5C47, 0x4D4C3B, 0x3F76E4, 0x050533));
+            effects(builder, 0x5D5C47, 0x4D4C3B, 0x3F76E4, 0x050533);
             builder.generationSettings(features.build());
             builder.mobSpawnSettings(spawns.build());
         }));
@@ -211,15 +211,14 @@ public interface ModBiomes {
         return features;
     }
 
-    private static BiomeSpecialEffects effects(int grass, int foliage, int water, int waterFog) {
-        return new BiomeSpecialEffects.Builder()
-                .fogColor(0xC0D8FF)
-                .skyColor(0x78A7FF)
+    private static void effects(Biome.BiomeBuilder builder, int grass, int foliage, int water, int waterFog) {
+        builder.setAttribute(EnvironmentAttributes.FOG_COLOR, 0xC0D8FF);
+        builder.setAttribute(EnvironmentAttributes.SKY_COLOR, 0x78A7FF);
+        builder.setAttribute(EnvironmentAttributes.WATER_FOG_COLOR, waterFog);
+        builder.specialEffects(new BiomeSpecialEffects.Builder()
                 .waterColor(water)
-                .waterFogColor(waterFog)
                 .grassColorOverride(grass)
                 .foliageColorOverride(foliage)
-                .ambientMoodSound(AmbientMoodSettings.LEGACY_CAVE_SETTINGS)
-                .build();
+                .build());
     }
 }

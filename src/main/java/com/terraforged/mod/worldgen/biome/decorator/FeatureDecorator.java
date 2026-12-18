@@ -122,7 +122,7 @@ public class FeatureDecorator {
 
     private static BlockPos getOrigin(WorldGenLevel level, ChunkAccess chunk) {
         var chunkPos = chunk.getPos();
-        var sectionPos = SectionPos.of(chunkPos, level.getMinSection());
+        var sectionPos = SectionPos.of(chunkPos, level.getMinSectionY());
         return sectionPos.origin();
     }
 

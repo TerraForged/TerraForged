@@ -23,7 +23,7 @@ public abstract class MixinWorldCreationUiState {
         var preset = ((WorldCreationUiState) (Object) this).getWorldType().preset();
         if (preset == null) return;
 
-        boolean ours = preset.unwrapKey().map(key -> key.location().getNamespace().equals(TerraForged.MODID)).orElse(false);
+        boolean ours = preset.unwrapKey().map(key -> key.identifier().getNamespace().equals(TerraForged.MODID)).orElse(false);
         if (ours) cir.setReturnValue(WorldSettingsScreen::new);
     }
 }

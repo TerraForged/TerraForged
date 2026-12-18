@@ -120,7 +120,7 @@ public class StructureTerrain {
         if (y + 1 >= max) return false;
 
         for (int py = y; py < max; py++) {
-            chunk.setBlockState(pos.set(x, py, z), solid, false);
+            chunk.setBlockState(pos.set(x, py, z), solid);
         }
 
         return true;
@@ -143,7 +143,7 @@ public class StructureTerrain {
         }
 
         for (int py = minY; py <= maxY; py++) {
-            chunk.setBlockState(pos.set(x, py, z), air, false);
+            chunk.setBlockState(pos.set(x, py, z), air);
         }
 
         return true;

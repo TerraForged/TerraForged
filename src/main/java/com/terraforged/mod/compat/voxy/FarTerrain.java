@@ -105,6 +105,7 @@ public final class FarTerrain {
         final FarFlora.Source flora;
         final int minY;
         final int maxY;
+        final int seaLevel;
         final boolean endless;
         final int windowSize;
         final FarDone done;
@@ -141,6 +142,7 @@ public final class FarTerrain {
             this.flora = new FarFlora.Source(serverLevel, generator);
             this.minY = generator.getLevels().minY;
             this.maxY = generator.getLevels().maxY;
+            this.seaLevel = serverLevel.getSeaLevel();
             this.endless = noise.local(1 << 28) == 1 << 28;
             this.windowSize = endless ? noise.atlas(seed).regionSize() : noise.getSettings().worldSize;
             this.done = done;
@@ -312,7 +314,7 @@ public final class FarTerrain {
                 if (engine == null) return;
 
                 var world = noise.region(seed, blockX, blockZ).world();
-                int made = builders.get().build(engine, world, sampler, flora, seed, planX, planZ, skip, minY, maxY);
+                int made = builders.get().build(engine, world, sampler, flora, seed, planX, planZ, skip, minY, maxY, seaLevel);
                 sections.addAndGet(made);
                 plans.incrementAndGet();
             }
@@ -324,7 +326,7 @@ public final class FarTerrain {
         private boolean whole(int chunkX, int chunkZ) {
             try {
                 var tag = chunks.chunkMap.read(new ChunkPos(chunkX, chunkZ)).join();
-                return tag.isPresent() && tag.get().getString("Status").endsWith("full");
+                return tag.isPresent() && tag.get().getStringOr("Status", "").endsWith("full");
             } catch (RuntimeException failed) {
                 // Better to leave a gap than to lay bare ground over what a player may have built.
                 return true;

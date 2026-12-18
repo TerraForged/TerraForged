@@ -69,15 +69,15 @@ public class GeneratorPreset {
 
     public static LevelStem getDefault(RegistryAccess registries) {
         var generator = build(TerrainLevels.DEFAULT.get().copy(), registries);
-        var type = registries.registryOrThrow(Registries.DIMENSION_TYPE);
-        return new LevelStem(type.getHolderOrThrow(BuiltinDimensionTypes.OVERWORLD), generator);
+        var type = registries.lookupOrThrow(Registries.DIMENSION_TYPE);
+        return new LevelStem(type.getOrThrow(BuiltinDimensionTypes.OVERWORLD), generator);
     }
 
     public static VanillaGen getVanillaGen(BiomeSource biomes, RegistryAccess access) {
-        var structures = access.registryOrThrow(Registries.STRUCTURE_SET);
-        var parameters = access.registryOrThrow(Registries.NOISE);
-        var settings = access.registryOrThrow(Registries.NOISE_SETTINGS)
-                .getHolderOrThrow(NoiseGeneratorSettings.OVERWORLD);
+        var structures = access.lookupOrThrow(Registries.STRUCTURE_SET);
+        var parameters = access.lookupOrThrow(Registries.NOISE);
+        var settings = access.lookupOrThrow(Registries.NOISE_SETTINGS)
+                .getOrThrow(NoiseGeneratorSettings.OVERWORLD);
         return new VanillaGen(biomes, settings, parameters, structures);
     }
 

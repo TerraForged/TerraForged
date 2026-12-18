@@ -145,7 +145,7 @@ public class StrathfallCaves {
                         state = water;
                     }
                 }
-                chunk.setBlockState(pos, state, false);
+                chunk.setBlockState(pos, state);
 
                 int ground = plan.ground[ChunkPlan.index(x & 31, z & 31)];
                 // Features that are placed once a chunk ask for the biome at the bottom of its corner, snow among

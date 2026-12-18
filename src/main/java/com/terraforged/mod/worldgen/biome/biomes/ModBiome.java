@@ -55,15 +55,14 @@ public record ModBiome(ResourceKey<Biome> key, Supplier<Biome> factory) {
     }
 
     private static Biome.BiomeBuilder builderOf(ResourceKey<Biome> parent) {
-        var biome = BuiltinBiomes.REGISTRY.getOrThrow(parent);
-        var holder = BuiltinBiomes.REGISTRY.getHolderOrThrow(parent);
+        var biome = BuiltinBiomes.REGISTRY.getOrThrow(parent).value();
         var builder = new Biome.BiomeBuilder();
         builder.downfall(CommonAPI.get().getDownfall(biome));
-//        builder.biomeCategory(Biome.getBiomeCategory(holder));
         builder.temperature(biome.getBaseTemperature());
         builder.mobSpawnSettings(biome.getMobSettings());
         builder.hasPrecipitation(biome.hasPrecipitation());
         builder.specialEffects(biome.getSpecialEffects());
+        builder.putAttributes(biome.getAttributes());
         builder.generationSettings(biome.getGenerationSettings());
         return builder;
     }

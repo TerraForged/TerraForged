@@ -1,20 +1,49 @@
 {
-  "effects": "terraforged:overworld",
   "infiniburn": "#minecraft:infiniburn_overworld",
+  "timelines": "#minecraft:in_overworld",
   "ambient_light": 0,
-  "bed_works": true,
   "coordinate_scale": 1,
   "has_ceiling": false,
-  "has_raids": true,
   "has_skylight": true,
   "height": 1024,
   "logical_height": 1024,
   "min_y": -64,
   "monster_spawn_block_light_limit": 0,
-  "natural": true,
-  "piglin_safe": false,
-  "respawn_anchor_works": false,
-  "ultrawarm": false,
+  "attributes": {
+    "minecraft:visual/cloud_color": "#ccffffff",
+    "minecraft:visual/fog_color": "#c0d8ff",
+    "minecraft:visual/sky_color": "#78a7ff",
+    "minecraft:gameplay/nether_portal_spawns_piglin": true,
+    "minecraft:gameplay/respawn_anchor_works": false,
+    "minecraft:visual/cloud_height": 300,
+    "minecraft:audio/ambient_sounds": {
+      "mood": {
+        "sound": "minecraft:ambient.cave",
+        "block_search_extent": 8,
+        "offset": 2,
+        "tick_delay": 6000
+      }
+    },
+    "minecraft:audio/background_music": {
+      "creative": {
+        "sound": "minecraft:music.creative",
+        "max_delay": 24000,
+        "min_delay": 12000
+      },
+      "default": {
+        "sound": "minecraft:music.game",
+        "max_delay": 24000,
+        "min_delay": 12000
+      }
+    },
+    "minecraft:gameplay/bed_rule": {
+      "can_set_spawn": "always",
+      "can_sleep": "when_dark",
+      "error_message": {
+        "translate": "block.minecraft.bed.no_sleep"
+      }
+    }
+  },
   "monster_spawn_light_level": {
     "type": "minecraft:uniform",
     "max_inclusive": 7,

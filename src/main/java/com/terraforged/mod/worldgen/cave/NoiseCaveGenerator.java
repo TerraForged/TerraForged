@@ -53,7 +53,7 @@ public class NoiseCaveGenerator {
     public NoiseCaveGenerator(RegistryAccess access) {
         this.uniqueCaveNoise = createUniqueNoise(500, DENSITY);
         this.caveBreachNoise = createBreachNoise(300, BREACH_THRESHOLD);
-        this.caves = createArray(access.registryOrThrow(TerraForged.CAVES.get()));
+        this.caves = createArray(access.lookupOrThrow(TerraForged.CAVES.get()));
         this.pool = new ObjectPool<>(POOL_SIZE, this::createCarverChunk);
     }
 

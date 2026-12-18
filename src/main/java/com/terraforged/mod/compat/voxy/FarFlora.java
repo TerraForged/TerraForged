@@ -1,5 +1,6 @@
 package com.terraforged.mod.compat.voxy;
 
+import com.terraforged.mod.worldgen.biome.util.BiomeUtil;
 import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.worldgen.Generator;
 import com.terraforged.mod.worldgen.asset.VegetationConfig;
@@ -143,7 +144,7 @@ final class FarFlora {
     }
 
     private static FarFlora read(Holder<Biome> biome, int ground, ServerLevel level, Generator generator) {
-        String name = biome.unwrapKey().map(key -> key.location().toString()).orElse("a biome without a name");
+        String name = biome.unwrapKey().map(key -> key.identifier().toString()).orElse("a biome without a name");
         try {
             long start = System.nanoTime();
             var top = ground == SNOW ? Blocks.SNOW_BLOCK : ground == SAND ? Blocks.SAND : Blocks.GRASS_BLOCK;
@@ -183,7 +184,7 @@ final class FarFlora {
             var vegetation = generator.getBiomeGenerator().getVegetation(biome);
             var config = vegetation.config;
             boolean custom = config != VegetationConfig.NONE;
-            boolean river = biome.is(BiomeTags.IS_RIVER);
+            boolean river = BiomeUtil.has(biome, BiomeTags.IS_RIVER);
 
             if (!river) {
                 // The mod sets these out on a lattice of its own, with the game's count of them left out, or
@@ -234,7 +235,7 @@ final class FarFlora {
                 patch.clear();
                 random.setSeed(7919L * i + 3L);
                 // Far apart, since some features come and go over hundreds of blocks.
-                var origin = new BlockPos(i * 1808, patch.getMinBuildHeight(), i * 1264 - 9040);
+                var origin = new BlockPos(i * 1808, patch.getMinY(), i * 1264 - 9040);
                 Stream<BlockPos> stream = Stream.of(origin);
                 for (var modifier : feature.placement()) {
                     stream = stream.flatMap(pos -> modifier.getPositions(context, random, pos));
