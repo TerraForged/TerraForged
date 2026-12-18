@@ -1,8 +1,8 @@
 """Draws the caves of a saved world: level slices and upright sections, a pixel a block.
 
-Usage: python3 checks/strathfall/render-caves.py <world> <out-prefix> <y,y,...> <z,z,...>
+Usage: python3 checks/strathfall/render-caves.py <world> <out-prefix> <y,y,...> <z,z,...> [x,x,...] [minX,minZ,maxX,maxZ]
 
-Writes <out-prefix>-y<Y>.png for each height and <out-prefix>-z<Z>.png for each line of constant z, and prints how
+Writes <out-prefix>-y<Y>.png for each height and <out-prefix>-z<Z>.png for each line of constant z (and -x<X>.png for each line of constant x), and prints how
 much of the ground under the surface is cave.
 """
 import importlib.util
@@ -50,9 +50,13 @@ def main():
     world, prefix = Path(sys.argv[1]), sys.argv[2]
     levels = [int(v) for v in sys.argv[3].split(",") if v]
     lines = [int(v) for v in sys.argv[4].split(",") if v]
+    across = [int(v) for v in sys.argv[5].split(",") if v] if len(sys.argv) > 5 else []
+    bounds = [int(v) for v in sys.argv[6].split(",")] if len(sys.argv) > 6 else None
     loaded = {}
     for region in sorted((world / "region").glob("r.*.mca")):
         for chunk in inspect_world.chunks(region):
+            if bounds and not (bounds[0] <= chunk["xPos"] * 16 <= bounds[2] and bounds[1] <= chunk["zPos"] * 16 <= bounds[3]):
+                continue
             if chunk.get("Status") == "minecraft:full":
                 loaded[(chunk["xPos"], chunk["zPos"])] = chunk
 
@@ -110,6 +114,9 @@ def main():
     for z in lines:
         top = int(ground[z - min_z].max()) + 12
         Image.fromarray(SHOWN[blocks[:top, z - min_z][::-1]]).save("%s-z%d.png" % (prefix, z))
+    for x in across:
+        top = int(ground[:, x - min_x].max()) + 12
+        Image.fromarray(SHOWN[blocks[:top, :, x - min_x][::-1]]).save("%s-x%d.png" % (prefix, x))
 
 
 if __name__ == "__main__":
