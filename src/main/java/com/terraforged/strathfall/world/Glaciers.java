@@ -98,8 +98,8 @@ public final class Glaciers {
                 continue;
             }
 
-            final double x = map.position(index % size);
-            final double z = map.position(index / size);
+            final double x = map.positionX(index % size);
+            final double z = map.positionZ(index / size);
             final double temperature = Climate.temperature(settings, map.seed, x, z, map.height[index]);
             final double warmth = warmth(settings, temperature, map.height[index]);
             final double change = warmth < 0.0
@@ -147,8 +147,8 @@ public final class Glaciers {
                     found = Arrays.copyOf(found, found.length * 2);
                 }
 
-                found[glaciers * FIELDS] = (float) map.position(index % size);
-                found[glaciers * FIELDS + 1] = (float) map.position(index / size);
+                found[glaciers * FIELDS] = (float) map.positionX(index % size);
+                found[glaciers * FIELDS + 1] = (float) map.positionZ(index / size);
                 found[glaciers * FIELDS + 2] = toHead[index];
                 glacier[index] = ++glaciers;
             }
