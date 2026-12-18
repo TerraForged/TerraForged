@@ -25,6 +25,8 @@
   "terraforged.configuration.section.terraforged.client.toml": "Client Options",
   "terraforged.configuration.section.terraforged.client.toml.title": "TerraForged Client Options",
   "terraforged.configuration.farTerrainDistance": "Far Terrain Distance (Voxy)",
+  "terraforged.configuration.farTerrainDistance.off": "Off",
+  "terraforged.configuration.farTerrainDistance.blocks": "%s blocks",
   "terraforged.configuration.farTerrainDistance.tooltip": "How many blocks out from you the ground is shown from far off when Voxy is installed, with no chunks made. 0 turns it off. A change takes effect at once.",
   "terraforged.option.world_size": "World Size",
   "terraforged.option.land_fraction": "Land",
