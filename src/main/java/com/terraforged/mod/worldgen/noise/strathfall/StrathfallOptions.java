@@ -73,11 +73,18 @@ public final class StrathfallOptions {
     public static final Option RAINFALL = new Option("rainfall", "climate", 0.25, 3.0, 0.05, 1.0, false);
     public static final Option FOREST_COVER = new Option("forest_cover", "climate", 0.0, 2.0, 0.05, 1.0, false);
 
+    /**
+     * How many blocks out from the player the ground is shown from far off, where a mod that draws distant ground
+     * is there to show it. It is read straight from the simulation with no chunks made. Nothing turns it off.
+     */
+    public static final Option FAR_TERRAIN = new Option("far_terrain", "far", 0, 16384, 512, 4096, true);
+
     public static final List<Option> OPTIONS = List.of(
             ENDLESS, WORLD_SIZE, LAND_FRACTION, CONTINENT_SCALE, MOUNTAIN_SCALE, DETAIL_SCALE,
             MOUNTAIN_HEIGHT, MOUNTAIN_STEEPNESS, BASE_HEIGHT, PLATEAU_HEIGHT, HILL_HEIGHT, PLAIN_HILLS, EROSION, VOLCANO_HEIGHT, OCEAN_DEPTH,
             RIVER_DENSITY, RIVER_WIDTH, TIDAL_REACH,
-            TEMPERATURE_NORTH, TEMPERATURE_SOUTH, RAINFALL, FOREST_COVER);
+            TEMPERATURE_NORTH, TEMPERATURE_SOUTH, RAINFALL, FOREST_COVER,
+            FAR_TERRAIN);
 
     public static final Codec<StrathfallOptions> CODEC = Codec.unboundedMap(Codec.STRING, Codec.DOUBLE)
             .xmap(StrathfallOptions::new, StrathfallOptions::asMap);

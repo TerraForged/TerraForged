@@ -37,6 +37,17 @@ public class StrathfallBiomeSampler extends BiomeSampler {
         return biomeMapManager.get(StrathfallBiomes.pick(plan, index, sample.biomeNoise, levels().seaLevel, relief));
     }
 
+    /**
+     * The biome of a column of a plan the caller already holds, the same as {@link #sampleBiome(int, int, int)}
+     * names it, without the plan being looked for in the world's cache.
+     */
+    public Holder<Biome> sampleBiome(int seed, int x, int z, ChunkPlan plan, int index) {
+        var sample = localSample.get().reset();
+        fill(seed, x, z, plan, index, sample);
+
+        return biomeMapManager.get(StrathfallBiomes.pick(plan, index, sample.biomeNoise, levels().seaLevel, relief));
+    }
+
     @Override
     public ClimateSample getSample(int seed, int x, int z) {
         var plan = noise.plan(seed, x, z);

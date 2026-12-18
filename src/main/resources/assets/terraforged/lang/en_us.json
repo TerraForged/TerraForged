@@ -18,6 +18,8 @@
   "terraforged.group.heights": "Heights",
   "terraforged.group.rivers": "Rivers",
   "terraforged.group.climate": "Climate",
+  "terraforged.group.far": "Far Terrain (Voxy)",
+  "terraforged.option.far_terrain": "Far Terrain Distance",
   "terraforged.option.world_size": "World Size",
   "terraforged.option.land_fraction": "Land",
   "terraforged.option.continent_scale": "Continent Scale",
