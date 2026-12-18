@@ -1086,7 +1086,7 @@ public final class MacroBuilder {
         }
 
         for (int attempt = 0; attempt < SUMMIT_ATTEMPTS; attempt++) {
-            limitSlopes(grid);
+            limitSlopes(grid, settings.steepness);
 
             double reached = 0.0;
             for (int index = 0; index < grid.h.length; index++) {
@@ -1109,11 +1109,11 @@ public final class MacroBuilder {
             }
         }
 
-        limitSlopes(grid);
+        limitSlopes(grid, settings.steepness);
     }
 
     /** Relaxes slopes steeper than the rock can hold, as scree would in nature. */
-    private static void limitSlopes(final Grid grid) {
+    private static void limitSlopes(final Grid grid, final double steepness) {
         final int n = grid.n;
 
         for (int pass = 0; pass < 4; pass++) {
@@ -1128,7 +1128,7 @@ public final class MacroBuilder {
                 // Hill country is old ground, long since worn back to slopes that soil can lie on, and rolling
                 // country further still.
                 final double softening = HILL_SOFTENING * grid.hills[index] + DOWN_SOFTENING * grid.downs[index];
-                final double limit = (0.55 + 0.8 * grid.hardness[index]) * REPOSE * (1.0 - softening)
+                final double limit = (0.55 + 0.8 * grid.hardness[index]) * REPOSE * steepness * (1.0 - softening)
                         + TABLE_CLIFF * grid.table[index];
                 float h = grid.h[index];
 

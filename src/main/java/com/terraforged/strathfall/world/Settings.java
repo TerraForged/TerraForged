@@ -59,6 +59,11 @@ public final class Settings {
     public double continentScale = 1.0;
     public double mountainScale = 1.0;
     public double detailScale = 1.0;
+    /**
+     * Scales the steepest slope that rock holds while the land is worn down. Below 1, mountains of the same
+     * height have gentler sides and spread over more ground.
+     */
+    public double steepness = 1.0;
 
     /** Higher values make more of the drainage network carry visible water. */
     public double riverDensity = 1.0;
@@ -123,6 +128,7 @@ public final class Settings {
         copy.continentScale = continentScale;
         copy.mountainScale = mountainScale;
         copy.detailScale = detailScale;
+        copy.steepness = steepness;
         copy.riverDensity = riverDensity;
         copy.riverWidth = riverWidth;
         copy.tidalReach = tidalReach;
