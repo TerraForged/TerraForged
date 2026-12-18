@@ -82,7 +82,7 @@ public final class Erosion {
     }
 
     /** Drainage is routed afresh on every this-many-th step, and kept between. */
-    public static int ROUTE_EVERY = Integer.getInteger("routeEvery", 2);
+    public static int ROUTE_EVERY = 2;
 
     /** Nanoseconds spent filling, routing, ordering, eroding and settling. */
     public static final long[] PHASE = new long[5];

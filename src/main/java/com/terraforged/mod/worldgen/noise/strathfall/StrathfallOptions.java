@@ -90,11 +90,6 @@ public final class StrathfallOptions {
         set(RIVER_WIDTH, Double.parseDouble(System.getProperty("terraforged.riverWidth", "1.5")));
         set(TIDAL_REACH, Double.parseDouble(System.getProperty("terraforged.tidalReach", "4")));
         set(HILL_HEIGHT, Integer.getInteger("terraforged.hillHeight", 55));
-        set(MOUNTAIN_HEIGHT, Integer.getInteger("terraforged.mountainHeight", 275));
-        if (Boolean.getBoolean("terraforged.endless")) {
-            set(ENDLESS, 1);
-            set(LAND_FRACTION, Double.parseDouble(System.getProperty("terraforged.land", Double.toString(ENDLESS_LAND))));
-        }
     }
 
     private StrathfallOptions(Map<String, Double> map) {
