@@ -99,8 +99,11 @@ public class VanillaDecorator {
         for (int i = 0; i < features.size(); i++) {
             random.setFeatureSeed(seed, offset + i, stage);
 
-            var feature = features.get(i).value();
-            feature.placeWithBiomeCheck(level, generator, random, origin);
+            var holder = features.get(i);
+            // No magma blocks anywhere: the game's own patches of them under water turn up on every river bed.
+            if (holder.unwrapKey().map(key -> key.location().getPath().equals("underwater_magma")).orElse(false)) continue;
+
+            holder.value().placeWithBiomeCheck(level, generator, random, origin);
         }
     }
 
