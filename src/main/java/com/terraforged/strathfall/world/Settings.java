@@ -49,6 +49,11 @@ public final class Settings {
     public int plateauHeight = 60;
     /** Height of the fells of hill country above the valleys between them. */
     public int hillHeight = 30;
+    /**
+     * Height in blocks of the gentle hills that stand here and there on level country, over about two fifths of
+     * it. Zero leaves the plains as level as the simulation made them.
+     */
+    public int plainHills = 0;
     /** Height of the tallest volcanic cones above the ground they stand on. */
     public int volcanoHeight = 100;
     /** Lowest generated Y; a bedrock floor sits here. */
@@ -122,6 +127,7 @@ public final class Settings {
         copy.oceanDepth = oceanDepth;
         copy.plateauHeight = plateauHeight;
         copy.hillHeight = hillHeight;
+        copy.plainHills = plainHills;
         copy.volcanoHeight = volcanoHeight;
         copy.bottom = bottom;
         copy.landFraction = landFraction;

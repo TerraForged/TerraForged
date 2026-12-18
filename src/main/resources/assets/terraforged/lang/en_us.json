@@ -28,6 +28,8 @@
   "terraforged.option.base_height": "Lowland Height",
   "terraforged.option.plateau_height": "Plateau Height",
   "terraforged.option.hill_height": "Hill Height",
+  "terraforged.option.plain_hills": "Lowland Hills",
+  "terraforged.option.erosion": "Erosion Gullies",
   "terraforged.option.volcano_height": "Volcano Height",
   "terraforged.option.ocean_depth": "Ocean Depth",
   "terraforged.option.river_density": "River Density",

@@ -57,6 +57,10 @@ public final class StrathfallOptions {
     public static final Option BASE_HEIGHT = new Option("base_height", "heights", 8, 64, 1, 25, true);
     public static final Option PLATEAU_HEIGHT = new Option("plateau_height", "heights", 0, 160, 4, 60, true);
     public static final Option HILL_HEIGHT = new Option("hill_height", "heights", 0, 120, 1, 55, true);
+    /** Blocks that the low hills scattered over level country rise. Nothing leaves the plains flat. */
+    public static final Option PLAIN_HILLS = new Option("plain_hills", "heights", 0, 40, 1, 10, true);
+    /** How deep the gullies are cut into steep ground, as a share of the usual depth. Nothing leaves slopes smooth. */
+    public static final Option EROSION = new Option("erosion", "heights", 0.0, 3.0, 0.05, 1.0, false);
     public static final Option VOLCANO_HEIGHT = new Option("volcano_height", "heights", 0, 240, 4, 100, true);
     public static final Option OCEAN_DEPTH = new Option("ocean_depth", "heights", 16, 112, 4, 72, true);
 
@@ -71,7 +75,7 @@ public final class StrathfallOptions {
 
     public static final List<Option> OPTIONS = List.of(
             ENDLESS, WORLD_SIZE, LAND_FRACTION, CONTINENT_SCALE, MOUNTAIN_SCALE, DETAIL_SCALE,
-            MOUNTAIN_HEIGHT, MOUNTAIN_STEEPNESS, BASE_HEIGHT, PLATEAU_HEIGHT, HILL_HEIGHT, VOLCANO_HEIGHT, OCEAN_DEPTH,
+            MOUNTAIN_HEIGHT, MOUNTAIN_STEEPNESS, BASE_HEIGHT, PLATEAU_HEIGHT, HILL_HEIGHT, PLAIN_HILLS, EROSION, VOLCANO_HEIGHT, OCEAN_DEPTH,
             RIVER_DENSITY, RIVER_WIDTH, TIDAL_REACH,
             TEMPERATURE_NORTH, TEMPERATURE_SOUTH, RAINFALL, FOREST_COVER);
 
@@ -86,10 +90,6 @@ public final class StrathfallOptions {
         for (int i = 0; i < values.length; i++) {
             values[i] = OPTIONS.get(i).fallback;
         }
-        // Both of these could be set when the game was started before they could be set on a screen, and still can.
-        set(RIVER_WIDTH, Double.parseDouble(System.getProperty("terraforged.riverWidth", "1.5")));
-        set(TIDAL_REACH, Double.parseDouble(System.getProperty("terraforged.tidalReach", "4")));
-        set(HILL_HEIGHT, Integer.getInteger("terraforged.hillHeight", 55));
     }
 
     private StrathfallOptions(Map<String, Double> map) {
@@ -148,6 +148,7 @@ public final class StrathfallOptions {
                 Math.min(levels.maxY - 24, levels.seaLevel + (int) get(MOUNTAIN_HEIGHT)));
         settings.plateauHeight = (int) get(PLATEAU_HEIGHT);
         settings.hillHeight = (int) get(HILL_HEIGHT);
+        settings.plainHills = (int) get(PLAIN_HILLS);
         settings.volcanoHeight = (int) get(VOLCANO_HEIGHT);
 
         settings.riverDensity = get(RIVER_DENSITY);

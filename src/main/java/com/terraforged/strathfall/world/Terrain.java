@@ -572,7 +572,21 @@ public final class Terrain {
             swells = downs * (1.0 - calm) * vale * SWELL_SHARE * fellHeight * Noise.smoothstep(-0.55, 0.55, swell);
         }
 
-        final double detail = (rolling + craggy + knolls + fells + swells - scored) * (0.25 + 0.75 * shore)
+        // Level country: here and there a patch of low rounded hills, so the plains are not level all the way.
+        double rises = 0.0;
+        final double plain = (1.0 - mountain) * (1.0 - strata) * Math.max(0.0, 1.0 - hills);
+        if (settings.plainHills > 0 && plain > 0.01) {
+            final double patch = Noise.smoothstep(0.02, 0.22,
+                    Noise.fbm(seed + 165, wx / (900.0 * detailLength), wz / (900.0 * detailLength), 2, 0.5));
+            if (patch > 0.0) {
+                final double rise = Noise.fbm(seed + 166, wx / (150.0 * detailLength), wz / (150.0 * detailLength), 2, 0.45);
+                final double vale = Noise.smoothstep(3.0, 0.6 * DALE_WIDTH, cell.bilinear(rivers.waterDistance));
+
+                rises = plain * patch * vale * settings.plainHills * Noise.smoothstep(-0.5, 0.5, rise);
+            }
+        }
+
+        final double detail = (rolling + craggy + knolls + fells + swells + rises - scored) * (0.25 + 0.75 * shore)
                 + micro * 0.45 * (1.0 - 0.6 * calm);
 
         // Mesas and massifs stand on the ground as it is so far, and dunes lie over all of it.
