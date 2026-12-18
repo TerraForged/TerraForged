@@ -63,8 +63,7 @@
   "attributes": {
     "minecraft:visual/fog_color": "#c0d8ff",
     "minecraft:visual/sky_color": "#78a7ff",
-    "minecraft:visual/water_fog_color": "#050533",
-    "minecraft:gameplay/snow_golem_melts": true
+    "minecraft:visual/water_fog_color": "#050533"
   },
   "effects": {
     "foliage_color": "#8c8b4d",

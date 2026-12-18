@@ -67,6 +67,25 @@ public record ModBiome(ResourceKey<Biome> key, Supplier<Biome> factory) {
         return builder;
     }
 
+    /** The parent's climate, beasts and features, but none of its looks or sounds: the modifier gives its own. */
+    private static Biome.BiomeBuilder plainBuilderOf(ResourceKey<Biome> parent) {
+        var biome = BuiltinBiomes.REGISTRY.getOrThrow(parent).value();
+        var builder = new Biome.BiomeBuilder();
+        builder.downfall(CommonAPI.get().getDownfall(biome));
+        builder.temperature(biome.getBaseTemperature());
+        builder.mobSpawnSettings(biome.getMobSettings());
+        builder.hasPrecipitation(biome.hasPrecipitation());
+        builder.generationSettings(biome.getGenerationSettings());
+        return builder;
+    }
+
+    /** A biome of the parent's kind that sets all its own looks and sounds, as {@link #create} with none of the parent's. */
+    public static Biome createPlain(ResourceKey<Biome> parent, Consumer<Biome.BiomeBuilder> modifier) {
+        var builder = plainBuilderOf(parent);
+        modifier.accept(builder);
+        return builder.build();
+    }
+
     public static Biome create(ResourceKey<Biome> parent, Consumer<Biome.BiomeBuilder> modifier) {
         var builder = builderOf(parent);
         modifier.accept(builder);
