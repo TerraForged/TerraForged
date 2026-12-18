@@ -274,6 +274,7 @@ public final class Regions {
         final double far = 1600.0;
         final java.util.List<MacroMap.Seamount> seamounts = new java.util.ArrayList<>();
         final java.util.List<MacroMap.Canyon> canyons = new java.util.ArrayList<>();
+        final java.util.List<MacroMap.Trench> trenches = tiles.erosion.trenches(i0 * cell, j0 * cell, (i0 + n) * cell, (j0 + n) * cell);
         for (int tz = (int) Math.floor((j0 * cell - far) / tile); tz <= (int) Math.floor(((j0 + n) * cell + far) / tile); tz++) {
             for (int tx = (int) Math.floor((i0 * cell - far) / tile); tx <= (int) Math.floor(((i0 + n) * cell + far) / tile); tx++) {
                 final MacroBuilder.SeaPlan sea = world.coarse(tx, tz).sea;
@@ -293,7 +294,7 @@ public final class Regions {
 
         return MacroBuilder.assemble(seed, settings(wx, wz), settings, tiles.erosion.tectonics, height, ocean, coast,
                 table, hills, downs, receiver, rain, moisture, discharge, volcanoes, glacial,
-                new MacroBuilder.SeaPlan(seamounts, canyons), isle, basalt);
+                new MacroBuilder.SeaPlan(seamounts, canyons, trenches), isle, basalt);
     }
 
     /** A window's world: its map with rivers, terrain and a planner over it. */
