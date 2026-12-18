@@ -10,6 +10,8 @@ case "$mode" in
 --blocks) main=BlockRender ;;
 --erosion) main=ErosionRender ;;
 --probe) main=Probe ;;
+--find-forms) main=FindForms ;;
+--find-hills) main=FindHills ;;
 --find-ice) main=FindIce ;;
 *) exit 2 ;;
 esac

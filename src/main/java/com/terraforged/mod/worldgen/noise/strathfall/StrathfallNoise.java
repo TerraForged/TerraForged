@@ -77,6 +77,8 @@ public class StrathfallNoise implements INoiseGenerator {
         // Both can be set when the game is started: -Dterraforged.riverWidth=1.5 -Dterraforged.tidalReach=4
         settings.riverWidth = Math.max(0.1, Math.min(10.0, Double.parseDouble(System.getProperty("terraforged.riverWidth", "1.5"))));
         settings.tidalReach = Math.max(0.0, Math.min(32.0, Double.parseDouble(System.getProperty("terraforged.tidalReach", "4"))));
+        // The fells of hill country stand taller than the simulation's own 30 blocks: -Dterraforged.hillHeight=55
+        settings.hillHeight = Math.max(8, Math.min(120, Integer.getInteger("terraforged.hillHeight", 55)));
         // The game's own structures, caves and plants stand in for the simulation's.
         settings.minorStructureSpacing = 0;
         settings.structureSpacing = 0;
