@@ -395,8 +395,8 @@ public final class Terrain {
         if (tract <= MARSH_TRACT) return 0.0;
 
         // 1. Ground that cannot be marsh: steep, by the sea, sheer-sided, volcanic, a lake's, or under ice.
-        final double gx = map.gridCoord(warpX(x, z));
-        final double gz = map.gridCoord(warpZ(x, z));
+        final double gx = map.gridX(warpX(x, z));
+        final double gz = map.gridZ(warpZ(x, z));
         final double height = map.bicubic(map.height, gx, gz);
         final double slope = map.bilinear(map.slope, gx, gz);
         scratch.marshLevel = Noise.floor(settings.seaLevel + height);
@@ -487,8 +487,8 @@ public final class Terrain {
         final double wz = warpZ(x, z);
 
         // 2. Simulated fields. Smooth interpolation would round off cliffs, so sheer country is sampled linearly.
-        final double gx = map.gridCoord(wx);
-        final double gz = map.gridCoord(wz);
+        final double gx = map.gridX(wx);
+        final double gz = map.gridZ(wz);
         final MacroMap.Cell cell = out.cell;
         map.cell(gx, gz, cell);
         final double calm = cell.bilinear(map.calm);
@@ -1259,8 +1259,8 @@ public final class Terrain {
 
         final double middleX = COLUMN_SIZE * Math.sqrt(3.0) * (q + r * 0.5);
         final double middleZ = COLUMN_SIZE * 1.5 * r;
-        final double gx = map.gridCoord(warpX(middleX, middleZ));
-        final double gz = map.gridCoord(warpZ(middleX, middleZ));
+        final double gx = map.gridX(warpX(middleX, middleZ));
+        final double gz = map.gridZ(warpZ(middleX, middleZ));
         final double weight = map.bilinear(map.basalt, gx, gz);
         final double basalt = Math.min(1.0, weight);
         // A hold is whole: its columns stand to one level and no fissure crosses it.
@@ -1341,8 +1341,8 @@ public final class Terrain {
             final int nr = r + HEX_R[side];
             final double middleX = COLUMN_SIZE * Math.sqrt(3.0) * (nq + nr * 0.5);
             final double middleZ = COLUMN_SIZE * 1.5 * nr;
-            final double gx = map.gridCoord(warpX(middleX, middleZ));
-            final double gz = map.gridCoord(warpZ(middleX, middleZ));
+            final double gx = map.gridX(warpX(middleX, middleZ));
+            final double gz = map.gridZ(warpZ(middleX, middleZ));
             final double edge = Math.min(1.0, map.bilinear(map.basalt, gx, gz))
                     + 0.1 * Noise.simplex(seed + 181, middleX / 27.0, middleZ / 27.0) - SHELF_EDGE;
             final double shelf = edge > 0.0 && landward(gx, gz, edge) <= 0.0 ? shelfHeight(gx, gz) : Double.NaN;

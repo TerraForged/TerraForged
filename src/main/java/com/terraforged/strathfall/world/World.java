@@ -39,6 +39,32 @@ public final class World {
         this.planner = new Planner(this);
     }
 
+    /**
+     * One window of an endless world, round a map that was put together from ground simulated elsewhere. The
+     * tectonics and geology are the whole world's; the map's settings say where the window lies.
+     */
+    private World(final int seed, final Tectonics tectonics, final Geology geology, final MacroMap map) {
+        this.seed = seed;
+        this.settings = map.settings;
+        this.tectonics = tectonics;
+        this.geology = geology;
+        this.map = map;
+        this.rivers = new RiverNetwork(map);
+        this.glaciers = new Glaciers(map, rivers);
+        this.terrain = new Terrain(seed, settings, map, rivers, glaciers);
+        this.spawn = null;
+        this.spawnX = (int) settings.originX;
+        this.spawnZ = (int) settings.originZ;
+        this.structures = new Structures(seed, settings, terrain, map, spawnX, spawnZ);
+        terrain.structures = structures;
+        this.caves = new Caves(seed, settings, terrain, structures, map);
+        this.planner = new Planner(this);
+    }
+
+    public static World window(final int seed, final Tectonics tectonics, final Geology geology, final MacroMap map) {
+        return new World(seed, tectonics, geology, map);
+    }
+
     public static World create(final int seed, final Settings settings, final MacroBuilder.Progress progress) {
         return new World(seed, settings, progress);
     }

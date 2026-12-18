@@ -9,6 +9,23 @@ public final class Settings {
 
     /** Side length of the finite world. The world is centred on the origin and surrounded by ocean. */
     public int worldSize = 16384;
+    /**
+     * World coordinates of the middle of the map. Zero for a finite world. A window of an endless world sets them,
+     * and its {@link #worldSize} is then the size of the window alone.
+     */
+    public double originX;
+    public double originZ;
+    /**
+     * In an endless world, the distance from the cold edge of the climate to the warm one, which then repeats
+     * mirrored for ever. Zero in a finite world, whose climate runs from one edge of the map to the other.
+     */
+    public double climateSpan;
+    /**
+     * In an endless world, rivers are graded within squares of this many map cells: where a river leaves a
+     * square it stands at the height of its bed, whatever lies downstream. Every window that holds a square then
+     * grades it alike. Zero in a finite world, which is graded from the sea upward as one piece.
+     */
+    public int gradeCells;
     /** Simulation cells per side. Must be a multiple of 4. Memory and build time grow with its square. */
     public int mapResolution = 1024;
 
@@ -83,6 +100,10 @@ public final class Settings {
     public Settings copy() {
         final Settings copy = new Settings();
         copy.worldSize = worldSize;
+        copy.originX = originX;
+        copy.originZ = originZ;
+        copy.climateSpan = climateSpan;
+        copy.gradeCells = gradeCells;
         copy.mapResolution = mapResolution;
         copy.seaLevel = seaLevel;
         copy.baseHeight = baseHeight;

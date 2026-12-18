@@ -275,6 +275,9 @@ final class Seas {
     /** No cut goes deeper than this, relative to the sea. */
     private final double lowest;
     private final double half;
+    /** World coordinates of the map's north-west corner. */
+    private final double lowX;
+    private final double lowZ;
     /** Seamounts by index cell, and the atoll on each, or null for none. */
     private final Cells mounts;
     private final Atoll[] atolls;
@@ -339,6 +342,8 @@ final class Seas {
         this.abyss = settings.oceanDepth;
         this.lowest = settings.bottom + 12.0 - settings.seaLevel;
         this.half = settings.halfSize();
+        this.lowX = settings.originX - half;
+        this.lowZ = settings.originZ - half;
 
         // 1. Directions.
         for (int k = 0; k < SPUR_HEADINGS; k++) {
@@ -461,8 +466,8 @@ final class Seas {
         // 1. The run toward the shore, up the coast's gradient from the head.
         final double headX = canyon.x(0);
         final double headZ = canyon.z(0);
-        final double gx = map.gridCoord(headX);
-        final double gz = map.gridCoord(headZ);
+        final double gx = map.gridX(headX);
+        final double gz = map.gridZ(headZ);
         final double upX = map.bilinear(map.coast, gx + 1.0, gz) - map.bilinear(map.coast, gx - 1.0, gz);
         final double upZ = map.bilinear(map.coast, gx, gz + 1.0) - map.bilinear(map.coast, gx, gz - 1.0);
         final double up = Math.hypot(upX, upZ);
@@ -502,7 +507,7 @@ final class Seas {
             zs[k] = headZ + upZ / up * out;
             along[k] = -out;
             halfWidth[k] = Noise.lerp(canyon.halfWidth(0), 10.0, share);
-            rim[k] = map.bilinear(map.height, map.gridCoord(xs[k]), map.gridCoord(zs[k]));
+            rim[k] = map.bilinear(map.height, map.gridX(xs[k]), map.gridZ(zs[k]));
             floor[k] = Math.max(floor[k + 1], rim[k] - Noise.lerp(headRelief, 1.5, share));
         }
 
@@ -516,8 +521,8 @@ final class Seas {
         final double length = Math.max(1e-6, Math.hypot(xs[b] - xs[a], zs[b] - zs[a]));
         final double nx = -(zs[b] - zs[a]) / length * halfWidth[k] * 1.3;
         final double nz = (xs[b] - xs[a]) / length * halfWidth[k] * 1.3;
-        final double left = map.bilinear(map.height, map.gridCoord(xs[k] + nx), map.gridCoord(zs[k] + nz));
-        final double right = map.bilinear(map.height, map.gridCoord(xs[k] - nx), map.gridCoord(zs[k] - nz));
+        final double left = map.bilinear(map.height, map.gridX(xs[k] + nx), map.gridZ(zs[k] + nz));
+        final double right = map.bilinear(map.height, map.gridX(xs[k] - nx), map.gridZ(zs[k] - nz));
 
         return Math.min(left, right);
     }
@@ -535,8 +540,8 @@ final class Seas {
         final double up = Math.hypot(upX, upZ);
         if (up <= 1e-6) return 0.0;
 
-        final double x = map.position(i);
-        final double z = map.position(j);
+        final double x = map.positionX(i);
+        final double z = map.positionZ(j);
         final double toward = (crestMiddle(x, z) - offshore) / map.cell;
         final double under = -map.bilinear(map.height, i - upX / up * toward, j - upZ / up * toward);
 
@@ -580,10 +585,10 @@ final class Seas {
         double depth = Double.NaN;
         final int key = Noise.hash(seed + SALT + 43, i, j);
         for (int k = 0; k < BLUE_TRIES && Double.isNaN(depth); k++) {
-            x = -half + i * BLUE_CELL + margin + room * Noise.hash01(key, k, 0);
-            z = -half + j * BLUE_CELL + margin + room * Noise.hash01(key, k, 1);
-            final double gx = map.gridCoord(x);
-            final double gz = map.gridCoord(z);
+            x = lowX + i * BLUE_CELL + margin + room * Noise.hash01(key, k, 0);
+            z = lowZ + j * BLUE_CELL + margin + room * Noise.hash01(key, k, 1);
+            final double gx = map.gridX(x);
+            final double gz = map.gridZ(z);
             final double here = -map.bilinear(map.height, gx, gz);
             final boolean shallow = here >= BLUE_SHALLOWEST && here <= BLUE_DEEPEST;
             final boolean clear = map.bilinear(map.coast, gx, gz) <= -BLUE_OFFSHORE
@@ -652,9 +657,9 @@ final class Seas {
         final double radius = Noise.lerp(FIELD_RADIUS_MIN, FIELD_RADIUS_MAX, Noise.hash01(seed + SALT + 51, i, j));
         final double margin = radius + 5.0;
         final double room = VENT_CELL - 2.0 * margin;
-        final double x = -half + i * VENT_CELL + margin + room * Noise.hash01(seed + SALT + 52, i, j);
-        final double z = -half + j * VENT_CELL + margin + room * Noise.hash01(seed + SALT + 53, i, j);
-        final double depth = -map.bilinear(map.height, map.gridCoord(x), map.gridCoord(z));
+        final double x = lowX + i * VENT_CELL + margin + room * Noise.hash01(seed + SALT + 52, i, j);
+        final double z = lowZ + j * VENT_CELL + margin + room * Noise.hash01(seed + SALT + 53, i, j);
+        final double depth = -map.bilinear(map.height, map.gridX(x), map.gridZ(z));
         if (depth < VENT_DEPTH * abyss || !volcanicDeep(x, z) || !ventGround(floor, x, z, radius)) return null;
 
         // 2. Its chimneys, the tallest toward its middle.
@@ -1379,8 +1384,8 @@ final class Seas {
      * chimney.
      */
     private double vents(final double x, final double z, final double base, final Terrain.Column out) {
-        final int i = Noise.floor((x + half) / VENT_CELL);
-        final int j = Noise.floor((z + half) / VENT_CELL);
+        final int i = Noise.floor((x - lowX) / VENT_CELL);
+        final int j = Noise.floor((z - lowZ) / VENT_CELL);
         if (i < 0 || j < 0 || i >= ventCells || j >= ventCells) return Double.NEGATIVE_INFINITY;
 
         final Field field = ventFields[j * ventCells + i];
@@ -1415,8 +1420,8 @@ final class Seas {
 
     /** The blue hole whose rim or shaft a column lies in, or null. */
     private BlueHole blueHole(final double x, final double z) {
-        final int i = Noise.floor((x + half) / BLUE_CELL);
-        final int j = Noise.floor((z + half) / BLUE_CELL);
+        final int i = Noise.floor((x - lowX) / BLUE_CELL);
+        final int j = Noise.floor((z - lowZ) / BLUE_CELL);
         if (i < 0 || j < 0 || i >= blueCells || j >= blueCells) return null;
 
         final BlueHole hole = blueHoles[j * blueCells + i];

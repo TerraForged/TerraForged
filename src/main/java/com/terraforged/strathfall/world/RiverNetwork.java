@@ -176,6 +176,9 @@ public final class RiverNetwork {
     private static final int[] NEAR_Z = {0, 1, 1, 1, 0, -1, -1, -1};
 
     private final double half;
+    /** World coordinates of the middle of the map. */
+    private final double originX;
+    private final double originZ;
     private final int buckets;
     private final int[] bucketStart;
     private final int[] bucketSegments;
@@ -249,6 +252,9 @@ public final class RiverNetwork {
      * {@link MacroMap#bilinear}.
      */
     public final float[] waterDistance;
+    /** For checks that compare two windows of an endless world: each node's level, half width, fall and exit level, and its lake. */
+    public final float[][] debug;
+    public final short[] debugLake;
     private final int seed;
     private final int size;
     private final int count;
@@ -365,8 +371,8 @@ public final class RiverNetwork {
             final boolean land = map.isLand(index);
             final double jitter = land ? 0.62 : 0.0;
 
-            px[index] = (float) (map.position(i) + (Noise.hash01(map.seed + 101, i, j) - 0.5) * jitter * map.cell);
-            pz[index] = (float) (map.position(j) + (Noise.hash01(map.seed + 102, i, j) - 0.5) * jitter * map.cell);
+            px[index] = (float) (map.positionX(i) + (Noise.hash01(map.seed + 101, map.baseI + i, map.baseJ + j) - 0.5) * jitter * map.cell);
+            pz[index] = (float) (map.positionZ(j) + (Noise.hash01(map.seed + 102, map.baseI + i, map.baseJ + j) - 0.5) * jitter * map.cell);
 
             if (!land || map.discharge[index] < gully) continue;
 
@@ -405,7 +411,14 @@ public final class RiverNetwork {
             final int index = (int) entry;
             final int receiver = map.receiver[index];
             level[index] = map.height[index];
-            if (receiver < 0) continue;
+            // In an endless world a river that leaves its square of the grading is not graded to what it runs into,
+            // and one that leaves the window is treated the same way: the window beyond sees it leave a square.
+            final boolean edge = receiver < 0;
+            if (edge && settings.gradeCells == 0) continue;
+
+            final boolean cut = edge || settings.gradeCells > 0 && (
+                    Math.floorDiv(map.baseI + index % size, settings.gradeCells) != Math.floorDiv(map.baseI + receiver % size, settings.gradeCells)
+                    || Math.floorDiv(map.baseJ + index / size, settings.gradeCells) != Math.floorDiv(map.baseJ + receiver / size, settings.gradeCells));
 
             // The tidal reach. A river is never set below the water it runs into, so one that feeds a low lake
             // keeps to the lake's level.
@@ -413,7 +426,7 @@ public final class RiverNetwork {
                     && map.discharge[index] >= wet && level[index] < settings.tidalReach * 3.0;
             if (tidal) {
                 final double eased = Math.max(0.0, level[index] - settings.tidalReach) * 1.5;
-                level[index] = (float) Math.max(eased, river[receiver] ? level[receiver] : 0.0);
+                level[index] = (float) Math.max(eased, !cut && river[receiver] ? level[receiver] : 0.0);
             }
 
             // A line that runs under a lake lies at the lake's level. One that crosses its shore comes down with
@@ -431,10 +444,12 @@ public final class RiverNetwork {
                 // The shoreline is where the ground between two nodes crosses the rim. Where that is on this
                 // node's side of halfway, its water is at the lake's level before it gets there. A lake's cells
                 // all drain to its outlet, so a flooded receiver is under this same lake.
-                if (flooded(map, receiver) && map.height[receiver] - lakeLevel(under) - lakeRim(under) < -above) {
+                if (!cut && flooded(map, receiver) && map.height[receiver] - lakeLevel(under) - lakeRim(under) < -above) {
                     level[index] = lakeLevel(under);
                 }
             }
+
+            if (cut && (edge || map.isLand(receiver))) continue;
 
             final boolean thread = halfWidth[index] > 0f && map.discharge[index] < wet;
             final boolean flowing = halfWidth[index] >= MIN_WET_HALF_WIDTH && !thread;
@@ -484,11 +499,11 @@ public final class RiverNetwork {
             final boolean fen = temperature >= FEN_TEMPERATURE && map.moisture[index] >= FEN_MOISTURE
                     && Terrain.marshTract(map.seed, px[index], pz[index]) >= FEN_TRACT;
             final boolean swamp = !thread && (humid || fen)
-                    && Noise.hash01(map.seed + 183, index % size, index / size) < SWAMP_SHARE;
+                    && Noise.hash01(map.seed + 183, map.baseI + index % size, map.baseJ + index / size) < SWAMP_SHARE;
             if (!wide && !thread && !swamp) continue;
 
             final double chance = swamp ? (humid ? SWAMP_CHANCE : FEN_CHANCE) : wide ? LAKE_CHANCE : TARN_CHANCE;
-            if (Noise.hash01(map.seed + 181, index % size, index / size) < chance) {
+            if (Noise.hash01(map.seed + 181, map.baseI + index % size, map.baseJ + index / size) < chance) {
                 dig(map, index, receiver, level[index], !wide && !swamp, swamp, px[index], pz[index], found);
             }
         }
@@ -514,6 +529,8 @@ public final class RiverNetwork {
         }
 
         this.waterDistance = waterDistance(map, halfWidth);
+        this.debug = new float[][] {level, halfWidth, fall, exit};
+        this.debugLake = lake;
 
         // 3. Upstream river neighbours of each node.
         final int[] donorStart = new int[nodes + 1];
@@ -684,6 +701,8 @@ public final class RiverNetwork {
 
         // 5. Spatial index: each bucket lists the pieces whose influence can reach it.
         this.half = settings.halfSize();
+        this.originX = settings.originX;
+        this.originZ = settings.originZ;
         this.buckets = (settings.worldSize >> BUCKET_SHIFT) + 1;
         this.bucketStart = new int[buckets * buckets + 1];
         index(null, null);
@@ -701,6 +720,9 @@ public final class RiverNetwork {
      * has that one way out; the ground just above it becomes its shore. Nothing is dug where the lake would
      * stand beside the sea, another lake or ground more than a block below its water.
      */
+    /** How far from its outlet, in map cells, the catchment of a lake may run in an endless world. */
+    private static final int LAKE_REACH = 24;
+
     private void dig(final MacroMap map, final int outlet, final int receiver, final float level, final boolean tarn,
                      final boolean swamp, final float x, final float z, final int[] found) {
         // An outlet cut well down into its ground would leave the lake in a pit.
@@ -728,7 +750,11 @@ public final class RiverNetwork {
                 final int near = nj * size + ni;
                 if (map.receiver[near] != cell || !map.isLand(near) || map.height[near] >= limit) continue;
 
-                if (cells == found.length || map.volcanic[near] > 0f) {
+                // In an endless world a catchment that runs far from its outlet has no lake, so that every window
+                // holding the outlet comes to the same answer however much of the catchment it holds.
+                final boolean far = map.settings.gradeCells > 0 && Math.max(Math.abs(ni - outlet % size),
+                        Math.abs(nj - outlet / size)) > LAKE_REACH;
+                if (cells == found.length || far || map.volcanic[near] > 0f) {
                     sound = false;
                     break;
                 }
@@ -739,7 +765,7 @@ public final class RiverNetwork {
         }
 
         // 2. The rim that puts the wanted number of cells under water.
-        final double size01 = Noise.hash01(seed + 182, outlet % size, outlet / size);
+        final double size01 = Noise.hash01(seed + 182, map.baseI + outlet % size, map.baseJ + outlet / size);
         final int lakeCells = swamp ? (int) (150.0 * Math.pow(4.0, size01)) : (int) (30.0 * Math.pow(9.0, size01));
         final int wanted = tarn ? 3 + (int) (size01 * 6.0) : lakeCells;
         final float[] rise = new float[cells];
@@ -1027,10 +1053,10 @@ public final class RiverNetwork {
         for (int s = 0; s < count; s++) {
             final double widest = Math.max(width0[s], width1[s]);
             final double reach = widest + valleyReach(widest) + wall[s] + 1.0;
-            final int minX = bucket(Math.min(x0[s], x1[s]) - reach);
-            final int maxX = bucket(Math.max(x0[s], x1[s]) + reach);
-            final int minZ = bucket(Math.min(z0[s], z1[s]) - reach);
-            final int maxZ = bucket(Math.max(z0[s], z1[s]) + reach);
+            final int minX = bucket(Math.min(x0[s], x1[s]) - reach - originX);
+            final int maxX = bucket(Math.max(x0[s], x1[s]) + reach - originX);
+            final int minZ = bucket(Math.min(z0[s], z1[s]) - reach - originZ);
+            final int maxZ = bucket(Math.max(z0[s], z1[s]) + reach - originZ);
 
             for (int bz = minZ; bz <= maxZ; bz++) {
                 for (int bx = minX; bx <= maxX; bx++) {
@@ -1259,9 +1285,9 @@ public final class RiverNetwork {
         out.gradient = 0.0;
         out.candidates = 0;
 
-        if (x < -half || z < -half || x >= half || z >= half) return;
+        if (x - originX < -half || z - originZ < -half || x - originX >= half || z - originZ >= half) return;
 
-        final int bucket = bucket(z) * buckets + bucket(x);
+        final int bucket = bucket(z - originZ) * buckets + bucket(x - originX);
         double nearest = Double.MAX_VALUE;
         double nearFall = 0.0;
         double nearestBank = Double.MAX_VALUE;
