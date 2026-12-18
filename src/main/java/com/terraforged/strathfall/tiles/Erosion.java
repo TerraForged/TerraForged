@@ -21,8 +21,8 @@ import java.util.stream.IntStream;
  * <p>Prototype: volcanoes, lava shelves, glacial troughs and the sculpted sea floor are left out.
  */
 public final class Erosion {
-    private static final int[] DX = {1, 1, 0, -1, -1, -1, 0, 1};
-    private static final int[] DZ = {0, 1, 1, 1, 0, -1, -1, -1};
+    static final int[] DX = {1, 1, 0, -1, -1, -1, 0, 1};
+    static final int[] DZ = {0, 1, 1, 1, 0, -1, -1, -1};
     private static final double DIAGONAL = Math.sqrt(2.0);
 
     private static final double AREA_EXPONENT = 0.45;

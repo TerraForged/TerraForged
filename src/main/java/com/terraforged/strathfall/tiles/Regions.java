@@ -25,7 +25,7 @@ public final class Regions {
     /** Rivers are graded within squares of this many cells; the margin is two of them. */
     public static final int GRADE = 32;
 
-    private static final int PATCHES = 64;
+    private static final int PATCHES = 200;
     private static final int TILES = 6;
     private static final int SEAMS = 24;
 
@@ -36,6 +36,8 @@ public final class Regions {
     public final int blocks;
 
     private final Map<Long, Tiles.Piece> patches = lru(PATCHES);
+    private final Map<Long, float[]> waters = lru(PATCHES);
+    private final Map<Long, float[]> firstWaters = lru(PATCHES);
     private final Map<Long, Tiles.Coarse> coarse = lru(TILES);
     private final Map<Long, Tiles.Tile> joinable = lru(TILES);
     private final Map<String, Tiles.Piece> seams = lru(SEAMS);
@@ -99,6 +101,42 @@ public final class Regions {
         return tile;
     }
 
+    private Tiles.Piece patch(final int px, final int pz) {
+        Tiles.Piece piece = patches.get(key(px, pz));
+        if (piece == null) {
+            piece = tiles.patch(world, px, pz);
+            patches.put(key(px, pz), piece);
+        }
+
+        return piece;
+    }
+
+    /**
+     * A patch's water, with what its neighbours send it: see {@link Tiles#water}. It is worked out twice over.
+     * The first time each neighbour sends what it counted on its own; the second time, what it counted the first
+     * time, so that a river which crosses a corner of one patch on its way to the next is not lost there.
+     */
+    private float[] water(final int px, final int pz) {
+        return water(px, pz, true);
+    }
+
+    private float[] water(final int px, final int pz, final boolean second) {
+        final Map<Long, float[]> cache = second ? waters : firstWaters;
+        float[] water = cache.get(key(px, pz));
+        if (water == null) {
+            final Tiles.Piece[] around = new Tiles.Piece[9];
+            final float[][] sent = new float[9][];
+            for (int k = 0; k < 9; k++) {
+                around[k] = patch(px + k % 3 - 1, pz + k / 3 - 1);
+                sent[k] = k == 4 ? null : second ? water(px + k % 3 - 1, pz + k / 3 - 1, false) : around[k].discharge;
+            }
+            water = tiles.water(around, sent);
+            cache.put(key(px, pz), water);
+        }
+
+        return water;
+    }
+
     /** The window number that holds a block along one axis. */
     public int windowOf(final int block) {
         return Math.floorDiv(block, blocks);
@@ -146,11 +184,8 @@ public final class Regions {
         final int size = tiles.patch;
         for (int pz = Math.floorDiv(j0, size); pz <= Math.floorDiv(j0 + n - 1, size); pz++) {
             for (int px = Math.floorDiv(i0, size); px <= Math.floorDiv(i0 + n - 1, size); px++) {
-                Tiles.Piece piece = patches.get(key(px, pz));
-                if (piece == null) {
-                    piece = tiles.patch(world, px, pz);
-                    patches.put(key(px, pz), piece);
-                }
+                final Tiles.Piece piece = patch(px, pz);
+                final float[] water = water(px, pz);
 
                 final Grid grid = piece.grid;
                 for (int j = 0; j < grid.nz; j++) {
@@ -170,7 +205,7 @@ public final class Regions {
                         hills[to] = grid.hills[from];
                         downs[to] = grid.downs[from];
                         rain[to] = piece.rain[from];
-                        discharge[to] = piece.discharge[from];
+                        discharge[to] = water[from];
                         moisture[to] = piece.moisture[from];
                         glacial[to] = piece.glacial[from];
 
@@ -179,6 +214,10 @@ public final class Regions {
                         if (down >= 0) {
                             final int dx = grid.i0 + down % grid.nx - i0;
                             final int dz = grid.j0 + down / grid.nx - j0;
+                            receiver[to] = dx >= 0 && dz >= 0 && dx < n && dz < n ? dz * n + dx : MacroMap.OUTLET;
+                        } else if (piece.outI[from] != Tiles.NOWHERE) {
+                            final int dx = piece.outI[from] - i0;
+                            final int dz = piece.outJ[from] - j0;
                             receiver[to] = dx >= 0 && dz >= 0 && dx < n && dz < n ? dz * n + dx : MacroMap.OUTLET;
                         }
                     }

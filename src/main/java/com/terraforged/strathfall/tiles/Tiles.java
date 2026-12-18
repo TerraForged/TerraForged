@@ -676,6 +676,37 @@ public final class Tiles {
 
         final Piece piece = new Piece(grid, rain, Erosion.discharge(grid, rain));
         piece.moisture = moisture;
+
+        // Where each ring node with no way down inside sends its water: the steepest way down to the frozen
+        // ground just beyond the ring, unless that is the sea.
+        piece.outI = new int[n * n];
+        piece.outJ = new int[n * n];
+        Arrays.fill(piece.outI, NOWHERE);
+        for (int j = 0; j < n; j++) {
+            for (int i = 0; i < n; i++) {
+                final int index = j * n + i;
+                if ((i > 0 && j > 0 && i < n - 1 && j < n - 1) || grid.ocean[index] || grid.rcv[index] >= 0) continue;
+
+                final int bias = Noise.hash(erosion.seed + 311, i0 + i, j0 + j);
+                double bestSlope = 0.0;
+                for (int k = 0; k < 8; k++) {
+                    final int ni = i + Erosion.DX[k];
+                    final int nj = j + Erosion.DZ[k];
+                    if (ni >= 0 && nj >= 0 && ni < n && nj < n) continue;
+
+                    final float beyond = frame[(nj + 1) * wide + ni + 1];
+                    final double drop = grid.h[index] - Math.max(0f, beyond);
+                    final double weight = 0.8 + 0.4 * ((bias >>> (k * 4)) & 15) / 15.0;
+                    final double slope = drop * weight / ((k & 1) == 0 ? 1.0 : Math.sqrt(2.0));
+                    if (slope > bestSlope) {
+                        bestSlope = slope;
+                        piece.outI[index] = beyond < 0f ? NOWHERE : i0 + ni;
+                        piece.outJ[index] = j0 + nj;
+                    }
+                }
+            }
+        }
+
         piece.glacial = new float[grid.h.length];
         for (int j = 0; j < grid.nz; j++) {
             for (int i = 0; i < grid.nx; i++) {
@@ -712,6 +743,12 @@ public final class Tiles {
         public float[] raw;
         /** For a seam made at level 1: its ground in blocks, every node with a way down. */
         public Grid floor;
+        /**
+         * For a patch: where the water of each ring node that has no way down inside the patch goes, as the column
+         * and row of a node of a neighbouring patch in the whole lattice; {@link #NOWHERE} for every other node.
+         */
+        public int[] outI;
+        public int[] outJ;
 
         boolean holds(final int gi, final int gj) {
             return gi >= grid.i0 && gj >= grid.j0 && gi < grid.i0 + grid.nx && gj < grid.j0 + grid.nz;
@@ -726,6 +763,46 @@ public final class Tiles {
             this.rain = rain;
             this.discharge = discharge;
         }
+    }
+
+    public static final int NOWHERE = Integer.MIN_VALUE;
+
+    /**
+     * The water of a patch as it truly arrives. A patch on its own counts the water its level 1 says comes in,
+     * where that level says it comes in; but the finer ground of the patch upstream may bring its river to the
+     * border somewhere else, and the river then stopped dead at the border. Here the patch takes instead what
+     * each of its eight neighbours sends over, where they send it: {@code around} holds them row by row, the
+     * patch itself in the middle, and {@code sent} the water of each as far as it is known.
+     */
+    public float[] water(final Piece[] around, final float[][] sent) {
+        final Piece piece = around[4];
+        final Grid grid = piece.grid;
+        final float[] water = new float[grid.h.length];
+        final float cellArea = (float) (grid.dx * grid.dx);
+        for (int index = 0; index < water.length; index++) {
+            water[index] = grid.ocean[index] ? 0f : cellArea * (0.06f + piece.rain[index]);
+        }
+
+        for (int k = 0; k < 9; k++) {
+            if (k == 4) continue;
+
+            final Piece other = around[k];
+            for (int index = 0; index < other.outI.length; index++) {
+                if (other.outI[index] == NOWHERE || !piece.holds(other.outI[index], other.outJ[index])) continue;
+
+                water[piece.index(other.outI[index], other.outJ[index])] += sent[k][index];
+            }
+        }
+
+        for (int s = grid.stack.length - 1; s >= 0; s--) {
+            final int index = grid.stack[s];
+            final int receiver = grid.rcv[index];
+            if (receiver >= 0) {
+                water[receiver] += water[index];
+            }
+        }
+
+        return water;
     }
 
     /** Half the width of a seam in cells: the ground this far either side of a border is simulated again. */

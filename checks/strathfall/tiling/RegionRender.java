@@ -49,6 +49,29 @@ public final class RegionRender {
         System.out.printf("%d windows of %d blocks: ground %d ms each (tiles, seams and patches included), rivers and terrain %d ms each%n",
                 across * across, regions.blocks, mapTime / 1_000_000 / (across * across), worldTime / 1_000_000 / (across * across));
 
+        // Rivers that lose their water from one node to the next: more than half of it gone, on land.
+        int links = 0;
+        int broken = 0;
+        for (final World world : worlds) {
+            final var map = world.map;
+            for (int index = 0; index < map.receiver.length; index++) {
+                final int receiver = map.receiver[index];
+                final int i = index % map.size;
+                final int j = index / map.size;
+                final boolean core = i >= Regions.MARGIN && j >= Regions.MARGIN && i < map.size - Regions.MARGIN && j < map.size - Regions.MARGIN;
+                if (!core || receiver < 0 || !map.isLand(index) || !map.isLand(receiver) || map.discharge[index] < 60000f) continue;
+
+                links++;
+                if (map.discharge[receiver] < map.discharge[index] * 0.5f) {
+                    broken++;
+                    if (Boolean.getBoolean("where")) {
+                        System.out.printf("  water lost at %.0f, %.0f: %.0f to %.0f%n", map.positionX(i), map.positionZ(j), map.discharge[index], map.discharge[receiver]);
+                    }
+                }
+            }
+        }
+        System.out.printf("river links (over 60,000 of water) %d, losing more than half their water %d%n", links, broken);
+
         // -Dcrop=centreX,centreZ,span paints only that square of the windows, in blocks.
         final String crop = System.getProperty("crop");
         final int ox = wx0 * regions.blocks;
