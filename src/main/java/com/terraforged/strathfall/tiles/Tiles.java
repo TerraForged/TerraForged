@@ -57,6 +57,8 @@ public final class Tiles {
         /** The window's heights as simulated, before they were turned into blocks, and the level above them. */
         public float[] raw;
         public Grid parent;
+        /** For a tile simulated to level 1 only: its ground in blocks, every node with a way down. */
+        public Grid floor;
         public long millis;
 
         Tile(final int tx, final int tz, final int size, final int margin, final Grid grid, final float[] rain,
@@ -114,11 +116,16 @@ public final class Tiles {
      * the level above. The coarsest has nothing above it and lets its water out at its edge as if to sea.
      */
     public Raw nested(final int tx, final int tz, final double tableTop) {
+        return nested(tx, tz, tableTop, 0);
+    }
+
+    /** As above, stopping at the level {@code finest}. */
+    public Raw nested(final int tx, final int tz, final double tableTop, final int finest) {
         final Raw raw = new Raw(tx, tz);
         Grid parent = null;
         Object lattice = null;
 
-        for (int level = TOP; level >= 0; level--) {
+        for (int level = TOP; level >= finest; level--) {
             final int cells = size >> level;
             final int margin = margin(level);
             final long start = System.nanoTime();
@@ -241,6 +248,222 @@ public final class Tiles {
         return tile;
     }
 
+    /** Cells across a patch of the finest level. */
+    public int patch = 128;
+
+    /** A tile simulated down to the level above the finest only, for {@link #patch} to finish piece by piece. */
+    public static final class Coarse {
+        public final int tx;
+        public final int tz;
+        /** The tile's window at level 1, in simulation units. */
+        public Grid grid;
+        /** Raw rain on the window at level 2. */
+        public Grid rainGrid;
+        public float[] wet;
+        /** The window in blocks, every node with a way down. */
+        public Grid floor;
+        public long millis;
+
+        Coarse(final int tx, final int tz) {
+            this.tx = tx;
+            this.tz = tz;
+        }
+    }
+
+    public Coarse coarse(final int tx, final int tz) {
+        final long start = System.nanoTime();
+        final Raw raw = nested(tx, tz, calibration.summit * erosion.tableShare(), 1);
+        final Coarse coarse = new Coarse(tx, tz);
+        coarse.grid = raw.levels[1];
+        coarse.floor = erosion.floor(coarse.grid, calibration.highest, calibration.summit);
+        coarse.rainGrid = raw.levels[2];
+        coarse.wet = erosion.precipitation(raw.levels[2], blocks(raw.levels[2], calibration));
+        coarse.millis = (System.nanoTime() - start) / 1_000_000;
+
+        return coarse;
+    }
+
+    /**
+     * One patch of a tile's finest level, made when it is wanted: {@link #patch} cells square, with no margin.
+     * It starts from the tile's level 1 and its ring is pinned to it, so neighbouring patches, which pin their
+     * rings to the same ground, meet exactly without either needing the other.
+     */
+    public Piece patch(final Coarse coarse, final int px, final int pz) {
+        return patch(coarse.grid, coarse.floor, coarse, px, pz);
+    }
+
+    /** The ground at level 1 of a whole world: tiles simulated that far, and the seams made between them. */
+    public interface World {
+        Coarse coarse(int tx, int tz);
+
+        Piece west(int tx, int tz);
+
+        Piece north(int tx, int tz);
+
+        Piece corner(int bx, int bz);
+    }
+
+    /** A tile simulated to level 1, in the form seams are made from. */
+    public Tile joinable(final Coarse coarse) {
+        final Tile tile = new Tile(coarse.tx, coarse.tz, size >> 1, margin(1), coarse.grid, null, null);
+        tile.raw = coarse.grid.h;
+        tile.floor = coarse.floor;
+
+        return tile;
+    }
+
+    /**
+     * A patch of the finest level anywhere in a world, over tile or seam. The level 1 ground under it and three
+     * cells round it is gathered from whichever tile or seam holds each cell, so a patch well inside a tile needs
+     * that tile alone, and one near a border needs the tiles across it too.
+     */
+    public Piece patch(final World world, final int px, final int pz) {
+        final int unit = size >> 1;
+        final int band = seam >> 1;
+        final int cells = patch >> 1;
+        final int i0 = px * cells - 3;
+        final int j0 = pz * cells - 3;
+        final int n = cells + 6;
+        final Grid parent = new Grid(1, i0, j0, n, n, erosion.cell(1));
+        final Grid floor = new Grid(1, i0, j0, n, n, erosion.cell(1));
+        final Coarse home = world.coarse(Math.floorDiv(px * patch, size), Math.floorDiv(pz * patch, size));
+
+        for (int j = 0; j < n; j++) {
+            for (int i = 0; i < n; i++) {
+                final int gi = i0 + i;
+                final int gj = j0 + j;
+                final int bx = Math.floorDiv(gi + unit / 2, unit);
+                final int bz = Math.floorDiv(gj + unit / 2, unit);
+                final boolean nearX = gi - bx * unit >= -band && gi - bx * unit < band;
+                final boolean nearZ = gj - bz * unit >= -band && gj - bz * unit < band;
+                final Grid from;
+                final Grid under;
+                if (nearX || nearZ) {
+                    final Piece piece = nearX && nearZ ? world.corner(bx, bz)
+                            : nearX ? world.west(bx, Math.floorDiv(gj, unit))
+                            : world.north(Math.floorDiv(gi, unit), bz);
+                    from = piece.grid;
+                    under = piece.floor;
+                } else {
+                    final Coarse tile = world.coarse(Math.floorDiv(gi, unit), Math.floorDiv(gj, unit));
+                    from = tile.grid;
+                    under = tile.floor;
+                }
+
+                final int at = (gj - from.j0) * from.nx + gi - from.i0;
+                final int index = j * n + i;
+                parent.h[index] = from.h[at];
+                parent.ocean[index] = from.ocean[at];
+                parent.coast[index] = from.coast[at];
+                parent.area[index] = from.area[at];
+                parent.rcv[index] = local(from, from.rcv[at], parent);
+                floor.h[index] = under.h[at];
+                floor.ocean[index] = under.ocean[at];
+                floor.rcv[index] = local(under, under.rcv[at], floor);
+            }
+        }
+
+        // Where tile and seam meet, a tile's own drainage may point at ground the seam has since changed, so the
+        // floor is routed again as gathered. Three cells of margin make that the same for every patch that reads
+        // a cell: a ring node looks one cell out, that cell's donors lie two out, and their routing needs three.
+        erosion.route(floor);
+
+        return patch(parent, floor, home, px, pz);
+    }
+
+    /** A receiver of one window as an index into another, or the outlet mark if it lies beyond that one. */
+    private static int local(final Grid from, final int receiver, final Grid to) {
+        if (receiver < 0) return Erosion.OUTLET;
+
+        final int i = receiver % from.nx + from.i0 - to.i0;
+        final int j = receiver / from.nx + from.j0 - to.j0;
+
+        return to.holds(i, j) ? j * to.nx + i : Erosion.OUTLET;
+    }
+
+    private Piece patch(final Grid parentGrid, final Grid parentFloor, final Coarse coarse, final int px, final int pz) {
+        final Calibration cal = calibration;
+        final int n = patch;
+        final int i0 = px * n;
+        final int j0 = pz * n;
+        final Object lattice = erosion.lattice(new Grid(0, i0, j0, n, n, erosion.cell(0)));
+        final Grid grid = erosion.create(0, i0, j0, n, n, parentGrid, false, lattice, true);
+
+        // The ring, one node wide, and the ring nodes of the neighbouring patches just beyond it, as they will
+        // be when finished. Each of this patch's ring nodes is then one of three things. If a neighbour's node or
+        // the sea beside it is lower, water leaves by it. If only a node of its own ring is lower, it drains
+        // along the ring. Otherwise its water has to go inside, and a way is cut for it there.
+        final int wide = n + 2;
+        final float[] frame = new float[wide * wide];
+        for (int j = -1; j <= n; j++) {
+            for (int i = -1; i <= n; i++) {
+                if (i > 0 && j > 0 && i < n - 1 && j < n - 1) continue;
+
+                frame[(j + 1) * wide + i + 1] = erosion.frozen(parentFloor, lattice, i0 + i, j0 + j);
+            }
+        }
+
+        grid.entry = new boolean[n * n];
+        grid.exit = new boolean[n * n];
+        for (int j = 0; j < n; j++) {
+            for (int i = 0; i < n; i++) {
+                final int index = j * n + i;
+                if (!grid.pin[index]) continue;
+
+                final float h = frame[(j + 1) * wide + i + 1];
+                boolean leaves = false;
+                boolean along = false;
+                for (int dj = -1; dj <= 1; dj++) {
+                    for (int di = -1; di <= 1; di++) {
+                        final int ni = i + di;
+                        final int nj = j + dj;
+                        final boolean beyond = ni < 0 || nj < 0 || ni >= n || nj >= n;
+                        final boolean ring = beyond || ni == 0 || nj == 0 || ni == n - 1 || nj == n - 1;
+                        if (!ring || (di == 0 && dj == 0)) continue;
+
+                        final float other = Math.max(0f, frame[(nj + 1) * wide + ni + 1]);
+                        if (other < h) {
+                            leaves |= beyond || frame[(nj + 1) * wide + ni + 1] < 0f;
+                            along = true;
+                        }
+                    }
+                }
+
+                grid.exit[index] = leaves;
+                grid.entry[index] = !leaves && !along;
+            }
+        }
+
+        erosion.simulate(grid, iterations[0], dt[0], cal.summit * erosion.tableShare());
+        final float[] simulated = grid.h.clone();
+        for (int j = 0; j < n; j++) {
+            for (int i = 0; i < n; i++) {
+                final int index = j * n + i;
+                grid.h[index] = grid.ocean[index] ? 0f
+                        : grid.pin[index] ? frame[(j + 1) * wide + i + 1]
+                        : (float) erosion.blocks(grid.h[index], grid.coast[index], grid.table[index], cal.highest, cal.summit);
+            }
+        }
+
+        Erosion.limitSlopes(grid);
+        final int stranded = erosion.settle(grid);
+
+        final float[] rain = new float[grid.h.length];
+        for (int j = 0; j < grid.nz; j++) {
+            for (int i = 0; i < grid.nx; i++) {
+                final double fallen = coarse.rainGrid.sample(coarse.wet, (grid.i0 + i + 0.5) * 0.25 - 0.5,
+                        (grid.j0 + j + 0.5) * 0.25 - 0.5);
+                rain[j * grid.nx + i] = (float) erosion.ranked(cal.rank(fallen));
+            }
+        }
+
+        final Piece piece = new Piece(grid, rain, Erosion.discharge(grid, rain));
+        piece.stranded = stranded;
+        piece.raw = simulated;
+
+        return piece;
+    }
+
     /** Where tiles come from when a seam needs them. */
     public interface Source {
         Tile tile(int tx, int tz);
@@ -255,6 +478,8 @@ public final class Tiles {
         public int stranded;
         /** The seam's heights as simulated, before they were turned into blocks. */
         public float[] raw;
+        /** For a seam made at level 1: its ground in blocks, every node with a way down. */
+        public Grid floor;
 
         boolean holds(final int gi, final int gj) {
             return gi >= grid.i0 && gj >= grid.j0 && gi < grid.i0 + grid.nx && gj < grid.j0 + grid.nz;
@@ -283,11 +508,25 @@ public final class Tiles {
      * the one tile the cell lies in. Across a seam it passes evenly from the tile on one side to the tile on the
      * other, and the outermost nodes of the seam are wholly one tile's.
      */
+    /**
+     * The level seams are made at. At 0 they join finished tiles. At 1 they join tiles simulated only that far,
+     * in simulation units, and the finest level is then made in patches over tiles and seams alike.
+     */
+    public int seamLevel;
+
+    private int unit() {
+        return size >> seamLevel;
+    }
+
+    private int band() {
+        return seam >> seamLevel;
+    }
+
     private float blend(final Source source, final int i, final int j, final Field field) {
-        final int bx = Math.floorDiv(i + size / 2, size);
-        final int bz = Math.floorDiv(j + size / 2, size);
-        final double sx = share(i - bx * size);
-        final double sz = share(j - bz * size);
+        final int bx = Math.floorDiv(i + unit() / 2, unit());
+        final int bz = Math.floorDiv(j + unit() / 2, unit());
+        final double sx = share(i - bx * unit());
+        final double sz = share(j - bz * unit());
         double sum = 0.0;
 
         for (int corner = 0; corner < 4; corner++) {
@@ -303,14 +542,14 @@ public final class Tiles {
 
     /** Share of the tile beyond a border in the blend at a cell this many cells past it. */
     private double share(final int past) {
-        final double t = (past + 0.5 + seam - Erosion.RING) / (2.0 * (seam - Erosion.RING));
+        final double t = (past + 0.5 + band() - Erosion.RING) / (2.0 * (band() - Erosion.RING));
 
         return Math.max(0.0, Math.min(1.0, t));
     }
 
     /** The tile that has most say at a cell. */
     private Tile owner(final Source source, final int i, final int j) {
-        return source.tile(Math.floorDiv(i, size), Math.floorDiv(j, size));
+        return source.tile(Math.floorDiv(i, unit()), Math.floorDiv(j, unit()));
     }
 
     /**
@@ -319,8 +558,8 @@ public final class Tiles {
      * corner and the northern seams of the tiles left and right of it, in any order.
      */
     public Piece corner(final Source source, final int bx, final int bz, final Piece... seams) {
-        return piece(source, bx * size - seam - Erosion.RING, bz * size - seam - Erosion.RING,
-                (seam + Erosion.RING) * 2, (seam + Erosion.RING) * 2, true, true, seams);
+        return piece(source, bx * unit() - band() - Erosion.RING, bz * unit() - band() - Erosion.RING,
+                (band() + Erosion.RING) * 2, (band() + Erosion.RING) * 2, true, true, seams);
     }
 
     /**
@@ -328,12 +567,12 @@ public final class Tiles {
      * are pinned to the two tiles; its ends are left free, and the corners are fitted to them afterwards.
      */
     public Piece west(final Source source, final int tx, final int tz) {
-        return piece(source, tx * size - seam, tz * size + seam, seam * 2, size - seam * 2, true, false);
+        return piece(source, tx * unit() - band(), tz * unit() + band(), band() * 2, unit() - band() * 2, true, false);
     }
 
     /** The seam along the northern border of tile {@code tx, tz}. */
     public Piece north(final Source source, final int tx, final int tz) {
-        return piece(source, tx * size + seam, tz * size - seam, size - seam * 2, seam * 2, false, true);
+        return piece(source, tx * unit() + band(), tz * unit() - band(), unit() - band() * 2, band() * 2, false, true);
     }
 
     /** Iterations of the finest level run over a seam to settle the two tiles' ground into one. */
@@ -348,13 +587,15 @@ public final class Tiles {
     private Piece piece(final Source source, final int i0, final int j0, final int nx, final int nz,
                         final boolean pinX, final boolean pinZ, final Piece... seams) {
         final Calibration cal = calibration;
-        final Grid grid = new Grid(0, i0, j0, nx, nz, erosion.cell(0));
+        final boolean coarse = seamLevel > 0;
+        final Grid grid = new Grid(seamLevel, i0, j0, nx, nz, erosion.cell(seamLevel));
         final float[] area = new float[nx * nz];
         final float[] blocks = new float[nx * nz];
         final float[] rain = new float[nx * nz];
         final float[] water = new float[nx * nz];
         final boolean[] entry = new boolean[nx * nz];
         final boolean[] laid = new boolean[nx * nz];
+        final Piece[] lies = new Piece[nx * nz];
 
         for (int j = 0; j < nz; j++) {
             for (int i = 0; i < nx; i++) {
@@ -364,7 +605,9 @@ public final class Tiles {
                 final Tile owner = owner(source, gi, gj);
                 grid.ocean[index] = owner.grid.ocean[(gj - owner.grid.j0) * owner.grid.nx + gi - owner.grid.i0];
                 grid.coast[index] = blend(source, gi, gj, (tile, at) -> tile.grid.coast[at]);
-                rain[index] = blend(source, gi, gj, (tile, at) -> tile.rain[at]);
+                if (!coarse) {
+                    rain[index] = blend(source, gi, gj, (tile, at) -> tile.rain[at]);
+                }
             }
         }
 
@@ -392,12 +635,13 @@ public final class Tiles {
                         }
                     }
 
+                    lies[index] = made;
                     if (made != null) {
                         final int at = made.index(gi, gj);
                         grid.h[index] = made.raw[at];
                         area[index] = made.grid.area[at];
                         blocks[index] = made.grid.h[at];
-                        water[index] = made.discharge[at];
+                        water[index] = coarse ? 0f : made.discharge[at];
                         // Its water has a way down within that seam, unless the seam had it leave by this node.
                         laid[index] = made.grid.rcv[at] >= 0;
                         continue;
@@ -405,57 +649,59 @@ public final class Tiles {
 
                     area[index] = blend(source, gi, gj, (tile, at) -> tile.grid.area[at]);
                     blocks[index] = blend(source, gi, gj, (tile, at) -> tile.grid.h[at]);
-                    water[index] = blend(source, gi, gj, (tile, at) -> tile.discharge[at]);
+                    if (!coarse) {
+                        water[index] = blend(source, gi, gj, (tile, at) -> tile.discharge[at]);
+                    }
 
                 }
             }
         }
 
-        // Each ring node is followed down the drainage of the tile it belongs to. If that leads into the seam's
-        // inside, water comes in there: by this node if it is the last before the inside, by one below it
-        // otherwise. If it leads away from the seam, or to the sea, water can leave by this node.
         final boolean[] exit = new boolean[nx * nz];
-        for (int j = 0; j < nz; j++) {
-            for (int i = 0; i < nx; i++) {
-                final int index = j * nx + i;
-                if (!grid.pin[index]) continue;
-
-                if (laid[index]) {
-                    exit[index] = true;
-                    continue;
-                }
-
-                final Grid own = owner(source, i0 + i, j0 + j).grid;
-                int at = (j0 + j - own.j0) * own.nx + i0 + i - own.i0;
-                for (int step = 0; step < 256; step++) {
-                    final int receiver = own.rcv[at];
-                    if (receiver < 0 || own.ocean[receiver]) {
-                        exit[index] = true;
-                        break;
-                    }
-
-                    final int ri = receiver % own.nx + own.i0 - i0;
-                    final int rj = receiver / own.nx + own.j0 - j0;
-                    if (ri < 0 || rj < 0 || ri >= nx || rj >= nz) {
-                        exit[index] = true;
-                        break;
-                    }
-
-                    if (!grid.pin[rj * nx + ri]) {
-                        entry[index] = step == 0 && !grid.ocean[rj * nx + ri];
-                        break;
-                    }
-
-                    at = receiver;
-                }
-            }
-        }
+        ways(grid, source, laid, exit, entry, false);
 
         grid.exit = exit;
         grid.given = area;
         grid.entry = entry;
-        erosion.simulate(grid, heal, dt[0], cal.summit * erosion.tableShare());
+        erosion.simulate(grid, heal, dt[seamLevel], cal.summit * erosion.tableShare());
         final float[] simulated = grid.h.clone();
+        if (coarse) {
+            // Left in simulation units: the patches made over it turn their own ground into blocks.
+            final Piece piece = new Piece(grid, null, null);
+            piece.stranded = erosion.settle(grid);
+            piece.raw = grid.h;
+
+            // The same ground in blocks, pinned to the tiles' own and given ways down in the same manner.
+            final Grid floor = new Grid(seamLevel, i0, j0, nx, nz, erosion.cell(seamLevel));
+            final boolean[] set = new boolean[nx * nz];
+            floor.entry = new boolean[nx * nz];
+            floor.exit = new boolean[nx * nz];
+            for (int j = 0; j < nz; j++) {
+                for (int i = 0; i < nx; i++) {
+                    final int index = j * nx + i;
+                    floor.ocean[index] = grid.ocean[index];
+                    floor.pin[index] = grid.pin[index];
+                    if (grid.ocean[index]) continue;
+
+                    if (!grid.pin[index]) {
+                        floor.h[index] = (float) erosion.blocks(grid.h[index], grid.coast[index], grid.table[index],
+                                cal.highest, cal.summit);
+                    } else if (lies[index] != null) {
+                        final int at = lies[index].index(i0 + i, j0 + j);
+                        floor.h[index] = lies[index].floor.h[at];
+                        set[index] = lies[index].floor.rcv[at] >= 0;
+                    } else {
+                        floor.h[index] = blend(source, i0 + i, j0 + j, (tile, at) -> tile.floor.h[at]);
+                    }
+                }
+            }
+
+            ways(floor, source, set, floor.exit, floor.entry, true);
+            piece.stranded += erosion.settle(floor);
+            piece.floor = floor;
+
+            return piece;
+        }
 
         for (int index = 0; index < grid.h.length; index++) {
             grid.h[index] = grid.ocean[index] ? 0f
@@ -471,5 +717,53 @@ public final class Tiles {
         piece.raw = simulated;
 
         return piece;
+    }
+
+    /**
+     * Follows each ring node of a seam down the drainage of the tile it belongs to. If that leads into the
+     * seam's inside, water comes in there: by this node if it is the last before the inside, by one below it
+     * otherwise. If it leads away from the seam, or to the sea, water can leave by this node, as it can by a node
+     * that lies on a seam already made and has its way down there.
+     */
+    private void ways(final Grid grid, final Source source, final boolean[] laid, final boolean[] exit,
+                      final boolean[] entry, final boolean floor) {
+        final int nx = grid.nx;
+        final int nz = grid.nz;
+        for (int j = 0; j < nz; j++) {
+            for (int i = 0; i < nx; i++) {
+                final int index = j * nx + i;
+                if (!grid.pin[index]) continue;
+
+                if (laid[index]) {
+                    exit[index] = true;
+                    continue;
+                }
+
+                final Tile owner = owner(source, grid.i0 + i, grid.j0 + j);
+                final Grid own = floor ? owner.floor : owner.grid;
+                int at = (grid.j0 + j - own.j0) * own.nx + grid.i0 + i - own.i0;
+                for (int step = 0; step < 256; step++) {
+                    final int receiver = own.rcv[at];
+                    if (receiver < 0 || own.ocean[receiver]) {
+                        exit[index] = true;
+                        break;
+                    }
+
+                    final int ri = receiver % own.nx + own.i0 - grid.i0;
+                    final int rj = receiver / own.nx + own.j0 - grid.j0;
+                    if (ri < 0 || rj < 0 || ri >= nx || rj >= nz) {
+                        exit[index] = true;
+                        break;
+                    }
+
+                    if (!grid.pin[rj * nx + ri]) {
+                        entry[index] = step == 0 && !grid.ocean[rj * nx + ri];
+                        break;
+                    }
+
+                    at = receiver;
+                }
+            }
+        }
     }
 }

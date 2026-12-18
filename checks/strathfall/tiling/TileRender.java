@@ -61,6 +61,11 @@ public final class TileRender {
 
         calibrate(tiles, seed);
 
+        if (mode.equals("patches")) {
+            patches(tiles, seed, tx0, tz0, across, per, settings, out);
+            return;
+        }
+
         final Tiles.Tile[][] built = new Tiles.Tile[across][across];
         long total = 0;
         for (int z = 0; z < across; z++) {
@@ -118,6 +123,123 @@ public final class TileRender {
         }
     }
 
+    /** Tiles simulated to level 1 only, then finished patch by patch as a player nearby would have them. */
+    static void patches(final Tiles tiles, final int seed, final int tx0, final int tz0, final int across, final int per,
+                        final Settings settings, final String out) throws Exception {
+        tiles.patch = Integer.getInteger("patch", tiles.patch);
+        final Plan plan = new Plan(tiles.size, across, seed, tx0, tz0, tiles.erosion.cell(0));
+        final int each = tiles.size / tiles.patch;
+        long coarseTime = 0;
+        long patchTime = 0;
+        int count = 0;
+        int stranded = 0;
+
+        // Tiles and seams are made the first time a patch asks for them, as they would be in a world.
+        final java.util.Map<String, Object> made = new java.util.HashMap<>();
+        final long[] time = new long[2];
+        final int[] counts = new int[2];
+        tiles.seamLevel = 1;
+        final Tiles.World[] self = new Tiles.World[1];
+        final Tiles.Source source = (tx, tz) -> {
+            Object tile = made.get("j" + tx + "," + tz);
+            if (tile == null) {
+                tile = tiles.joinable(self[0].coarse(tx, tz));
+                made.put("j" + tx + "," + tz, tile);
+            }
+            return (Tiles.Tile) tile;
+        };
+        final Tiles.World world = new Tiles.World() {
+            public Tiles.Coarse coarse(final int tx, final int tz) {
+                Object tile = made.get("t" + tx + "," + tz);
+                if (tile == null) {
+                    tile = tiles.coarse(tx, tz);
+                    made.put("t" + tx + "," + tz, tile);
+                    time[0] += ((Tiles.Coarse) tile).millis;
+                    counts[0]++;
+                }
+                return (Tiles.Coarse) tile;
+            }
+
+            public Tiles.Piece west(final int tx, final int tz) {
+                Object piece = made.get("w" + tx + "," + tz);
+                if (piece == null) {
+                    source.tile(tx - 1, tz);
+                    source.tile(tx, tz);
+                    final long start = System.nanoTime();
+                    piece = tiles.west(source, tx, tz);
+                    made.put("w" + tx + "," + tz, piece);
+                    time[1] += System.nanoTime() - start;
+                    counts[1]++;
+                }
+                return (Tiles.Piece) piece;
+            }
+
+            public Tiles.Piece north(final int tx, final int tz) {
+                Object piece = made.get("n" + tx + "," + tz);
+                if (piece == null) {
+                    source.tile(tx, tz - 1);
+                    source.tile(tx, tz);
+                    final long start = System.nanoTime();
+                    piece = tiles.north(source, tx, tz);
+                    made.put("n" + tx + "," + tz, piece);
+                    time[1] += System.nanoTime() - start;
+                    counts[1]++;
+                }
+                return (Tiles.Piece) piece;
+            }
+
+            public Tiles.Piece corner(final int bx, final int bz) {
+                Object piece = made.get("c" + bx + "," + bz);
+                if (piece == null) {
+                    final Tiles.Piece a = west(bx, bz - 1);
+                    final Tiles.Piece b = west(bx, bz);
+                    final Tiles.Piece c = north(bx - 1, bz);
+                    final Tiles.Piece d = north(bx, bz);
+                    final long start = System.nanoTime();
+                    piece = tiles.corner(source, bx, bz, a, b, c, d);
+                    made.put("c" + bx + "," + bz, piece);
+                    time[1] += System.nanoTime() - start;
+                    counts[1]++;
+                }
+                return (Tiles.Piece) piece;
+            }
+        };
+        self[0] = world;
+
+        // Patches within reach of the plan's own edge would pull in tiles beyond it; they are made from their
+        // tile alone, and the checks leave that strip out.
+        final boolean joined = !Boolean.getBoolean("unjoined");
+        for (int z = 0; z < across * each; z++) {
+            for (int x = 0; x < across * each; x++) {
+                final boolean edge = x == 0 || z == 0 || x == across * each - 1 || z == across * each - 1;
+                final long start = System.nanoTime();
+                final Tiles.Piece patch = joined && !edge
+                        ? tiles.patch(world, tx0 * each + x, tz0 * each + z)
+                        : tiles.patch(world.coarse(tx0 + x / each, tz0 + z / each), tx0 * each + x, tz0 * each + z);
+                patchTime += System.nanoTime() - start;
+                stranded += plan.lay(patch);
+                count++;
+            }
+        }
+        patchTime = (patchTime - time[0] * 1_000_000 - time[1]) / 1_000_000;
+        coarseTime = time[0];
+        int unjoined = 0;
+        for (final Object value : made.values()) {
+            if (value instanceof Tiles.Piece) {
+                unjoined += ((Tiles.Piece) value).stranded;
+            }
+        }
+        System.out.printf("%d seams at level 1: mean %.1f ms, %d entries with no way down%n", counts[1],
+                counts[1] == 0 ? 0.0 : time[1] / 1e6 / counts[1], unjoined);
+
+        System.out.printf("tile to level 1: mean %d ms; patch of %d blocks: mean %.1f ms over %d patches; %d entries with no way down%n",
+                coarseTime / Math.max(1, counts[0]), (int) (tiles.patch * tiles.erosion.cell(0)), patchTime / (double) count, count, stranded);
+        System.out.println(tiles.timings());
+        plan.check("patches");
+        plan.paint(per, settings, out.replace(".png", "-patches.png"));
+        plan.zoom(settings, out.replace(".png", "-patches-zoom.png"));
+    }
+
     /** The tiles laid side by side as one field, for painting and for checks that look across their borders. */
     static final class Plan {
         final int size;
@@ -133,18 +255,22 @@ public final class TileRender {
         final boolean[] ocean;
         float[] water;
 
-        Plan(final Tiles.Tile[][] built, final int across, final int seed, final int tx0, final int tz0) {
-            this.size = built[0][0].size;
+        Plan(final int size, final int across, final int seed, final int tx0, final int tz0, final double cell) {
+            this.size = size;
             this.across = across;
             this.n = across * size;
             this.seed = seed;
             this.i0 = tx0 * size;
             this.j0 = tz0 * size;
-            this.cell = built[0][0].grid.dx;
+            this.cell = cell;
             this.height = new float[n * n];
             this.coast = new float[n * n];
             this.rain = new float[n * n];
             this.ocean = new boolean[n * n];
+        }
+
+        Plan(final Tiles.Tile[][] built, final int across, final int seed, final int tx0, final int tz0) {
+            this(built[0][0].size, across, seed, tx0, tz0, built[0][0].grid.dx);
 
             for (int z = 0; z < across; z++) {
                 for (int x = 0; x < across; x++) {
@@ -425,7 +551,7 @@ public final class TileRender {
 
     static Settings settings() {
         final Settings settings = new Settings();
-        settings.landFraction = Double.parseDouble(System.getProperty("land", "0.48"));
+        settings.landFraction = Double.parseDouble(System.getProperty("land", "0.42"));
         settings.seaLevel = 63;
         settings.maxHeight = 383;
         settings.bottom = -64;
