@@ -143,7 +143,44 @@ public final class StrathfallSurface {
 
                 freeze(chunk, plan, index, pos, dx, dz, ground, surface);
                 lava(chunk, plan, index, pos, dx, dz, ground, shift);
+                falls(chunk, seed, noise, pos, x, z, dx, dz);
             }
+        }
+    }
+
+    private static final int[] SIDE_X = {1, 0, -1, 0};
+    private static final int[] SIDE_Z = {0, 1, 0, -1};
+    /** A river standing this far above the column beside it pours down onto it. */
+    private static final int FALL_MIN = 2;
+
+    /**
+     * Water going over a drop. A river keeps its level to the brink of a waterfall and takes it up again at the foot,
+     * and water laid while a world is made never runs by itself, so the face between the two would stand dry. Each
+     * column that a river stands well above, right beside it, is filled with falling water from its own top to the
+     * river's level. It is worked out from the plans alone, so the two sides of a chunk border agree.
+     */
+    private static void falls(ChunkAccess chunk, int seed, StrathfallNoise noise, BlockPos.MutableBlockPos pos,
+                              int x, int z, int dx, int dz) {
+        int brink = Integer.MIN_VALUE;
+        for (int side = 0; side < 4; side++) {
+            int nx = x + SIDE_X[side];
+            int nz = z + SIDE_Z[side];
+            var plan = noise.plan(seed, nx, nz);
+            int index = noise.planIndex(seed, nx, nz);
+            int water = plan.water[index];
+            if (plan.river[index] && water != com.terraforged.strathfall.world.Terrain.NO_WATER) {
+                brink = Math.max(brink, water);
+            }
+        }
+
+        int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, dx, dz);
+        if (brink - top < FALL_MIN) return;
+
+        // As the game itself would leave them: water running off the river at the top, and falling below it.
+        var falling = net.minecraft.world.level.material.Fluids.FLOWING_WATER.getFlowing(8, true).createLegacyBlock();
+        var running = net.minecraft.world.level.material.Fluids.FLOWING_WATER.getFlowing(7, false).createLegacyBlock();
+        for (int y = top + 1; y <= brink; y++) {
+            chunk.setBlockState(pos.set(dx, y, dz), y == brink ? running : falling, false);
         }
     }
 
