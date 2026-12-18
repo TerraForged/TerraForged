@@ -128,17 +128,7 @@ public final class StrathfallSurface {
                     var current = chunk.getBlockState(pos.set(dx, y, dz));
                     if (current.isAir() || !current.getFluidState().isEmpty()) continue;
 
-                    BlockState state;
-                    if (y > soilFloor) {
-                        byte soil = y == ground ? plan.top[index] : plan.under[index];
-                        if (!muddy && (soil == Soil.MUD.ordinal() || soil == Soil.MUD_DRY.ordinal())) {
-                            state = (gravelly ? Blocks.GRAVEL : soil == Soil.MUD.ordinal() ? Blocks.DIRT : Blocks.COARSE_DIRT).defaultBlockState();
-                        } else {
-                            state = soil(strata, soil, y + shift, rocks);
-                        }
-                    } else {
-                        state = rocks[strata.rock(y + shift).ordinal()];
-                    }
+                    BlockState state = solid(plan, index, strata, rocks, muddy, gravelly, y > soilFloor, y == ground, y + shift);
 
                     if (state != current) {
                         chunk.setBlockState(pos, state, false);
@@ -155,6 +145,54 @@ public final class StrathfallSurface {
                 lava(chunk, plan, index, pos, dx, dz, ground, shift);
             }
         }
+    }
+
+    /** The block of one height of a column's ground: its top, the soil under that, or the rock at {@code strataY}. */
+    private static BlockState solid(ChunkPlan plan, int index, Geology.Strata strata, BlockState[] rocks, boolean muddy,
+                                    boolean gravelly, boolean inSoil, boolean top, int strataY) {
+        if (!inSoil) return rocks[strata.rock(strataY).ordinal()];
+
+        byte soil = top ? plan.top[index] : plan.under[index];
+        if (!muddy && (soil == Soil.MUD.ordinal() || soil == Soil.MUD_DRY.ordinal())) {
+            return (gravelly ? Blocks.GRAVEL : soil == Soil.MUD.ordinal() ? Blocks.DIRT : Blocks.COARSE_DIRT).defaultBlockState();
+        }
+
+        return soil(strata, soil, strataY, rocks);
+    }
+
+    /**
+     * The block at height {@code y} of the ground of a plan's column at ({@code x}, {@code z}), as {@link #apply}
+     * lays it where the chunk's ground stands at the plan's own height: for whoever shows the ground with no chunk
+     * made. {@code strata} must have been turned to the column with {@link ChunkPlan#strata}.
+     */
+    public static BlockState ground(ChunkPlan plan, int index, int x, int z, int y, Geology.Strata strata) {
+        int ground = plan.ground[index];
+        boolean muddy = miry(plan, index);
+        boolean gravelly = !muddy && (com.terraforged.strathfall.world.Noise.hash(7331, x >> 1, z >> 1) & 7) < 3;
+        var state = solid(plan, index, strata, hot(plan, index) ? ROCK : COOL_ROCK, muddy, gravelly,
+                y > ground - plan.soilDepth[index], y == ground, y);
+
+        // Grass does not grow under water or under ice.
+        return y == ground && plan.top(index) > ground && state.is(Blocks.GRASS_BLOCK) ? Blocks.DIRT.defaultBlockState() : state;
+    }
+
+    /**
+     * The ice at height {@code y} of a column's water, as {@link #apply} freezes it, or null where the water is
+     * open. Lips of ice that overhang open water are left out here as they are there.
+     */
+    public static BlockState ice(ChunkPlan plan, int index, int y) {
+        int water = plan.water[index];
+        int below = plan.iceBelow[index];
+        if (water == Terrain.NO_WATER || below <= 0) return null;
+
+        int top = water + plan.iceAbove[index];
+        if (y > top || y < Math.max(plan.ground[index] + 1, water - below + 1)) return null;
+
+        int frost = plan.frost[index];
+        if (y == top) return FROST[frost];
+        if (frost != ChunkPlan.ICE_GLACIAL) return Blocks.ICE.defaultBlockState();
+
+        return Math.floorMod(y - water, ChunkPlan.GLACIAL_BANDS) == 2 ? Blocks.BLUE_ICE.defaultBlockState() : Blocks.PACKED_ICE.defaultBlockState();
     }
 
     private static void freeze(ChunkAccess chunk, ChunkPlan plan, int index, BlockPos.MutableBlockPos pos,

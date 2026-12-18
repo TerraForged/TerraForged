@@ -6,6 +6,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "client.MixinCreateWorldScreen",
+    "client.MixinMinecraft",
     "client.MixinWorldCreationUiState"
   ],
   "mixins": [
