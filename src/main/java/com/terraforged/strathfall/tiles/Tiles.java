@@ -431,7 +431,7 @@ public final class Tiles {
         final Grid grid = raw.levels[0];
         final float[] simulated = grid.h.clone();
         erosion.rescale(grid, cal.highest, cal.summit);
-        Erosion.limitSlopes(grid);
+        Erosion.limitSlopes(grid, erosion.settings.steepness);
         erosion.settle(grid);
 
         final float[] rain = new float[grid.h.length];
@@ -685,7 +685,7 @@ public final class Tiles {
             }
         }
 
-        Erosion.limitSlopes(grid);
+        Erosion.limitSlopes(grid, erosion.settings.steepness);
         final int stranded = erosion.settle(grid);
 
         final float[] rain = new float[grid.h.length];
@@ -1115,7 +1115,7 @@ public final class Tiles {
                     : (float) erosion.blocks(grid.h[index], grid.coast[index], grid.table[index], cal.highest, cal.summit);
         }
 
-        Erosion.limitSlopes(grid);
+        Erosion.limitSlopes(grid, erosion.settings.steepness);
         final int stranded = erosion.settle(grid);
 
         final Piece piece = new Piece(grid, rain, Erosion.discharge(grid, rain, water));

@@ -52,7 +52,8 @@ public final class StrathfallOptions {
     public static final Option DETAIL_SCALE = new Option("detail_scale", "continents", 0.5, 2.0, 0.05, 1.0, false);
 
     /** Blocks from the sea to the highest peaks. Held below the top of the world when it is applied. */
-    public static final Option MOUNTAIN_HEIGHT = new Option("mountain_height", "heights", 96, 400, 8, 200, true);
+    public static final Option MOUNTAIN_HEIGHT = new Option("mountain_height", "heights", 96, 400, 1, 275, true);
+    public static final Option MOUNTAIN_STEEPNESS = new Option("mountain_steepness", "heights", 0.3, 1.5, 0.05, 0.6, false);
     public static final Option BASE_HEIGHT = new Option("base_height", "heights", 8, 64, 1, 25, true);
     public static final Option PLATEAU_HEIGHT = new Option("plateau_height", "heights", 0, 160, 4, 60, true);
     public static final Option HILL_HEIGHT = new Option("hill_height", "heights", 0, 120, 1, 55, true);
@@ -70,7 +71,7 @@ public final class StrathfallOptions {
 
     public static final List<Option> OPTIONS = List.of(
             ENDLESS, WORLD_SIZE, LAND_FRACTION, CONTINENT_SCALE, MOUNTAIN_SCALE, DETAIL_SCALE,
-            MOUNTAIN_HEIGHT, BASE_HEIGHT, PLATEAU_HEIGHT, HILL_HEIGHT, VOLCANO_HEIGHT, OCEAN_DEPTH,
+            MOUNTAIN_HEIGHT, MOUNTAIN_STEEPNESS, BASE_HEIGHT, PLATEAU_HEIGHT, HILL_HEIGHT, VOLCANO_HEIGHT, OCEAN_DEPTH,
             RIVER_DENSITY, RIVER_WIDTH, TIDAL_REACH,
             TEMPERATURE_NORTH, TEMPERATURE_SOUTH, RAINFALL, FOREST_COVER);
 
@@ -89,7 +90,7 @@ public final class StrathfallOptions {
         set(RIVER_WIDTH, Double.parseDouble(System.getProperty("terraforged.riverWidth", "1.5")));
         set(TIDAL_REACH, Double.parseDouble(System.getProperty("terraforged.tidalReach", "4")));
         set(HILL_HEIGHT, Integer.getInteger("terraforged.hillHeight", 55));
-        set(MOUNTAIN_HEIGHT, Integer.getInteger("terraforged.mountainHeight", 200));
+        set(MOUNTAIN_HEIGHT, Integer.getInteger("terraforged.mountainHeight", 275));
         if (Boolean.getBoolean("terraforged.endless")) {
             set(ENDLESS, 1);
             set(LAND_FRACTION, Double.parseDouble(System.getProperty("terraforged.land", Double.toString(ENDLESS_LAND))));
@@ -141,6 +142,7 @@ public final class StrathfallOptions {
         settings.landFraction = get(LAND_FRACTION);
         settings.continentScale = get(CONTINENT_SCALE);
         settings.mountainScale = get(MOUNTAIN_SCALE);
+        settings.steepness = get(MOUNTAIN_STEEPNESS);
         settings.detailScale = get(DETAIL_SCALE);
 
         settings.seaLevel = levels.seaLevel;

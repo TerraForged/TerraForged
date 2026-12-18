@@ -24,6 +24,7 @@
   "terraforged.option.mountain_scale": "Mountain Range Scale",
   "terraforged.option.detail_scale": "Detail Scale",
   "terraforged.option.mountain_height": "Mountain Height",
+  "terraforged.option.mountain_steepness": "Mountain Steepness",
   "terraforged.option.base_height": "Lowland Height",
   "terraforged.option.plateau_height": "Plateau Height",
   "terraforged.option.hill_height": "Hill Height",

@@ -1408,7 +1408,7 @@ public final class Erosion {
     }
 
     /** Relaxes slopes steeper than the rock can hold. Pinned nodes keep their height. */
-    public static void limitSlopes(final Grid grid) {
+    public static void limitSlopes(final Grid grid, final double steepness) {
         final int nx = grid.nx;
 
         for (int pass = 0; pass < 4; pass++) {
@@ -1421,7 +1421,7 @@ public final class Erosion {
                 final int i = index % nx;
                 final int j = index / nx;
                 final double softening = HILL_SOFTENING * grid.hills[index] + DOWN_SOFTENING * grid.downs[index];
-                final double limit = (0.55 + 0.8 * grid.hardness[index]) * REPOSE * (1.0 - softening)
+                final double limit = (0.55 + 0.8 * grid.hardness[index]) * REPOSE * steepness * (1.0 - softening)
                         + TABLE_CLIFF * grid.table[index];
                 float h = grid.h[index];
 
