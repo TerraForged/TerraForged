@@ -24,9 +24,14 @@ import java.util.function.Consumer;
 public class StrathfallNoise implements INoiseGenerator {
     /** There is one simulated world to a seed. Beyond its edge the open ocean it ends in carries on for ever. */
     private static final int REGIONS = 1;
+    /** Windows of an endless world kept in memory. */
+    private static final int WINDOWS = 12;
 
     private final TerrainLevels levels;
     private final Settings settings;
+    /** An endless world in place of the one finite one: the same simulation tiled for ever, read through windows. */
+    private final boolean endless;
+    private final double land;
     private final StrathfallContinent continent;
     private final ThreadLocal<NoiseData> localChunk = ThreadLocal.withInitial(NoiseData::new);
     private final ThreadLocal<NoiseSample> localSample = ThreadLocal.withInitial(NoiseSample::new);
@@ -66,6 +71,8 @@ public class StrathfallNoise implements INoiseGenerator {
     public StrathfallNoise(TerrainLevels levels, StrathfallOptions options) {
         this.levels = levels;
         this.settings = options.settings(levels);
+        this.endless = options.endless();
+        this.land = options.get(StrathfallOptions.LAND_FRACTION);
         this.continent = new StrathfallContinent(this, levels);
     }
 
@@ -81,7 +88,7 @@ public class StrathfallNoise implements INoiseGenerator {
         synchronized (this) {
             current = seeded;
             if (current == null || current.seed != seed) {
-                current = new Seeded(seed, new WorldAtlas(seed, settings, REGIONS));
+                current = new Seeded(seed, endless ? WorldAtlas.endless(seed, settings, WINDOWS, land) : new WorldAtlas(seed, settings, REGIONS));
                 seeded = current;
             }
             return current.atlas;
@@ -93,23 +100,27 @@ public class StrathfallNoise implements INoiseGenerator {
      * called before any thread-local scratch is taken: a pool worker may run other chunks while it waits.
      */
     public WorldAtlas.Region region(int seed, int x, int z) {
-        return atlas(seed).region(0, 0);
+        var atlas = atlas(seed);
+        return endless ? atlas.region(atlas.regionOf(x), atlas.regionOf(z)) : atlas.region(0, 0);
     }
 
     /** A block's place along one axis of the simulated world; blocks beyond the edge take the edge's. */
     public int local(int block) {
+        if (endless) return block;
+
         int half = settings.worldSize >> 1;
         return Math.max(-half, Math.min(half - 1, block));
     }
 
     /** Whether the region a block stands in has been simulated, so that asking about it will not wait. */
     public boolean ready(int seed, int x, int z) {
-        return atlas(seed).ready(0, 0);
+        var atlas = atlas(seed);
+        return endless ? atlas.ready(atlas.regionOf(x), atlas.regionOf(z)) : atlas.ready(0, 0);
     }
 
     /** The plan holding a block, and never null. See {@link #region} for when it may be called. */
     public ChunkPlan plan(int seed, int x, int z) {
-        return atlas(seed).region(0, 0).plans().get(local(x) >> 5, local(z) >> 5);
+        return region(seed, x, z).plans().get(local(x) >> 5, local(z) >> 5);
     }
 
     /** The index within its plan of a block. */
@@ -166,9 +177,9 @@ public class StrathfallNoise implements INoiseGenerator {
         int startZ = chunkZ << 4;
 
         // 1. Everything that can wait or take long comes first, before this thread's scratch is in use.
-        var region = atlas(seed).region(0, 0);
+        var region = region(seed, startX, startZ);
         int half = settings.worldSize >> 1;
-        boolean inside = startX >= -half && startX + 16 <= half && startZ >= -half && startZ + 16 <= half;
+        boolean inside = endless || startX >= -half && startX + 16 <= half && startZ >= -half && startZ + 16 <= half;
         var plan = inside ? region.plans().get(startX >> 5, startZ >> 5) : null;
         if (!inside) {
             // Beyond the edge every column repeats the nearest of the edge's, which may lie in several plans.
@@ -231,7 +242,7 @@ public class StrathfallNoise implements INoiseGenerator {
         int planSpanX = (local(startX + max - 1) >> 5) - planMinX + 1;
         int planSpanZ = (local(startZ + max - 1) >> 5) - planMinZ + 1;
         var plans = new ChunkPlan[planSpanX * planSpanZ];
-        var cache = atlas(seed).region(0, 0).plans();
+        var cache = region(seed, startX, startZ).plans();
         for (int pz = 0; pz < planSpanZ; pz++) {
             for (int px = 0; px < planSpanX; px++) {
                 plans[pz * planSpanX + px] = cache.get(planMinX + px, planMinZ + pz);

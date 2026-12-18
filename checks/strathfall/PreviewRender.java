@@ -32,17 +32,32 @@ public final class PreviewRender {
         }
 
         final Settings settings = options.settings(BlockRender.levels());
+        final boolean endless = options.endless();
+        final int tiles = endless ? 3 : 1;
         WorldPreview preview = null;
-        for (int run = 0; run < 3; run++) {
-            preview = WorldPreview.build(seed, settings, cell);
-            System.out.printf("preview of %d cells a side in %d ms%n", preview.map.size, preview.millis);
+        if (endless) {
+            // An endless world: three tiles a side round the origin, each worked out as the drawing asks for it.
+            long start = System.nanoTime();
+            preview = com.terraforged.strathfall.preview.TilePreview.build(seed, settings);
+            System.out.printf("endless preview set up in %d ms%n", (System.nanoTime() - start) / 1_000_000);
+            final int[] scratch = new int[64 * 64];
+            do {
+                start = System.nanoTime();
+                preview.render(WorldPreview.Layer.WORLD, -settings.worldSize * 1.5, -settings.worldSize * 1.5, settings.worldSize * 3 / 64.0, 64, 64, scratch);
+            } while (preview.extend() && System.out.printf("tile in %d ms%n", (System.nanoTime() - start) / 1_000_000) != null);
+        } else {
+            for (int run = 0; run < 3; run++) {
+                final WorldPreview.Finite finite = (WorldPreview.Finite) WorldPreview.build(seed, settings, cell);
+                System.out.printf("preview of %d cells a side in %d ms%n", finite.map.size, finite.millis);
+                preview = finite;
+            }
         }
 
         final int[] image = new int[pixels * pixels];
-        final double step = (double) settings.worldSize / pixels;
+        final double step = (double) settings.worldSize * tiles / pixels;
         for (final WorldPreview.Layer layer : WorldPreview.Layer.values()) {
             final long start = System.nanoTime();
-            preview.render(layer, -settings.worldSize * 0.5, -settings.worldSize * 0.5, step, pixels, pixels, image);
+            preview.render(layer, -settings.worldSize * 0.5 * tiles, -settings.worldSize * 0.5 * tiles, step, pixels, pixels, image);
             final long drawn = (System.nanoTime() - start) / 1_000_000;
 
             final BufferedImage result = new BufferedImage(pixels, pixels, BufferedImage.TYPE_INT_RGB);

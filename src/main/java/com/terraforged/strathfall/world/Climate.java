@@ -10,6 +10,13 @@ public final class Climate {
     private Climate() {}
 
     public static double seaLevelTemperature(final Settings settings, final double z) {
+        if (settings.climateSpan > 0.0) {
+            final double u = z / settings.climateSpan + 0.5;
+            final double wrapped = u - 2.0 * Math.floor(u * 0.5);
+
+            return Noise.lerp(settings.temperatureNorth, settings.temperatureSouth, wrapped <= 1.0 ? wrapped : 2.0 - wrapped);
+        }
+
         final double t = Noise.clamp((z + settings.halfSize()) / settings.worldSize, 0.0, 1.0);
         return Noise.lerp(settings.temperatureNorth, settings.temperatureSouth, t);
     }

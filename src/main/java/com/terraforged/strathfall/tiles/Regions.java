@@ -1,0 +1,206 @@
+package com.terraforged.strathfall.tiles;
+
+import com.terraforged.strathfall.world.MacroBuilder;
+import com.terraforged.strathfall.world.MacroMap;
+import com.terraforged.strathfall.world.Settings;
+import com.terraforged.strathfall.world.World;
+
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * An endless world as the generator reads it: windows of the tiled simulation, each with a map, rivers and
+ * terrain of its own. A window is {@link #CORE} map cells square with {@link #MARGIN} more on every side, put
+ * together from the patches under it. Only the core is meant to be read; the margin is there so that rivers and
+ * slopes at the core's edge are worked out from the same ground on both sides of it.
+ *
+ * <p>All of it is in world coordinates, with tile (0, 0) having its north-west corner at the origin. One caller at a
+ * time: the simulation underneath is not safe to share between threads.
+ */
+public final class Regions {
+    /** Cells across the part of a window that is read, and blocks across it. */
+    public static final int CORE = 256;
+    public static final int MARGIN = 64;
+    /** Rivers are graded within squares of this many cells; the margin is two of them. */
+    public static final int GRADE = 32;
+
+    private static final int PATCHES = 64;
+    private static final int TILES = 6;
+    private static final int SEAMS = 24;
+
+    public final int seed;
+    public final Settings settings;
+    public final Tiles tiles;
+    /** Blocks across the core of a window. */
+    public final int blocks;
+
+    private final Map<Long, Tiles.Piece> patches = lru(PATCHES);
+    private final Map<Long, Tiles.Coarse> coarse = lru(TILES);
+    private final Map<Long, Tiles.Tile> joinable = lru(TILES);
+    private final Map<String, Tiles.Piece> seams = lru(SEAMS);
+    private final Tiles.World world;
+    private boolean calibrated;
+
+    public Regions(final int seed, final Settings settings) {
+        this.seed = seed;
+        this.settings = settings.copy();
+        this.tiles = new Tiles(seed, this.settings);
+        this.tiles.seamLevel = 1;
+        this.blocks = (int) Math.round(CORE * tiles.erosion.cell(0));
+
+        final Tiles.Source source = (tx, tz) -> {
+            final Tiles.Tile tile = joinable.get(key(tx, tz));
+            return tile != null ? tile : joined(tx, tz);
+        };
+        this.world = new Tiles.World() {
+            public Tiles.Coarse coarse(final int tx, final int tz) {
+                Tiles.Coarse tile = coarse.get(key(tx, tz));
+                if (tile == null) {
+                    tile = tiles.coarse(tx, tz);
+                    coarse.put(key(tx, tz), tile);
+                }
+                return tile;
+            }
+
+            public Tiles.Piece west(final int tx, final int tz) {
+                Tiles.Piece piece = seams.get("w" + tx + "," + tz);
+                if (piece == null) {
+                    piece = tiles.west(source, tx, tz);
+                    seams.put("w" + tx + "," + tz, piece);
+                }
+                return piece;
+            }
+
+            public Tiles.Piece north(final int tx, final int tz) {
+                Tiles.Piece piece = seams.get("n" + tx + "," + tz);
+                if (piece == null) {
+                    piece = tiles.north(source, tx, tz);
+                    seams.put("n" + tx + "," + tz, piece);
+                }
+                return piece;
+            }
+
+            public Tiles.Piece corner(final int bx, final int bz) {
+                Tiles.Piece piece = seams.get("c" + bx + "," + bz);
+                if (piece == null) {
+                    piece = tiles.corner(source, bx, bz, west(bx, bz - 1), west(bx, bz), north(bx - 1, bz), north(bx, bz));
+                    seams.put("c" + bx + "," + bz, piece);
+                }
+                return piece;
+            }
+        };
+    }
+
+    private Tiles.Tile joined(final int tx, final int tz) {
+        final Tiles.Tile tile = tiles.joinable(world.coarse(tx, tz));
+        joinable.put(key(tx, tz), tile);
+
+        return tile;
+    }
+
+    /** The window number that holds a block along one axis. */
+    public int windowOf(final int block) {
+        return Math.floorDiv(block, blocks);
+    }
+
+    /** The settings of a window's own map: its size and where its middle lies in the world. */
+    public Settings settings(final int wx, final int wz) {
+        final double cell = tiles.erosion.cell(0);
+        final Settings window = settings.copy();
+        window.mapResolution = CORE + MARGIN * 2;
+        window.worldSize = (int) Math.round(window.mapResolution * cell);
+        window.originX = (wx + 0.5) * blocks;
+        window.originZ = (wz + 0.5) * blocks;
+        window.climateSpan = settings.worldSize;
+        window.gradeCells = GRADE;
+
+        return window;
+    }
+
+    /** The map of a window, simulating whatever tiles, seams and patches under it are not in memory. */
+    public synchronized MacroMap map(final int wx, final int wz) {
+        if (!calibrated) {
+            if (tiles.calibration == null) {
+                tiles.calibrate(new int[][] {{0, 0}, {1, 0}, {0, 1}, {1, 1}});
+            }
+            calibrated = true;
+        }
+
+        final int n = CORE + MARGIN * 2;
+        final int i0 = wx * CORE - MARGIN;
+        final int j0 = wz * CORE - MARGIN;
+        final float[] height = new float[n * n];
+        final boolean[] ocean = new boolean[n * n];
+        final float[] coast = new float[n * n];
+        final float[] table = new float[n * n];
+        final float[] hills = new float[n * n];
+        final float[] downs = new float[n * n];
+        final float[] rain = new float[n * n];
+        final float[] discharge = new float[n * n];
+        final int[] receiver = new int[n * n];
+        Arrays.fill(receiver, MacroBuilder.UNROUTED);
+
+        final int size = tiles.patch;
+        for (int pz = Math.floorDiv(j0, size); pz <= Math.floorDiv(j0 + n - 1, size); pz++) {
+            for (int px = Math.floorDiv(i0, size); px <= Math.floorDiv(i0 + n - 1, size); px++) {
+                Tiles.Piece piece = patches.get(key(px, pz));
+                if (piece == null) {
+                    piece = tiles.patch(world, px, pz);
+                    patches.put(key(px, pz), piece);
+                }
+
+                final Grid grid = piece.grid;
+                for (int j = 0; j < grid.nz; j++) {
+                    final int z = grid.j0 + j - j0;
+                    if (z < 0 || z >= n) continue;
+
+                    for (int i = 0; i < grid.nx; i++) {
+                        final int x = grid.i0 + i - i0;
+                        if (x < 0 || x >= n) continue;
+
+                        final int from = j * grid.nx + i;
+                        final int to = z * n + x;
+                        height[to] = grid.h[from];
+                        ocean[to] = grid.ocean[from];
+                        coast[to] = grid.coast[from];
+                        table[to] = grid.table[from];
+                        hills[to] = grid.hills[from];
+                        downs[to] = grid.downs[from];
+                        rain[to] = piece.rain[from];
+                        discharge[to] = piece.discharge[from];
+
+                        // A receiver within the patch is kept; one beyond it, or beyond the window, is found again.
+                        final int down = grid.rcv[from];
+                        if (down >= 0) {
+                            final int dx = grid.i0 + down % grid.nx - i0;
+                            final int dz = grid.j0 + down / grid.nx - j0;
+                            receiver[to] = dx >= 0 && dz >= 0 && dx < n && dz < n ? dz * n + dx : MacroMap.OUTLET;
+                        }
+                    }
+                }
+            }
+        }
+
+        return MacroBuilder.assemble(seed, settings(wx, wz), settings, tiles.erosion.tectonics, height, ocean, coast,
+                table, hills, downs, receiver, rain, discharge);
+    }
+
+    /** A window's world: its map with rivers, terrain and a planner over it. */
+    public World window(final int wx, final int wz) {
+        return World.window(seed, tiles.erosion.tectonics, tiles.erosion.geology, map(wx, wz));
+    }
+
+    private static long key(final int x, final int z) {
+        return ((long) x << 32) | (z & 0xffffffffL);
+    }
+
+    private static <K, V> Map<K, V> lru(final int capacity) {
+        return new LinkedHashMap<>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(final Map.Entry<K, V> eldest) {
+                return size() > capacity;
+            }
+        };
+    }
+}
