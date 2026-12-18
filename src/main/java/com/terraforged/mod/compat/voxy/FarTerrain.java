@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.util.ArrayList;
@@ -152,7 +153,7 @@ public final class FarTerrain {
             if (radius <= 0) return null;
 
             TerraForged.LOG.info("Making distant ground for Voxy out to {} blocks", radius);
-            var done = new FarDone(root.resolve("data").resolve("terraforged").resolve("far"), root.resolve("region"));
+            var done = new FarDone(root.resolve("data").resolve("terraforged").resolve("far"));
             return new Session(level, serverLevel, noise, sampler, radius, done);
         }
 
@@ -189,8 +190,9 @@ public final class FarTerrain {
             scanned = true;
             originX = playerX;
             originZ = playerZ;
-            // The game is making or has made the chunks round the player, with a fringe of part-made ones beyond.
-            exclude = (viewChunks + 4) * 16;
+            // Only the plans the player stands among are left out here: whether the game has made a chunk already
+            // is asked of each as its turn comes, so that the far ground runs right up to the chunks the game shows.
+            exclude = 48;
             windows.clear();
             window = 0;
             order = new long[0];
@@ -274,14 +276,18 @@ public final class FarTerrain {
                 int chunkX = (blockX >> 4) + (chunk & 1);
                 int chunkZ = (blockZ >> 4) + (chunk >> 1);
                 if (chunks.hasChunk(chunkX, chunkZ)) {
-                    // The game holds it now, whole or in part: look again once it has been saved.
+                    // The game holds it now. Whole, it is Voxy's to show as the player sees it, or was a moment
+                    // ago. In part, as in the fringe round what the player sees, it shows nothing till it is given.
+                    if (chunks.getChunk(chunkX, chunkZ, ChunkStatus.FULL, false) != null) {
+                        skip[chunk] = true;
+                        unsettled = true;
+                        continue;
+                    }
+                } else if (whole(chunkX, chunkZ)) {
                     skip[chunk] = true;
-                    unsettled = true;
-                } else if (done.saved(chunkX, chunkZ) && whole(chunkX, chunkZ)) {
-                    skip[chunk] = true;
-                } else {
-                    wanted++;
+                    continue;
                 }
+                wanted++;
             }
 
             if (wanted > 0) {
@@ -305,7 +311,7 @@ public final class FarTerrain {
         private boolean whole(int chunkX, int chunkZ) {
             try {
                 var tag = chunks.chunkMap.read(new ChunkPos(chunkX, chunkZ)).join();
-                return tag.isEmpty() || tag.get().getString("Status").endsWith("full");
+                return tag.isPresent() && tag.get().getString("Status").endsWith("full");
             } catch (RuntimeException failed) {
                 // Better to leave a gap than to lay bare ground over what a player may have built.
                 return true;
