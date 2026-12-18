@@ -25,6 +25,11 @@ public final class Erosion {
     private static final double AREA_EXPONENT = 0.45;
     private static final double ERODIBILITY = 0.085;
     private static final double MIN_GRADIENT = 6e-4;
+    /**
+     * Fall of a channel cut for water that comes in at a pinned node. Filled ground already lies at the least
+     * gradient, so a channel across it that is any longer than the straight way has to fall more gently still.
+     */
+    private static final double CUT_GRADIENT = MIN_GRADIENT * 0.1;
     private static final int REFILL_INTERVAL = 20;
     private static final double HEIGHT_GAMMA = 0.86;
     private static final double SUMMIT_KNEE = 0.75;
@@ -133,6 +138,16 @@ public final class Erosion {
     /** As above, reading the smooth fields from {@code shared} if it is given and the level is fine enough. */
     public Grid create(final int level, final int i0, final int j0, final int nx, final int nz, final Grid parent,
                        final boolean edgeSea, final Object shared) {
+        return create(level, i0, j0, nx, nz, parent, edgeSea, shared, false);
+    }
+
+    /**
+     * As above. A {@code patch} is a window with no margin, whose every node is kept: its distance to the coast is
+     * read from the parent, since the window is too small to measure it, and its ring knows which of its nodes
+     * the parent's water comes in by and which it leaves by, so that none of it is stranded at the ring.
+     */
+    public Grid create(final int level, final int i0, final int j0, final int nx, final int nz, final Grid parent,
+                       final boolean edgeSea, final Object shared, final boolean patch) {
         final Grid grid = new Grid(level, i0, j0, nx, nz, cell(level));
 
         final Lattice lattice = level > Lattice.LEVEL ? null : shared != null ? (Lattice) shared
@@ -152,8 +167,18 @@ public final class Erosion {
             }
         });
 
-        drainPonds(grid);
-        coastDistance(grid);
+        if (patch) {
+            for (int j = 0; j < nz; j++) {
+                for (int i = 0; i < nx; i++) {
+                    grid.coast[j * nx + i] = (float) parent.sample(parent.coast, (i0 + i + 0.5) * 0.5 - 0.5,
+                            (j0 + j + 0.5) * 0.5 - 0.5);
+                }
+            }
+        } else {
+            drainPonds(grid);
+            coastDistance(grid);
+        }
+
         fields(grid, lattice);
 
         IntStream.range(0, nz).parallel().forEach(j -> {
@@ -168,9 +193,10 @@ public final class Erosion {
                 }
 
                 final double inherited = parent.sample(parent.h, (i0 + i + 0.5) * 0.5 - 0.5, (j0 + j + 0.5) * 0.5 - 0.5);
-                if (i < RING || j < RING || i >= nx - RING || j >= nz - RING) {
+                final int ring = patch ? 1 : RING;
+                if (i < ring || j < ring || i >= nx - ring || j >= nz - ring) {
                     grid.pin[index] = true;
-                    grid.h[index] = (float) Math.max(0.3, inherited);
+                    grid.h[index] = patch ? ringHeight(parent, i0 + i, j0 + j) : (float) Math.max(0.3, inherited);
                 } else {
                     final double rough = 1.0 + 0.06 * (jitter - 0.5) * (1.0 - grid.table[index]);
                     grid.h[index] = (float) Math.max(0.3, inherited * rough) + (float) (jitter * 0.4);
@@ -334,6 +360,88 @@ public final class Erosion {
                 }
             }
         }
+    }
+
+    /**
+     * The simulated height a patch's ring node takes from the parent. Read between the parent's cells, the floor
+     * of a valley one cell wide comes out uneven: each node takes in some of the valley side nearer to it, and a
+     * river can no longer run along it. So a node on the side of its cell that the parent's water leaves by, or
+     * comes in by, is held to the fall of that water from one cell's middle to the next.
+     */
+    float ringHeight(final Grid parent, final int gi, final int gj) {
+        final double between = Math.max(0.3, parent.sample(parent.h, (gi + 0.5) * 0.5 - 0.5, (gj + 0.5) * 0.5 - 0.5));
+        final int a = (gi >> 1) - parent.i0;
+        final int b = (gj >> 1) - parent.j0;
+        if (!parent.holds(a, b)) return (float) between;
+
+        final int cell = b * parent.nx + a;
+        if (parent.ocean[cell]) return (float) between;
+
+        final int sx = (gi & 1) == 0 ? -1 : 1;
+        final int sz = (gj & 1) == 0 ? -1 : 1;
+        final double own = parent.h[cell];
+        double below = Double.NaN;
+        double above = Double.NaN;
+
+        for (int k = 0; k < 8; k++) {
+            if ((DX[k] != 0 && DX[k] != sx) || (DZ[k] != 0 && DZ[k] != sz)) continue;
+
+            final int na = a + DX[k];
+            final int nb = b + DZ[k];
+            if (!parent.holds(na, nb)) continue;
+
+            final int neighbour = nb * parent.nx + na;
+            final double line = 0.75 * own + 0.25 * (parent.ocean[neighbour] ? 0.0 : parent.h[neighbour]);
+            if (parent.rcv[cell] == neighbour) {
+                below = line;
+            } else if (!parent.ocean[neighbour] && parent.rcv[neighbour] == cell) {
+                above = Double.isNaN(above) ? line : Math.min(above, line);
+            }
+        }
+
+        // On the water's line the node takes the line's height itself, not just no more than it: then each node
+        // along the line is certain to stand above the next, whatever lies to either side.
+        final double held = !Double.isNaN(below) ? below : !Double.isNaN(above) ? above : between;
+
+        return (float) Math.max(0.3, held);
+    }
+
+    /**
+     * The finished height in blocks of a node on the ring of a patch, or -1 where it is sea, read from the
+     * parent's {@link #floor}. It depends only on the node's place and on the parent, never on the patch, so a patch can ask it of its neighbours' ring nodes
+     * as well as its own and both get the same answer.
+     */
+    public float frozen(final Grid floor, final Object shared, final int gi, final int gj) {
+        final Lattice lattice = (Lattice) shared;
+        final double dx = cell(0);
+        final double x = (gi + 0.5) * dx;
+        final double z = (gj + 0.5) * dx;
+        double landness = lattice.sample(Lattice.LAND, x, z);
+        if (Math.abs(landness - seaThreshold) < COAST_BAND) {
+            landness = tectonics.landness(x, z);
+        }
+
+        return landness < seaThreshold ? -1f : ringHeight(floor, gi, gj);
+    }
+
+    /**
+     * A window's ground in blocks above the sea, with every node given a way down. Turning simulated heights
+     * into blocks does not keep downhill downhill: where the weight of tableland changes along a river, the
+     * river's bed can come out rising. This is the ground after that has been put right, which a patch's ring
+     * takes its finished heights from.
+     */
+    public Grid floor(final Grid raw, final double highest, final double summit) {
+        final Grid floor = new Grid(raw.level, raw.i0, raw.j0, raw.nx, raw.nz, raw.dx);
+        for (int index = 0; index < floor.h.length; index++) {
+            floor.ocean[index] = raw.ocean[index];
+            floor.pin[index] = raw.pin[index];
+            floor.h[index] = raw.ocean[index] ? 0f
+                    : (float) blocks(raw.h[index], raw.coast[index], raw.table[index], highest, summit);
+        }
+
+        settle(floor);
+
+        return floor;
     }
 
     /** Enclosed water too small to read as an inland sea becomes land. Water that reaches the window's edge stays. */
@@ -616,7 +724,7 @@ public final class Erosion {
 
                 final int neighbour = nj * nx + ni;
                 final double along = run[index] + grid.dx * ((k & 1) == 0 ? 1.0 : DIAGONAL);
-                final double target = grid.h[source] - MIN_GRADIENT * along;
+                final double target = grid.h[source] - CUT_GRADIENT * along;
                 final double height = grid.ocean[neighbour] ? 0.0 : grid.h[neighbour];
                 final boolean fixed = grid.ocean[neighbour] || grid.pin[neighbour];
                 if (fixed) {
@@ -650,7 +758,7 @@ public final class Erosion {
         if (end < 0) return false;
 
         for (int node = end; node != source && node >= 0; node = back[node]) {
-            final double target = grid.h[source] - MIN_GRADIENT * run[node];
+            final double target = grid.h[source] - CUT_GRADIENT * run[node];
             if (run[node] > 0.0 && grid.h[node] > target) {
                 grid.h[node] = (float) target;
             }
