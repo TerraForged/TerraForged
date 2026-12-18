@@ -1530,7 +1530,7 @@ public final class Structures {
 
     /** True in hot country, judged by the warmth at sea level, since a mountain's height cools it. */
     private boolean hot(final int x, final int z, final Terrain.Column c) {
-        return Climate.seaLevelTemperature(settings, z) + Climate.regional(seed, x, z) >= HOT
+        return Climate.seaLevelTemperature(settings, z) + Climate.regional(settings, seed, x, z) >= HOT
                 || c.desert > 0.1 || c.tower > 0.0 || c.volcanic > 0.3 || c.burnt > 0.3 || c.volcano != null;
     }
 

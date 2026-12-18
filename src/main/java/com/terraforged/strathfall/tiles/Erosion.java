@@ -1487,6 +1487,14 @@ public final class Erosion {
                     final int i = pass == 0 ? step : nx - 1 - step;
                     final int index = j * nx + i;
                     double fall;
+                    // Where the climate wanders, the dry belt and the wet tropics wander with it.
+                    double share = latitude;
+                    if (settings.climateWander > 0.0) {
+                        final double local = temperature + com.terraforged.strathfall.world.Climate.wander(settings, seed, grid.x(i), z);
+                        final double dry = Math.exp(-Math.pow((local - 21.5) / 4.5, 2.0));
+                        share = (0.82 + 0.4 * Noise.smoothstep(23.0, 30.0, local)) * (1.0 - 0.5 * dry)
+                                * (0.7 + 0.3 * Noise.smoothstep(-8.0, 6.0, local));
+                    }
 
                     if (grid.ocean[index]) {
                         moisture += (1.0 - moisture) * Math.min(1.0, 0.05 * scale);
@@ -1501,7 +1509,7 @@ public final class Erosion {
                         moisture += Math.max(0.0, 0.42 - moisture) * Math.min(1.0, 0.008 * scale);
                     }
 
-                    rain[index] += (float) (fall * weight * latitude);
+                    rain[index] += (float) (fall * weight * share);
                 }
             }
         });

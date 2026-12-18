@@ -605,7 +605,7 @@ public final class Terrain {
         final double broadSlope = cell.bilinear(map.broadSlope);
         final double burnt = cell.bilinear(map.broadVolcanic);
         final double zonal = Climate.zonalTemperature(settings, z, macro);
-        final double regional = Climate.regional(seed, x, z);
+        final double regional = Climate.regional(settings, seed, x, z);
         final double badlands = badlands(x, z, wx, wz, macro, macroSlope, coast, moisture, burnt, zonal, regional, out)
                 * dry;
         final double towers = desert(x, z, wx, wz, macro, macroSlope, broadSlope, coast, moisture, burnt, zonal, regional,
@@ -669,7 +669,7 @@ public final class Terrain {
         // Most columns are ruled out by what is already known of them here, which is what marsh() would find.
         final boolean barred = sheer > 0.01 || macroSlope >= MARSH_SLOPE || macro < 3.5 || volcanic > 0.0
                 || coast <= 20.0 || moisture <= MARSH_DRIEST
-                || zonal + Climate.REGIONAL < MARSH_COLDEST || zonal - Climate.REGIONAL > MARSH_WARMEST;
+                || zonal + Climate.reach(settings) < MARSH_COLDEST || zonal - Climate.reach(settings) > MARSH_WARMEST;
         final double marshWeight = barred ? 0.0 : marsh(x, z, out);
         final int marshLevel = out.marshLevel;
         final double marshFloor = marshLevel - settings.seaLevel + 0.5;
@@ -931,7 +931,7 @@ public final class Terrain {
 
         // 1. Climate and ground. Most columns are ruled out here before any noise is read.
         if (moisture >= DESERT_WETTEST + ARID_REACH
-                || Climate.zonalTemperature(settings, z, 0.0) + Climate.REGIONAL <= DESERT_COOLEST) {
+                || Climate.zonalTemperature(settings, z, 0.0) + Climate.reach(settings) <= DESERT_COOLEST) {
             return 0.0;
         }
 
@@ -955,7 +955,7 @@ public final class Terrain {
         out.arid = (1.0 - Noise.smoothstep(DESERT_WETTEST - 0.13, DESERT_WETTEST + ARID_REACH, moisture + rough))
                 * Noise.smoothstep(DESERT_COOLEST, DESERT_COOLEST + 4.0, lowland);
         out.aridRed = tone;
-        if (moisture >= DESERT_WETTEST || zonal + Climate.REGIONAL <= DESERT_COOLEST) return 0.0;
+        if (moisture >= DESERT_WETTEST || zonal + Climate.reach(settings) <= DESERT_COOLEST) return 0.0;
 
         out.red = tone;
         final double clear = unburnt(x, z, volcanic);
@@ -1073,7 +1073,7 @@ public final class Terrain {
         out.towerKarst = 0.0;
 
         // 1. Climate and ground.
-        if (moisture <= KARST_RAIN || zonal + Climate.REGIONAL <= KARST_WARMTH || volcanic >= 0.3 || macro < 4.0
+        if (moisture <= KARST_RAIN || zonal + Climate.reach(settings) <= KARST_WARMTH || volcanic >= 0.3 || macro < 4.0
                 || macroSlope >= 0.25 || coast <= 30.0) {
             return 0.0;
         }
@@ -1155,7 +1155,7 @@ public final class Terrain {
         out.badland = 0.0;
 
         // 1. Climate and ground.
-        if (moisture >= MARSH_DRIEST || moisture <= 0.12 || zonal + Climate.REGIONAL <= BADLAND_COOLEST
+        if (moisture >= MARSH_DRIEST || moisture <= 0.12 || zonal + Climate.reach(settings) <= BADLAND_COOLEST
                 || volcanic >= 0.3 || macro < 4.0 || macroSlope >= 0.35 || coast <= 40.0) {
             return 0.0;
         }

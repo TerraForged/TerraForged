@@ -20,6 +20,8 @@ public final class Settings {
      * mirrored for ever. Zero in a finite world, whose climate runs from one edge of the map to the other.
      */
     public double climateSpan;
+    /** Degrees that whole countries run warmer or colder than their latitude, which bends the bands of climate. */
+    public double climateWander;
     /**
      * In an endless world, rivers are graded within squares of this many map cells: where a river leaves a
      * square it stands at the height of its bed, whatever lies downstream. Every window that holds a square then
@@ -120,6 +122,7 @@ public final class Settings {
         copy.originX = originX;
         copy.originZ = originZ;
         copy.climateSpan = climateSpan;
+        copy.climateWander = climateWander;
         copy.gradeCells = gradeCells;
         copy.edgeCells = edgeCells;
         copy.mapResolution = mapResolution;

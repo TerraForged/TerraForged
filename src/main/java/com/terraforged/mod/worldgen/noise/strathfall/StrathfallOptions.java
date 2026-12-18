@@ -70,6 +70,11 @@ public final class StrathfallOptions {
 
     public static final Option TEMPERATURE_NORTH = new Option("temperature_north", "climate", -30, 40, 1, -9, true);
     public static final Option TEMPERATURE_SOUTH = new Option("temperature_south", "climate", -30, 40, 1, 31, true);
+    /**
+     * Degrees that whole countries of an endless world run warmer or colder than their latitude, which bends its
+     * bands of climate. A finite world keeps its plain run from north to south.
+     */
+    public static final Option CLIMATE_WANDER = new Option("climate_wander", "climate", 0, 14, 0.5, 9, false);
     public static final Option RAINFALL = new Option("rainfall", "climate", 0.25, 3.0, 0.05, 1.0, false);
     public static final Option FOREST_COVER = new Option("forest_cover", "climate", 0.0, 2.0, 0.05, 1.0, false);
 
@@ -82,7 +87,7 @@ public final class StrathfallOptions {
             ENDLESS, WORLD_SIZE, LAND_FRACTION, CONTINENT_SCALE, MOUNTAIN_SCALE, DETAIL_SCALE,
             MOUNTAIN_HEIGHT, MOUNTAIN_STEEPNESS, BASE_HEIGHT, PLATEAU_HEIGHT, HILL_HEIGHT, PLAIN_HILLS, EROSION, VOLCANO_HEIGHT, OCEAN_DEPTH,
             RIVER_DENSITY, RIVER_WIDTH, TIDAL_REACH,
-            TEMPERATURE_NORTH, TEMPERATURE_SOUTH, RAINFALL, FOREST_COVER,
+            TEMPERATURE_NORTH, TEMPERATURE_SOUTH, CLIMATE_WANDER, RAINFALL, FOREST_COVER,
             CAVE_DENSITY, CAVE_ENTRANCES);
 
     public static final Codec<StrathfallOptions> CODEC = Codec.unboundedMap(Codec.STRING, Codec.DOUBLE)
@@ -163,6 +168,7 @@ public final class StrathfallOptions {
 
         settings.temperatureNorth = get(TEMPERATURE_NORTH);
         settings.temperatureSouth = get(TEMPERATURE_SOUTH);
+        settings.climateWander = endless() ? get(CLIMATE_WANDER) : 0.0;
         settings.rainfall = get(RAINFALL);
         settings.forestCover = get(FOREST_COVER);
 

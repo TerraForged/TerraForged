@@ -38,10 +38,33 @@ public final class Climate {
         return REGIONAL * Noise.fbm(seed + 91, x / 1900.0, z / 1900.0, 3, 0.5);
     }
 
+    /** Whole countries run warmer or colder over this many blocks, where the settings let the climate wander. */
+    private static final double WANDER_LENGTH = 9000.0;
+
+    /**
+     * The same, with the wander of the settings: a far broader swing that bends the bands of climate out of their
+     * straight lines from west to east.
+     */
+    public static double regional(final Settings settings, final int seed, final double x, final double z) {
+        return regional(seed, x, z) + wander(settings, seed, x, z);
+    }
+
+    /** The broad swing alone: nothing where the settings keep the climate to its latitudes. */
+    public static double wander(final Settings settings, final int seed, final double x, final double z) {
+        if (settings.climateWander <= 0.0) return 0.0;
+
+        return settings.climateWander * Noise.fbm(seed + 93, x / WANDER_LENGTH, z / WANDER_LENGTH, 2, 0.45);
+    }
+
+    /** The most a place may run warmer or colder than its latitude and height alone make it. */
+    public static double reach(final Settings settings) {
+        return (REGIONAL + settings.climateWander) * Noise.REACH;
+    }
+
     /** Mean temperature in deg C at a position and height above sea level. */
     public static double temperature(final Settings settings, final int seed, final double x, final double z,
                                      final double heightAboveSea) {
-        return temperature(settings, z, regional(seed, x, z), heightAboveSea);
+        return temperature(settings, z, regional(settings, seed, x, z), heightAboveSea);
     }
 
     /** As above, for a caller that already has the place's {@link #regional} term. */
