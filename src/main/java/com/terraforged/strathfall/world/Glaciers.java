@@ -92,6 +92,11 @@ public final class Glaciers {
         final double[] flux = new double[nodes];
         for (int k = land - 1; k >= 0; k--) {
             final int index = (int) order[k];
+            if (map.ice != null) {
+                flux[index] = map.volcanic[index] > 0f || rivers.lakeAt(index) != 0 ? 0.0 : map.ice[index];
+                continue;
+            }
+
             // Ice that comes to a volcano or to a lake ends there.
             if (map.volcanic[index] > 0f || rivers.lakeAt(index) != 0) {
                 flux[index] = 0.0;
@@ -137,7 +142,25 @@ public final class Glaciers {
         for (int k = 0; k < land; k++) {
             final int index = (int) order[k];
             final int receiver = map.receiver[index];
-            if (flux[index] < TRUNK_FLUX || receiver < 0) continue;
+            if (flux[index] < TRUNK_FLUX) continue;
+
+            // In an endless world a glacier that runs out of the window is ice as far as the window goes: its
+            // snout lies somewhere beyond, so it does not thin out toward the window's edge.
+            if (receiver < 0) {
+                if (settings.gradeCells > 0 && map.isLand(index)) {
+                    if (glaciers * FIELDS == found.length) {
+                        found = Arrays.copyOf(found, found.length * 2);
+                    }
+
+                    found[glaciers * FIELDS] = (float) map.positionX(index % size);
+                    found[glaciers * FIELDS + 1] = (float) map.positionZ(index / size);
+                    found[glaciers * FIELDS + 2] = toHead[index];
+                    glacier[index] = ++glaciers;
+                    toSnout[index] = (float) (4.0 * SNOUT_RUN);
+                    trunk[trunks++] = index;
+                }
+                continue;
+            }
 
             if (flux[receiver] >= TRUNK_FLUX && glacier[receiver] != 0) {
                 glacier[index] = glacier[receiver];
@@ -165,7 +188,8 @@ public final class Glaciers {
         for (int k = 0; k < trunks; k++) {
             final int index = trunk[k];
             final int receiver = map.receiver[index];
-            final double fall = Math.max(0.0, map.height[index] - map.height[receiver]) / distance(map, index, receiver);
+            final double fall = receiver < 0 ? 0.1
+                    : Math.max(0.0, map.height[index] - map.height[receiver]) / distance(map, index, receiver);
 
             deep[index] = (float) Noise.clamp(DRIVING_THICKNESS / (fall + 0.05), MIN_THICKNESS, MAX_THICKNESS);
         }
@@ -174,7 +198,7 @@ public final class Glaciers {
         for (int pass = 0; pass < 3; pass++) {
             for (int k = 0; k < trunks; k++) {
                 final int index = trunk[k];
-                final int below = glacier[map.receiver[index]] != 0 ? map.receiver[index] : index;
+                final int below = map.receiver[index] >= 0 && glacier[map.receiver[index]] != 0 ? map.receiver[index] : index;
                 final int above = feeder[index] >= 0 && glacier[feeder[index]] != 0 ? feeder[index] : index;
 
                 evened[index] = 0.5f * deep[index] + 0.25f * (deep[below] + deep[above]);
@@ -193,7 +217,7 @@ public final class Glaciers {
 
             deep[index] *= (float) ends;
             surface[index] = map.height[index] + deep[index];
-            if (glacier[receiver] != 0) {
+            if (receiver >= 0 && glacier[receiver] != 0) {
                 surface[index] = Math.max(surface[index], surface[receiver]);
             }
         }
@@ -262,6 +286,15 @@ public final class Glaciers {
      * How many degrees too warm a place is for ice to last: below zero it gains each year, above zero it
      * wastes. {@code height} is in blocks above sea level.
      */
+    /** The ice leaving a node in a year, given what comes into it, how warm it is and what falls on it. */
+    public static double pass(final double flux, final double warmth, final double precipitation, final double cell) {
+        final double change = warmth < 0.0
+                ? -warmth * precipitation * cell * cell
+                : -warmth * MELT * cell * cell * 2.0 * halfWidth(flux) / cell;
+
+        return Math.max(0.0, flux + change);
+    }
+
     public static double warmth(final Settings settings, final double temperature, final double height) {
         final double low = Noise.clamp(1.0 - height / (settings.relief() * GATHERING_HEIGHT), 0.0, 1.0);
         if (low <= 0.0) return temperature - BALANCE_TEMPERATURE;

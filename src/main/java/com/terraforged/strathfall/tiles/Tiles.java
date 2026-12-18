@@ -4,6 +4,7 @@ import com.terraforged.strathfall.world.Settings;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.terraforged.strathfall.world.Glaciers;
 import com.terraforged.strathfall.world.MacroBuilder;
 import com.terraforged.strathfall.world.MacroMap;
 import com.terraforged.strathfall.world.Noise;
@@ -702,6 +703,21 @@ public final class Tiles {
         final Piece piece = new Piece(grid, rain, Erosion.discharge(grid, rain));
         piece.moisture = moisture;
 
+        final Settings climate = erosion.settings.copy();
+        climate.climateSpan = climate.worldSize;
+        piece.warmth = new float[n * n];
+        IntStream.range(0, n).parallel().forEach(j -> {
+            for (int i = 0; i < n; i++) {
+                final int index = j * n + i;
+                if (grid.ocean[index]) continue;
+
+                final double temperature = Climate.temperature(climate, erosion.seed, grid.x(i), grid.z(j), grid.h[index]);
+                piece.warmth[index] = (float) Glaciers.warmth(climate, temperature, grid.h[index]);
+            }
+        });
+        piece.outI = new int[0];
+        piece.ice = ice(new Piece[] {null, null, null, null, piece, null, null, null, null}, new float[9][]);
+
         // Where each ring node with no way down inside sends its water: the steepest way down to the frozen
         // ground just beyond the ring, unless that is the sea.
         piece.outI = new int[n * n];
@@ -774,6 +790,9 @@ public final class Tiles {
          */
         public int[] outI;
         public int[] outJ;
+        /** For a patch: how warm each node is for ice (see Glaciers.warmth), and the ice it passes on by itself. */
+        public float[] warmth;
+        public float[] ice;
 
         boolean holds(final int gi, final int gj) {
             return gi >= grid.i0 && gj >= grid.j0 && gi < grid.i0 + grid.nx && gj < grid.j0 + grid.nz;
@@ -828,6 +847,39 @@ public final class Tiles {
         }
 
         return water;
+    }
+
+    /**
+     * The ice that flows through each node of a patch in a year, gathered on its cold heights, wasted lower
+     * down, and handed across patch borders as {@link #water} is. Neighbours may be null: then none comes in.
+     */
+    public float[] ice(final Piece[] around, final float[][] sent) {
+        final Piece piece = around[4];
+        final Grid grid = piece.grid;
+        final float[] ice = new float[grid.h.length];
+        for (int k = 0; k < 9; k++) {
+            final Piece other = around[k];
+            if (k == 4 || other == null) continue;
+
+            for (int index = 0; index < other.outI.length; index++) {
+                if (sent[k][index] <= 0f || other.outI[index] == NOWHERE || !piece.holds(other.outI[index], other.outJ[index])) continue;
+
+                ice[piece.index(other.outI[index], other.outJ[index])] += sent[k][index];
+            }
+        }
+
+        for (int s = grid.stack.length - 1; s >= 0; s--) {
+            final int index = grid.stack[s];
+            if (grid.ocean[index]) continue;
+
+            ice[index] = (float) Glaciers.pass(ice[index], piece.warmth[index], piece.rain[index], grid.dx);
+            final int receiver = grid.rcv[index];
+            if (receiver >= 0 && !grid.ocean[receiver]) {
+                ice[receiver] += ice[index];
+            }
+        }
+
+        return ice;
     }
 
     /** Half the width of a seam in cells: the ground this far either side of a border is simulated again. */

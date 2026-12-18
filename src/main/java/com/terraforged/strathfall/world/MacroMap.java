@@ -31,6 +31,11 @@ public final class MacroMap {
     public final float[] moisture;
     /** Precipitation-weighted upstream area in blocks squared. */
     public final float[] discharge;
+    /**
+     * In a window of an endless world, the ice that flows through each node in a year, counted over the whole
+     * world's drainage and not the window's alone; null in a finite world, where {@link Glaciers} counts it.
+     */
+    public float[] ice;
     /** Distance to the coastline: positive inland, negative out to sea. */
     public final float[] coast;
     /** Smoothed terrain gradient magnitude, blocks per block. */
