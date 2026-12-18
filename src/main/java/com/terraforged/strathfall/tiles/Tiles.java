@@ -525,8 +525,8 @@ public final class Tiles {
     private float blend(final Source source, final int i, final int j, final Field field) {
         final int bx = Math.floorDiv(i + unit() / 2, unit());
         final int bz = Math.floorDiv(j + unit() / 2, unit());
-        final double sx = share(i - bx * unit());
-        final double sz = share(j - bz * unit());
+        final double sx = share(i - bx * unit(), wander(bx, j, 0));
+        final double sz = share(j - bz * unit(), wander(bz, i, 1));
         double sum = 0.0;
 
         for (int corner = 0; corner < 4; corner++) {
@@ -541,10 +541,30 @@ public final class Tiles {
     }
 
     /** Share of the tile beyond a border in the blend at a cell this many cells past it. */
-    private double share(final int past) {
-        final double t = (past + 0.5 + band() - Erosion.RING) / (2.0 * (band() - Erosion.RING));
+    private double share(final int past, final double wander) {
+        final double reach = band() - Erosion.RING;
+        final double width = reach * Math.min(1.0, passWidth);
+        final double t = (past + 0.5 - wander * (reach - width) + width) / (2.0 * width);
 
         return Math.max(0.0, Math.min(1.0, t));
+    }
+
+    /**
+     * The ground passes from one tile to the other over this share of a seam's width, along a line that wanders
+     * from side to side of the seam. Where the two tiles' valleys do not line up, the water crosses from one to
+     * the other along that line: passed evenly across the whole seam, it ran dead straight down the border.
+     */
+    public double passWidth = Double.parseDouble(System.getProperty("passWidth", "0.4"));
+    private static final double WANDER_LENGTH = 700.0;
+
+    /** Where the line lies at a place along a border, from -1 to 1 across the seam: the same for every seam and corner there. */
+    private double wander(final int border, final int along, final int axis) {
+        if (passWidth >= 1.0) return 0.0;
+
+        final double at = (along + 0.5) * erosion.cell(seamLevel) / WANDER_LENGTH;
+
+        return Math.max(-1.0, Math.min(1.0, 1.6 * com.terraforged.strathfall.world.Noise.simplex(
+                erosion.seed + 7001 + axis * 131, at, border * 37.7)));
     }
 
     /** The tile that has most say at a cell. */
