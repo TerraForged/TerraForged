@@ -34,7 +34,7 @@ final class FarSections {
     private static final BlockState WATER = Blocks.WATER.defaultBlockState();
     private static final BlockState LAVA = Blocks.LAVA.defaultBlockState();
     private static final BlockState ICE = Blocks.ICE.defaultBlockState();
-    private static final BlockState SNOW = Blocks.SNOW.defaultBlockState();
+    private static final BlockState SNOW = Blocks.SNOW_BLOCK.defaultBlockState();
     private static final BlockState GRASS = Blocks.SHORT_GRASS.defaultBlockState();
     private static final BlockState FERN = Blocks.FERN.defaultBlockState();
     /** Of 256 columns of open turf, how many have grass or fern standing on them. */
@@ -188,7 +188,8 @@ final class FarSections {
                 int water = plan.water[index];
                 int lava = plan.lava[index];
                 boolean bare = top == ground;
-                // Snow lies on open ground, though not on ice.
+                // Snow lies on open ground, though not on ice. From far off a thin layer of it shimmers against the ground
+                // below, so the top block of the ground is shown as snow instead, which also keeps the height the same.
                 boolean snowy = cold[index] && bare && plan.top[index] != Soil.ICE.ordinal() && plan.top[index] != Soil.ICE_CLEAR.ordinal();
                 boolean frozen = cold[index] && water != Terrain.NO_WATER && top == water;
 
@@ -199,7 +200,7 @@ final class FarSections {
                 boolean tufted = bare && !snowy && GRASSY[plan.top[index]] && (Noise.hash(4409, x, z) & 0xff) < TUFTS;
 
                 int from = Math.max(columns.floor[index], base);
-                int to = Math.min(snowy || tufted ? top + 1 : top, base + 15);
+                int to = Math.min(tufted ? top + 1 : top, base + 15);
                 if (from > to) continue;
 
                 int biomeId = biome[((startZ + dz) / BIOME_CELL) * BIOME_CELLS + (startX + dx) / BIOME_CELL];
@@ -209,10 +210,12 @@ final class FarSections {
                 long id = air;
                 for (int y = from; y <= to; y++) {
                     BlockState state;
-                    if (y <= ground) {
+                    if (snowy && y == ground) {
+                        state = SNOW;
+                    } else if (y <= ground) {
                         state = StrathfallSurface.ground(plan, index, x, z, y, strata);
                     } else if (y > top) {
-                        state = snowy ? SNOW : wood[((startZ + dz) / BIOME_CELL) * BIOME_CELLS + (startX + dx) / BIOME_CELL].shape == Shape.CONE ? FERN : GRASS;
+                        state = wood[((startZ + dz) / BIOME_CELL) * BIOME_CELLS + (startX + dx) / BIOME_CELL].shape == Shape.CONE ? FERN : GRASS;
                     } else {
                         state = StrathfallSurface.ice(plan, index, y);
                         if (state == null) {
