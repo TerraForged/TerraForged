@@ -85,6 +85,9 @@ public final class Caves {
     /** Caves in an area about this wide share one style of decoration, its edges warped by up to STYLE_WARP. */
     private static final double STYLE_AREA = 128.0;
     private static final double STYLE_WARP = 48.0;
+    /** Caves in an area about this wide share one kind of cave on each level, its edges warped by up to REGION_WARP. */
+    private static final double REGION_AREA = 384.0;
+    private static final double REGION_WARP = 128.0;
     /** Entrances: the radius of an adit's tube, and of a decline's, which is wider so it shows from a distance. */
     private static final double MOUTH_RADIUS = 3.2;
     private static final double SHAFT_RADIUS = 4.0;
@@ -814,6 +817,34 @@ public final class Caves {
         final int own = Noise.hash(seed + 919, (int) Math.floor(node[0]),
                 (int) Math.floor(node[1]) * 7919 + (int) Math.floor(node[2]));
         return (area & 0xffff0000) | (own & 0xffff);
+    }
+
+    /**
+     * Where a tube lies, for choosing what kind of cave it is: the region and level of the node it belongs to, and
+     * the country over that node. {@code moisture} is on the scale of {@link MacroMap#moisture}; {@code volcanic}
+     * and {@code broadSlope} are the map's own.
+     */
+    public record Site(int region, int level, float moisture, float volcanic, float broadSlope) {
+    }
+
+    /** The site of a tube: an entrance's is the node it leads to, any other tube's the node it starts from. */
+    public Site site(final Tube tube) {
+        final double x = tube.entrance ? tube.bx : tube.ax;
+        final double y = tube.entrance ? tube.by : tube.ay;
+        final double z = tube.entrance ? tube.bz : tube.az;
+        final double warpX = REGION_WARP * Noise.simplex(seed + 931, x / REGION_AREA, z / REGION_AREA);
+        final double warpZ = REGION_WARP * Noise.simplex(seed + 933, x / REGION_AREA, z / REGION_AREA);
+        final int region = Noise.hash(seed + 935, (int) Math.floor((x + warpX) / REGION_AREA),
+                (int) Math.floor((z + warpZ) / REGION_AREA));
+        final double gx = map.gridX(x);
+        final double gz = map.gridZ(z);
+        return new Site(region, level(y), map.bilinear(map.moisture, gx, gz),
+                map.bilinear(map.volcanic, gx, gz), map.bilinear(map.broadSlope, gx, gz));
+    }
+
+    /** How many levels the network has, the highest numbered 0. */
+    public int levels() {
+        return levels.length;
     }
 
     private int cellSalt(final Level level, final int j, final int side) {

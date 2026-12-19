@@ -30,7 +30,6 @@ import com.terraforged.engine.util.pos.PosUtil;
 import com.terraforged.mod.util.storage.LongCache;
 import com.terraforged.mod.util.storage.LossyCache;
 import com.terraforged.mod.worldgen.biome.util.BiomeMapManager;
-import com.terraforged.mod.worldgen.cave.CaveType;
 import com.terraforged.mod.worldgen.noise.INoiseGenerator;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
@@ -53,7 +52,6 @@ public class Source extends BiomeSource {
     protected final Set<Holder<Biome>> possibleBiomes;
     protected BiomeSampler biomeSampler;
     protected BiomeMapManager biomeMapManager;
-    protected CaveBiomeSampler caveBiomeSampler;
     protected final LongCache<Holder<Biome>> cache = LossyCache.concurrent(2048, i -> (Holder<Biome>[]) new Holder[i]);
 
     public Source(INoiseGenerator noise, RegistryAccess access) {
@@ -63,7 +61,6 @@ public class Source extends BiomeSource {
         this.biomeMapManager = new BiomeMapManager(access);
         this.possibleBiomes = new ObjectLinkedOpenHashSet<>(biomeMapManager.getOverworldBiomes());
         this.biomeSampler = createSampler(noise, biomeMapManager);
-        this.caveBiomeSampler = new CaveBiomeSampler(800, biomeMapManager);
     }
 
     private static BiomeSampler createSampler(INoiseGenerator noise, BiomeMapManager biomeMapManager) {
@@ -79,7 +76,6 @@ public class Source extends BiomeSource {
         this.possibleBiomes.clear();
         this.possibleBiomes.addAll(biomeMapManager.getOverworldBiomes());
         this.biomeSampler = createSampler(noise, biomeMapManager);
-        this.caveBiomeSampler = new CaveBiomeSampler(800, biomeMapManager);
     }
 
     @Override
@@ -122,14 +118,6 @@ public class Source extends BiomeSource {
 
     public BiomeSampler getBiomeSampler() {
         return biomeSampler;
-    }
-
-    public CaveBiomeSampler getCaveBiomeSampler() {
-        return caveBiomeSampler;
-    }
-
-    public Holder<Biome> getUnderGroundBiome(int seed, int x, int z, CaveType type) {
-        return caveBiomeSampler.getUnderGroundBiome(this.seed + seed, x, z, type);
     }
 
     public Registry<Biome> getRegistry() {
