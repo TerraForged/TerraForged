@@ -85,6 +85,9 @@ public final class Caves {
     /** Caves in an area about this wide share one style of decoration, its edges warped by up to STYLE_WARP. */
     private static final double STYLE_AREA = 128.0;
     private static final double STYLE_WARP = 48.0;
+    /** Caves in an area about this wide share one kind of cave on each level, its edges warped by up to REGION_WARP. */
+    private static final double REGION_AREA = 384.0;
+    private static final double REGION_WARP = 128.0;
     /** Entrances: the radius of an adit's tube, and of a decline's, which is wider so it shows from a distance. */
     private static final double MOUTH_RADIUS = 3.2;
     private static final double SHAFT_RADIUS = 4.0;
@@ -132,10 +135,19 @@ public final class Caves {
      * A tube from one point to another, its radius going from one end's to the other's. It bends with the network
      * by {@code bendFrom} of the network's own bend at its first end, going to {@code bendTo} at its second, so the
      * tubes of an entrance meet each other and the network where they join. {@code key} names the node whose theme
-     * decorates it.
+     * decorates it, and (siteX, siteY, siteZ) is where that node lies, alike for every tube of a key: the kind of
+     * cave it is chosen there.
      */
     public record Tube(double ax, double ay, double az, double bx, double by, double bz, double ra, double rb,
-                       boolean entrance, double bendFrom, double bendTo, int key) {
+                       boolean entrance, double bendFrom, double bendTo, int key, double siteX, double siteY,
+                       double siteZ) {
+        /** A tube named by the node at its first end. */
+        Tube(final double ax, final double ay, final double az, final double bx, final double by, final double bz,
+             final double ra, final double rb, final boolean entrance, final double bendFrom, final double bendTo,
+             final int key) {
+            this(ax, ay, az, bx, by, bz, ra, rb, entrance, bendFrom, bendTo, key, ax, ay, az);
+        }
+
         private double margin() {
             return Math.max(ra, rb) * (1.0 + SWELL) + BEND * Math.max(bendFrom, bendTo);
         }
@@ -517,11 +529,13 @@ public final class Caves {
         double z = volcano.z();
         double y = Math.max(summit - SHAFT_DROP - 25.0 * Noise.hash01(salt, 1, 0), lowest + r);
         tubes.add(new Tube(volcano.x() + 0.5, summit + 4.0, volcano.z() + 0.5, x, y, z, VENT_RADIUS,
-                VENT_RADIUS + 0.5, true, 0.0, 0.0, key));
+                VENT_RADIUS + 0.5, true, 0.0, 0.0, key, x, y, z));
+        final double[] site = {x, y, z};
 
         final int caverns = 2 + (Noise.hash01(salt, 3, 0) < 0.5 ? 1 : 0);
         for (int n = 0; n < caverns; n++) {
-            pools.add(cavern(salt + 977 * n, x, y, z, r, n == 0 || Noise.hash01(salt, 60 + n, 0) < 0.5, key, tubes));
+            pools.add(cavern(salt + 977 * n, x, y, z, r, n == 0 || Noise.hash01(salt, 60 + n, 0) < 0.5, key, site,
+                    tubes));
             if (n + 1 == caverns) break;
 
             // The next, lower and further out, and the tube between their middles.
@@ -531,7 +545,8 @@ public final class Caves {
             final double nx = x + Math.cos(away) * across;
             final double nz = z + Math.sin(away) * across;
             final double ny = Math.max(lowest + next, y - 15.0 - 20.0 * Noise.hash01(salt, 50 + n, 0));
-            tubes.add(new Tube(x, y, z, nx, ny, nz, LINK_RADIUS, LINK_RADIUS, false, 0.0, 0.0, key));
+            tubes.add(new Tube(x, y, z, nx, ny, nz, LINK_RADIUS, LINK_RADIUS, false, 0.0, 0.0, key, site[0], site[1],
+                    site[2]));
             x = nx;
             y = ny;
             z = nz;
@@ -549,7 +564,7 @@ public final class Caves {
      * {@code tubes}.
      */
     private Pool cavern(final int salt, final double x, final double y, final double z, final double r,
-                        final boolean island, final int key, final List<Tube> tubes) {
+                        final boolean island, final int key, final double[] site, final List<Tube> tubes) {
         // 1. The nave and its bays.
         final double turn = 2.0 * Math.PI * Noise.hash01(salt, 10, 0);
         final double ux = Math.cos(turn);
@@ -572,7 +587,7 @@ public final class Caves {
         }
         for (final Lobe lobe : lobes) {
             tubes.add(new Tube(lobe.ax(), lobe.ay(), lobe.az(), lobe.bx(), lobe.by(), lobe.bz(), lobe.r(), lobe.r(),
-                    false, 0.0, 0.0, key));
+                    false, 0.0, 0.0, key, site[0], site[1], site[2]));
         }
 
         // 2. The lava over its floor, and the island under its middle.
@@ -814,6 +829,34 @@ public final class Caves {
         final int own = Noise.hash(seed + 919, (int) Math.floor(node[0]),
                 (int) Math.floor(node[1]) * 7919 + (int) Math.floor(node[2]));
         return (area & 0xffff0000) | (own & 0xffff);
+    }
+
+    /**
+     * Where a tube lies, for choosing what kind of cave it is: the region and level of the node it belongs to, and
+     * the country over that node. {@code moisture} is on the scale of {@link MacroMap#moisture}; {@code volcanic}
+     * and {@code broadSlope} are the map's own.
+     */
+    public record Site(int region, int level, float moisture, float volcanic, float broadSlope) {
+    }
+
+    /** The site of a tube, alike for every tube of its key. */
+    public Site site(final Tube tube) {
+        final double x = tube.siteX;
+        final double y = tube.siteY;
+        final double z = tube.siteZ;
+        final double warpX = REGION_WARP * Noise.simplex(seed + 931, x / REGION_AREA, z / REGION_AREA);
+        final double warpZ = REGION_WARP * Noise.simplex(seed + 933, x / REGION_AREA, z / REGION_AREA);
+        final int region = Noise.hash(seed + 935, (int) Math.floor((x + warpX) / REGION_AREA),
+                (int) Math.floor((z + warpZ) / REGION_AREA));
+        final double gx = map.gridX(x);
+        final double gz = map.gridZ(z);
+        return new Site(region, level(y), map.bilinear(map.moisture, gx, gz),
+                map.bilinear(map.volcanic, gx, gz), map.bilinear(map.broadSlope, gx, gz));
+    }
+
+    /** How many levels the network has, the highest numbered 0. */
+    public int levels() {
+        return levels.length;
     }
 
     private int cellSalt(final Level level, final int j, final int side) {
@@ -1192,8 +1235,9 @@ public final class Caves {
         final int key = connect(ex, y - 3.0, ez, MOUTH_RADIUS + 0.4, tubes);
         if (key == NO_WAY) return null;
 
+        final Tube way = tubes.getLast();
         tubes.addFirst(new Tube(sx, y, sz, ex, y - 3.0, ez, MOUTH_RADIUS, MOUTH_RADIUS + 0.4, true, MOUTH_BEND, 0.0,
-                key));
+                key, way.siteX, way.siteY, way.siteZ));
 
         return new Entrance(x, z, ground, List.copyOf(tubes));
     }
@@ -1217,7 +1261,9 @@ public final class Caves {
         final int key = connect(ex, ey, ez, SHAFT_RADIUS, tubes);
         if (key == NO_WAY) return null;
 
-        tubes.addFirst(new Tube(sx, sy, sz, ex, ey, ez, SHAFT_RADIUS, SHAFT_RADIUS, true, MOUTH_BEND, 0.0, key));
+        final Tube way = tubes.getLast();
+        tubes.addFirst(new Tube(sx, sy, sz, ex, ey, ez, SHAFT_RADIUS, SHAFT_RADIUS, true, MOUTH_BEND, 0.0, key,
+                way.siteX, way.siteY, way.siteZ));
 
         return new Entrance(x, z, ground, List.copyOf(tubes));
     }
@@ -1274,7 +1320,7 @@ public final class Caves {
             }
 
             final int key = key(at);
-            tubes.add(new Tube(x, y, z, at[0], at[1], at[2], radius, at[3], true, 0.0, 1.0, key));
+            tubes.add(new Tube(x, y, z, at[0], at[1], at[2], radius, at[3], true, 0.0, 1.0, key, at[0], at[1], at[2]));
             return key;
         }
 
