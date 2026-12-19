@@ -136,6 +136,12 @@ public final class ChunkPlan {
     public final int[] basementTop = new int[AREA];
 
     public final List<Feature> features = new ArrayList<>();
+    /**
+     * In a plan for far ground only, the ground and surface of each column of the plan and the ring round it,
+     * a row of {@code SIZE + 2} at a time from the ring's lowest corner; null in any other plan.
+     */
+    public int[] rimGround;
+    public double[] rimSurface;
 
     public int minGround = Integer.MAX_VALUE;
     public int maxGround = Integer.MIN_VALUE;
