@@ -1,7 +1,6 @@
 package com.terraforged.strathfall.far;
 
 import com.terraforged.strathfall.world.ChunkPlan;
-import com.terraforged.strathfall.world.Terrain;
 import com.terraforged.strathfall.world.World;
 
 /**
@@ -31,11 +30,10 @@ public final class FarColumns {
 
     private final int[] around = new int[WIDTH * WIDTH];
     private final float[] height = new float[WIDTH * WIDTH];
-    private final Terrain.Column column = new Terrain.Column();
 
     /** Reads the plan whose lowest corner is at block ({@code planX * 32}, {@code planZ * 32}) of a world. */
     public void read(final World world, final int planX, final int planZ) {
-        plan = world.planner.plan(planX, planZ, false);
+        plan = world.planner.far(planX, planZ);
 
         final int originX = planX << 5;
         final int originZ = planZ << 5;
@@ -46,10 +44,11 @@ public final class FarColumns {
                     around[at] = plan.ground[ChunkPlan.index(x, z)];
                     height[at] = surface(around[at], plan.fraction[ChunkPlan.index(x, z)]);
                 } else if ((x >= 0 && x < SIZE) || (z >= 0 && z < SIZE)) {
-                    // The ring of columns round the plan, for the slopes that cross its edge. Corners are not needed.
-                    world.terrain.sample(originX + x, originZ + z, column);
-                    around[at] = column.ground;
-                    height[at] = surface(column.ground, (float) Math.min(0.999, column.surface - Math.floor(column.surface)));
+                    // The ring of columns round the plan, for the slopes that cross its edge, as the plan was made
+                    // with them. Corners are not needed.
+                    final double surface = plan.rimSurface[at];
+                    around[at] = plan.rimGround[at];
+                    height[at] = surface(around[at], (float) Math.min(0.999, surface - Math.floor(surface)));
                 }
             }
         }
@@ -71,6 +70,14 @@ public final class FarColumns {
                 slope[index] = (float) Math.sqrt(dx * dx + dz * dz);
             }
         }
+    }
+
+    /**
+     * The surface of a column of the plan last read, or of the ring round it but not its corners, as the generator
+     * holds it: ground and fraction, and never quite at the bottom of the block.
+     */
+    public float surface(final int x, final int z) {
+        return height[(z + 1) * WIDTH + x + 1];
     }
 
     /** The height of a column's surface as the generator holds it: never quite at the bottom of its block. */

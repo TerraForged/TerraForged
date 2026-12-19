@@ -1,6 +1,9 @@
 package com.terraforged.mod.compat.voxy;
 
+import com.terraforged.mod.TerraForged;
+import com.terraforged.mod.worldgen.asset.VegetationConfig;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomeSampler;
+import com.terraforged.mod.worldgen.biome.vegetation.BiomeVegetation;
 import com.terraforged.mod.worldgen.biome.surface.StrathfallSurface;
 import com.terraforged.mod.worldgen.biome.surface.Surface;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
@@ -20,20 +23,25 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+import net.minecraft.world.level.levelgen.placement.PlacementContext;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * Turns the columns of one plan into the sections Voxy keeps, and hands them over: the ground with the blocks the
  * game would lay on it, filled as far down as any slope beside it shows, the water, ice and lava on it, each
- * column's biome, and snow where the biome is cold enough for it. Woods are stood in for: where a biome grows
- * trees, plain ones of its kind are set about as thickly as it grows them, though not where the game will plant
- * its own, and grass and fern stand here and there on open turf. Caves, structures and whatever else the game adds to a chunk after its ground are not here.
+ * column's biome, and snow where the biome is cold enough for it. Trees stand where the game will grow its own,
+ * grown as the game grows them ({@link FarTrees}), and grass and fern stand here and there on open turf. Caves,
+ * structures and whatever else the game adds to a chunk after its ground are not here.
  *
  * <p>One is kept by each thread that builds.
  */
-final class FarSections {
+final class FarSections implements FarTrees.Planter {
     private static final BlockState WATER = Blocks.WATER.defaultBlockState();
     private static final BlockState LAVA = Blocks.LAVA.defaultBlockState();
     private static final BlockState ICE = Blocks.ICE.defaultBlockState();
@@ -93,8 +101,24 @@ final class FarSections {
     /** The trees whose leaves reach into the plan, six numbers each: x and z in the plan, ground, trunk's top, cell, hash. */
     private int[] trees = new int[6 * 160];
     /** What each listed tree is: a tree the game grew ({@link FarFlora.Tree}), or a plain one made up here ({@link Wood}). */
-    private final Object[] kinds = new Object[160];
+    private Object[] kinds = new Object[160];
     private int treeCount;
+    /**
+     * Whether each tree is grown here, at the place the game will grow it and with the game's own seed for it, so
+     * that it comes out as the game's will. Without, a tree of the same biome is copied there from those read for it.
+     */
+    private static final boolean GROWN_TREES = true;
+    /** By square of the plan: whether the game sets its biome's trees out by its own rules, and not the mod. */
+    private final boolean[] bySelf = new boolean[BIOME_CELLS * BIOME_CELLS];
+    private FarTrees replay;
+    private FarScratch scratch;
+    /** Each column's highest block of ground, as trees grown on it find it, read as they ask for it. */
+    private final BlockState[] tops = new BlockState[ChunkPlan.AREA];
+    private final int[] bottom = new int[1];
+    private int chunkFirst;
+    private int seed;
+    private int originX;
+    private int originZ;
     private final Terrain.Column column = new Terrain.Column();
     /** Y of the highest block of anything in each column, trees among it. */
     private final int[] cover = new int[ChunkPlan.AREA];
@@ -161,6 +185,7 @@ final class FarSections {
                 woods.put(holder, grown);
             }
             wood[cell] = grown;
+            bySelf[cell] = source.generator.getBiomeGenerator().getVegetation(holder).config == VegetationConfig.NONE;
 
             for (int ground = 0; ground < FarFlora.GROUNDS; ground++) {
                 var known = florasOn.get(ground);
@@ -180,7 +205,7 @@ final class FarSections {
             }
         }
 
-        plant(world, seed, originX, originZ);
+        plant(world, noise, sampler, seed, originX, originZ);
 
         int sections = 0;
         for (int chunk = 0; chunk < 4; chunk++) {
@@ -342,14 +367,26 @@ final class FarSections {
     }
 
     /**
-     * Lists the trees whose leaves reach into the plan: at most one to each square of four columns, at a place that
-     * depends on the square alone, so that the plan next door lists the same trees along the edge it shares. A tree
-     * rooted beyond the edge is judged by the column of the plan nearest it. They stand only on open soil.
+     * Lists the trees whose leaves reach into the plan, of its own chunks and of the chunks round it, each grown
+     * where and as the game will grow it ({@link FarTrees}). The trees of a chunk round it are taken as the plan they
+     * lie in grew them, where that was made lately, so that both show the same trees along the edge they share.
+     *
+     * <p>Without {@link #GROWN_TREES}, a tree read for the biome is copied to each place the mod sets one at; where
+     * the game sets a biome's trees out by its own rules, which cannot be followed without growing them, plain ones
+     * stand in for them: at most one to each square of four columns, at a place that depends on the square alone,
+     * judged by the column of the plan nearest it, and only on open soil.
      */
-    private void plant(World world, int seed, int originX, int originZ) {
+    private void plant(World world, StrathfallNoise noise, StrathfallBiomeSampler sampler, int seed, int originX, int originZ) {
         var plan = columns.plan;
         treeCount = 0;
         System.arraycopy(columns.top, 0, cover, 0, cover.length);
+        this.seed = seed;
+        this.originX = originX;
+        this.originZ = originZ;
+
+        if (replay == null) replay = new FarTrees(grown.generator, noise, sampler);
+        Arrays.fill(tops, null);
+        replay.replay(grown.level.getSeed(), seed, world, columns, plan, heights, cuts, originX >> 5, originZ >> 5, this);
 
         for (int cellZ = -2 * TREE_CELL; cellZ < FarColumns.SIZE + 2 * TREE_CELL; cellZ += TREE_CELL) {
             for (int cellX = -2 * TREE_CELL; cellX < FarColumns.SIZE + 2 * TREE_CELL; cellX += TREE_CELL) {
@@ -360,10 +397,11 @@ final class FarSections {
                 int nearZ = Math.max(0, Math.min(FarColumns.SIZE - 1, z));
                 int near = ChunkPlan.index(nearX, nearZ);
                 int cell = (nearZ / BIOME_CELL) * BIOME_CELLS + nearX / BIOME_CELL;
+                if (!bySelf[cell] || GROWN_TREES) continue;
 
                 // A tree the game grew for this biome where one could be read, and a plain one made up here where not.
                 int on = WOODED[plan.top[near]];
-                if (on < 0 || treeCount == kinds.length) continue;
+                if (on < 0) continue;
                 var read = flora[on][cell];
                 var kind = read == FarFlora.UNREAD && on == FarFlora.TURF ? wood[cell] : Wood.NONE;
                 float chance = read.trees.length > 0 ? read.treeChance : kind.chance;
@@ -387,21 +425,244 @@ final class FarSections {
 
                 // The block under a tree's highest, whichever kind it is.
                 int crown = tree != null ? ground + tree.top() : ground + kind.height + ((hash >>> 24) & 0x7f) % (kind.spread + 1);
-                int at = treeCount * 6;
-                trees[at] = x;
-                trees[at + 1] = z;
-                trees[at + 2] = ground;
-                trees[at + 3] = crown;
-                trees[at + 4] = cell;
-                trees[at + 5] = hash;
-                kinds[treeCount++] = tree != null ? tree : kind;
+                list(x, z, ground, crown, cell, hash, tree != null ? tree : kind, reach);
+            }
+        }
+    }
 
-                for (int tz = Math.max(0, z - reach); tz <= Math.min(FarColumns.SIZE - 1, z + reach); tz++) {
-                    for (int tx = Math.max(0, x - reach); tx <= Math.min(FarColumns.SIZE - 1, x + reach); tx++) {
-                        int index = ChunkPlan.index(tx, tz);
-                        cover[index] = Math.max(cover[index], crown + 1);
-                    }
+    @Override
+    public boolean begin(int chunkX, int chunkZ, boolean inside) {
+        chunkFirst = treeCount;
+        if (!GROWN_TREES) return false;
+
+        if (!inside) {
+            // The plan the chunk lies in may have grown its trees already, and those are the ones it shows.
+            var known = grown.trees(chunkX, chunkZ);
+            if (known != null) {
+                for (int i = 0; i < known.trees().length; i++) {
+                    int at = i * 4;
+                    int[] where = known.where();
+                    place(where[at] - originX, where[at + 1] - originZ, where[at + 2], where[at + 3], known.trees()[i]);
                 }
+                return true;
+            }
+        }
+        if (scratch == null) scratch = new FarScratch(grown.level, null, FarFlora.turf(FarFlora.TURF));
+        scratch.clear(land, (chunkX << 4) - (FarScratch.SPAN - 16) / 2, (chunkZ << 4) - (FarScratch.SPAN - 16) / 2);
+        return false;
+    }
+
+    @Override
+    public void end(int chunkX, int chunkZ, boolean inside) {
+        if (!GROWN_TREES || !inside) return;
+
+        // Kept for the plans beside this one: only the trees that reach over to them.
+        int count = 0;
+        int[] where = new int[(treeCount - chunkFirst) * 4];
+        var grownHere = new FarFlora.Tree[treeCount - chunkFirst];
+        for (int tree = chunkFirst; tree < treeCount; tree++) {
+            int at = tree * 6;
+            var kind = (FarFlora.Tree) kinds[tree];
+            int x = trees[at], z = trees[at + 1], reach = kind.reach();
+            if (x >= reach && z >= reach && x < FarColumns.SIZE - reach && z < FarColumns.SIZE - reach) continue;
+
+            where[count * 4] = x + originX;
+            where[count * 4 + 1] = z + originZ;
+            where[count * 4 + 2] = trees[at + 2];
+            where[count * 4 + 3] = trees[at + 5];
+            grownHere[count++] = kind;
+        }
+        grown.keep(chunkX, chunkZ, new FarFlora.ChunkTrees(Arrays.copyOf(where, count * 4), Arrays.copyOf(grownHere, count)));
+    }
+
+    @Override
+    public void tree(int x, int z, int ground, Holder<Biome> biome, BiomeVegetation vegetation, long chunkSeed, int offset, int hash) {
+        if (GROWN_TREES) {
+            var features = vegetation.features.trees();
+            for (int i = 0; i < features.length; i++) {
+                int mark = scratch.changed.size();
+                try {
+                    features[i].placeWithBiomeCheck(scratch, grown.generator, replay.seeded(chunkSeed, offset + i), pos.set(x, ground, z));
+                } catch (RuntimeException failed) {
+                    unGrown(features[i], failed);
+                }
+                keep(mark, x, z, hash);
+            }
+            return;
+        }
+
+        var plan = columns.plan;
+        int px = x - originX;
+        int pz = z - originZ;
+        int nearX = Math.max(0, Math.min(FarColumns.SIZE - 1, px));
+        int nearZ = Math.max(0, Math.min(FarColumns.SIZE - 1, pz));
+        int near = ChunkPlan.index(nearX, nearZ);
+        // Water or ice over the ground, where the game's trees find no footing.
+        if (px == nearX && pz == nearZ && columns.top[near] != plan.ground[near]) return;
+
+        int on = WOODED[plan.top[near]];
+        if (on < 0) return;
+        int cell = (nearZ / BIOME_CELL) * BIOME_CELLS + nearX / BIOME_CELL;
+        var read = flora(biome, on);
+        var kind = read == FarFlora.UNREAD && on == FarFlora.TURF ? wood(biome) : Wood.NONE;
+        if (read.trees.length == 0 && kind == Wood.NONE) return;
+
+        var tree = read.trees.length > 0 ? read.tree((Noise.hash(seed + 771, x, z) & 0xffff) / 65536F) : null;
+        int reach = tree != null ? tree.reach() : REACH;
+        if (!reaches(px, pz, reach)) return;
+
+        int crown = tree != null ? ground + tree.top() : ground + kind.height + ((hash >>> 24) & 0x7f) % (kind.spread + 1);
+        list(px, pz, ground, crown, cell, hash, tree != null ? tree : kind, reach);
+    }
+
+    @Override
+    public void bySelf(int x, int z, int ground, Holder<Biome> biome, BiomeVegetation vegetation, long chunkSeed, int offset) {
+        if (!GROWN_TREES) return;
+
+        var features = vegetation.features.trees();
+        for (int i = 0; i < features.length; i++) {
+            place(features[i], replay.seeded(chunkSeed, offset + i), new BlockPos(x, ground, z));
+        }
+    }
+
+    @Override
+    public void others(int x, int y, int z, Holder<Biome> biome, BiomeVegetation vegetation, long chunkSeed, int offset) {
+        if (!GROWN_TREES) return;
+
+        // Each is seeded for itself, so those that grow no trees are passed over.
+        var growsTrees = flora(biome, FarFlora.TURF).growsTrees;
+        var features = vegetation.features.other();
+        for (int i = 0; i < features.length && i < growsTrees.length; i++) {
+            if (growsTrees[i]) place(features[i], replay.seeded(chunkSeed, offset + i), new BlockPos(x, y, z));
+        }
+    }
+
+    /**
+     * Places a feature as the game does: its rules find the places, which are read on the patch laid as the chunk's
+     * ground, and the feature is grown at each in turn with the one random running on. Each tree grown is listed.
+     */
+    private void place(PlacedFeature placed, RandomSource random, BlockPos origin) {
+        var generator = grown.generator;
+        try {
+            var context = new PlacementContext(scratch, generator, Optional.of(placed));
+            Stream<BlockPos> places = Stream.of(origin);
+            for (var modifier : placed.placement()) {
+                places = places.flatMap(at -> modifier.getPositions(context, random, at));
+            }
+            places.forEach(at -> {
+                int mark = scratch.changed.size();
+                placed.feature().value().place(scratch, generator, random, at);
+                keep(mark, at.getX(), at.getZ(), Noise.hash(seed + 9151, at.getX(), at.getZ()));
+            });
+        } catch (RuntimeException failed) {
+            unGrown(placed, failed);
+        }
+    }
+
+    /** A feature that could not be grown on the patch, which is left out of far ground. */
+    private static void unGrown(PlacedFeature placed, RuntimeException failed) {
+        TerraForged.LOG.debug("Distant ground: a tree could not be grown by {}", placed.feature().unwrapKey().orElse(null), failed);
+    }
+
+    /** Lists what was grown on the patch since {@code mark} as a tree rooted at block ({@code x}, {@code z}). */
+    private void keep(int mark, int x, int z, int hash) {
+        var tree = FarFlora.grownSince(scratch, mark, x, z, bottom);
+        if (tree != null) place(x - originX, z - originZ, bottom[0] - 1, hash, tree);
+    }
+
+    /** Lists a tree the game grew, rooted at a column of the plan or beyond it, where it reaches into the plan. */
+    private void place(int x, int z, int ground, int hash, FarFlora.Tree tree) {
+        if (!reaches(x, z, tree.reach())) return;
+
+        int nearX = Math.max(0, Math.min(FarColumns.SIZE - 1, x));
+        int nearZ = Math.max(0, Math.min(FarColumns.SIZE - 1, z));
+        int cell = (nearZ / BIOME_CELL) * BIOME_CELLS + nearX / BIOME_CELL;
+        list(x, z, ground, ground + tree.top(), cell, hash, tree, tree.reach());
+    }
+
+    /** Whether a tree rooted at a column of the plan, or beyond it, reaches as far as the plan. */
+    private static boolean reaches(int x, int z, int reach) {
+        return x >= -reach && z >= -reach && x < FarColumns.SIZE + reach && z < FarColumns.SIZE + reach;
+    }
+
+    /**
+     * The plan's ground as the game's chunks have it when their trees are set out, for trees to be grown on: each
+     * column's ground, water and highest block, read from the plan's nearest column where it lies beyond the plan.
+     */
+    private final FarScratch.Land land = new FarScratch.Land() {
+        @Override
+        public int ground(int x, int z) {
+            return columns.plan.ground[near(x, z)];
+        }
+
+        @Override
+        public int water(int x, int z) {
+            int index = near(x, z);
+            int top = columns.top[index];
+            return top > columns.plan.ground[index] ? top : Integer.MIN_VALUE;
+        }
+
+        @Override
+        public BlockState top(int x, int z) {
+            int index = near(x, z);
+            var known = tops[index];
+            if (known == null) {
+                var plan = columns.plan;
+                plan.strata(index, strata);
+                known = StrathfallSurface.ground(plan, index, originX + (index & 31), originZ + (index >> 5), plan.ground[index], strata);
+                tops[index] = known;
+            }
+            return known;
+        }
+
+        @Override
+        public Holder<Biome> biome(int x, int y, int z) {
+            return replay.biome(x, y, z);
+        }
+
+        private int near(int x, int z) {
+            return ChunkPlan.index(Math.max(0, Math.min(FarColumns.SIZE - 1, x - originX)), Math.max(0, Math.min(FarColumns.SIZE - 1, z - originZ)));
+        }
+    };
+
+    private FarFlora flora(Holder<Biome> biome, int ground) {
+        var known = florasOn.get(ground);
+        var read = known.get(biome);
+        if (read == null) {
+            read = grown.of(biome, ground);
+            known.put(biome, read);
+        }
+        return read;
+    }
+
+    private Wood wood(Holder<Biome> biome) {
+        var made = woods.get(biome);
+        if (made == null) {
+            made = Wood.of(biome);
+            woods.put(biome, made);
+        }
+        return made;
+    }
+
+    /** Adds a tree to the list, and raises what covers the columns it may reach over. */
+    private void list(int x, int z, int ground, int crown, int cell, int hash, Object kind, int reach) {
+        if (treeCount == kinds.length) {
+            kinds = Arrays.copyOf(kinds, treeCount * 2);
+            trees = Arrays.copyOf(trees, treeCount * 12);
+        }
+        int at = treeCount * 6;
+        trees[at] = x;
+        trees[at + 1] = z;
+        trees[at + 2] = ground;
+        trees[at + 3] = crown;
+        trees[at + 4] = cell;
+        trees[at + 5] = hash;
+        kinds[treeCount++] = kind;
+
+        for (int tz = Math.max(0, z - reach); tz <= Math.min(FarColumns.SIZE - 1, z + reach); tz++) {
+            for (int tx = Math.max(0, x - reach); tx <= Math.min(FarColumns.SIZE - 1, x + reach); tx++) {
+                int index = ChunkPlan.index(tx, tz);
+                cover[index] = Math.max(cover[index], crown + 1);
             }
         }
     }

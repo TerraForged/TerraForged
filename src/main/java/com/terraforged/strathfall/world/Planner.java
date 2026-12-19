@@ -309,6 +309,8 @@ public final class Planner {
 
     private static final class Scratch {
         final Terrain.Column column = new Terrain.Column();
+        /** Whether the chunk is planned for far ground, which leaves out what is only seen close to. */
+        boolean far;
         /** Structure sites near the chunk being planned; no tree, shrub or boulder stands on their structures. */
         List<Structures.Site> sites = List.of();
         final float[] surface = new float[WIDTH * WIDTH];
@@ -471,8 +473,27 @@ public final class Planner {
 
     /** As {@link #plan(int, int)}, leaving out the trees, shrubs and boulders when {@code rooted} is false. */
     public ChunkPlan plan(final int chunkX, final int chunkZ, final boolean rooted) {
+        return plan(chunkX, chunkZ, rooted, false);
+    }
+
+    /**
+     * A plan for ground seen from far off: as {@link #plan(int, int, boolean)} without its trees, shrubs and
+     * boulders, and without what is only seen close to, which is left unset: ground cover, what floats on water and
+     * grows on the sea's bed, tints and zones. It holds the ground of the ring of columns round it as well
+     * ({@link ChunkPlan#rimGround}), which are read to plan it.
+     */
+    public ChunkPlan far(final int chunkX, final int chunkZ) {
+        return plan(chunkX, chunkZ, false, true);
+    }
+
+    private ChunkPlan plan(final int chunkX, final int chunkZ, final boolean rooted, final boolean far) {
         final Scratch s = scratch.get();
+        s.far = far;
         final ChunkPlan plan = new ChunkPlan(chunkX, chunkZ);
+        if (far) {
+            plan.rimGround = new int[WIDTH * WIDTH];
+            plan.rimSurface = new double[WIDTH * WIDTH];
+        }
         final int originX = chunkX << 5;
         final int originZ = chunkZ << 5;
         s.sites = world.structures.near(originX, originZ, originX + ChunkPlan.SIZE - 1,
@@ -489,6 +510,10 @@ public final class Planner {
                 s.surface[(lz + BORDER) * WIDTH + lx + BORDER] = (float) column.surface;
                 s.water[(lz + BORDER) * WIDTH + lx + BORDER] = column.water;
                 s.lavaBorder[(lz + BORDER) * WIDTH + lx + BORDER] = column.lavaGround;
+                if (far) {
+                    plan.rimGround[(lz + BORDER) * WIDTH + lx + BORDER] = column.ground;
+                    plan.rimSurface[(lz + BORDER) * WIDTH + lx + BORDER] = column.surface;
+                }
 
                 if (lx < 0 || lz < 0 || lx >= ChunkPlan.SIZE || lz >= ChunkPlan.SIZE) continue;
 
@@ -730,7 +755,7 @@ public final class Planner {
         s.dryland[index] = null;
         plan.cover[index] = ChunkPlan.NO_COVER;
         plan.afloat[index] = ChunkPlan.NO_COVER;
-        plan.tint[index] = tint(temperature, moisture);
+        if (!s.far) plan.tint[index] = tint(temperature, moisture);
         s.marshy[index] = false;
         s.bed[index] = -1;
         s.live[index] = false;
@@ -819,7 +844,7 @@ public final class Planner {
             }
 
             // What grows on the sea's bed keeps clear of the ice over it, so it comes after.
-            if (sea) {
+            if (sea && !s.far) {
                 seaLife(plan, s, index, x, z, waterDepth, blob);
             }
 
@@ -830,14 +855,16 @@ public final class Planner {
                 habitat = Habitat.OPEN_OCEAN;
             }
             if (mire && !frozen && plan.iceAbove[index] == 0) {
-                swampWater(plan, index, x, z, waterDepth, dither + 0.5);
+                if (!s.far) swampWater(plan, index, x, z, waterDepth, dither + 0.5);
                 s.niche[index] = Niche.SWAMP;
                 habitat = Habitat.SWAMP;
             } else if (pool) {
                 // A pool is part of the marsh round it, frozen or not. Reeds stand in it while it is open.
-                final double reeds = Noise.fbm(seed + 226, x / 12.0, z / 12.0, 2, 0.5);
-                if (!frozen && plan.iceAbove[index] == 0 && dither + 0.5 < 0.5 * Noise.smoothstep(-0.1, 0.3, reeds)) {
-                    plan.cover[index] = (byte) Plant.REEDS_WATER.ordinal();
+                if (!s.far) {
+                    final double reeds = Noise.fbm(seed + 226, x / 12.0, z / 12.0, 2, 0.5);
+                    if (!frozen && plan.iceAbove[index] == 0 && dither + 0.5 < 0.5 * Noise.smoothstep(-0.1, 0.3, reeds)) {
+                        plan.cover[index] = (byte) Plant.REEDS_WATER.ordinal();
+                    }
                 }
 
                 habitat = temperature < MARSH_TUNDRA ? Habitat.TUNDRA : Habitat.SWAMP;
@@ -912,7 +939,7 @@ public final class Planner {
                 coverChance = top == Soil.MUD ? 0.5 : 0.8;
                 plantable = true;
                 s.niche[index] = Niche.SWAMP;
-                tintToward(plan, index, SWAMP_TINT, 0.7 * Math.min(1.0, swamp));
+                if (!s.far) tintToward(plan, index, SWAMP_TINT, 0.7 * Math.min(1.0, swamp));
             } else if (s.pinnacle[index] >= 2f) {
                 // The stone of a stone forest stands bare.
                 top = Soil.ROCK;
@@ -989,9 +1016,9 @@ public final class Planner {
                 plantable = true;
                 s.marshy[index] = true;
                 s.scrub[index] = (float) (0.5 * scrub);
-                tintToward(plan, index, MARSH_TINT, 0.6 * Math.min(1.0, marsh));
+                if (!s.far) tintToward(plan, index, MARSH_TINT, 0.6 * Math.min(1.0, marsh));
                 if (scrub > 0.0) {
-                    tintToward(plan, index, heathTint(x, z, fell, moor), 0.5 * scrub);
+                    if (!s.far) tintToward(plan, index, heathTint(x, z, fell, moor), 0.5 * scrub);
                 }
             } else if (s.bar[index] > 0.45 + 0.2 * dither && slope < 0.6 && !snowy) {
                 top = ashen(s, index, rock, mottle) ? Soil.SAND_ASH : Soil.SAND;
@@ -1099,9 +1126,9 @@ public final class Planner {
                 plantable = true;
                 s.scrub[index] = (float) scrub;
                 if (scrub > 0.0) {
-                    tintToward(plan, index, heathTint(x, z, fell, moor), scrub);
+                    if (!s.far) tintToward(plan, index, heathTint(x, z, fell, moor), scrub);
                 } else if (dryland != null) {
-                    tintToward(plan, index, drylandTint(dryland, x, z), 0.75);
+                    if (!s.far) tintToward(plan, index, drylandTint(dryland, x, z), 0.75);
                     s.dryland[index] = dryland;
                 }
             }
@@ -1133,7 +1160,7 @@ public final class Planner {
                 }
             }
 
-            if (coverChance > 0.0 && Noise.hash01(seed + 204, x, z) < coverChance) {
+            if (!s.far && coverChance > 0.0 && Noise.hash01(seed + 204, x, z) < coverChance) {
                 plan.cover[index] = (byte) pick(Plant.COVERS, s, index, top == Soil.SNOW, marshy ? marsh : 0.0,
                         Noise.hash01(seed + 205, x, z), x, z);
             }
@@ -1159,7 +1186,7 @@ public final class Planner {
             plan.habitat[index] = (byte) habitat.ordinal();
         }
 
-        plan.zone[index] = zone(Habitat.VALUES[plan.habitat[index]], s.arid[index], x, z);
+        if (!s.far) plan.zone[index] = zone(Habitat.VALUES[plan.habitat[index]], s.arid[index], x, z);
         plan.top[index] = (byte) top.ordinal();
         plan.under[index] = (byte) under.ordinal();
         plan.soilDepth[index] = (byte) depth;
