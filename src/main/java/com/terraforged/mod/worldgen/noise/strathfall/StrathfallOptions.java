@@ -11,8 +11,9 @@ import java.util.Map;
 
 /**
  * What a player may change about a simulated world. It is kept with the generator, under "strathfall" in the world
- * preset of a data pack, as a map from each option's key to its value; a key left out takes its default, so the
- * presets written before there were any options still read as they did.
+ * preset of a data pack, as a map from each option's key to its value; a key left out takes what the built-in
+ * preset of that kind of world, finite or endless, has (see {@link StrathfallPresets}), so the presets written
+ * before there were any options still read as they did.
  *
  * <p>The values are held in the order of {@link #OPTIONS}. An instance is never changed once a generator holds it:
  * the settings screen works on a copy.
@@ -26,7 +27,7 @@ public final class StrathfallOptions {
      * @param step  the least change the slider makes
      * @param whole whether it is shown and stored as a whole number
      */
-    public record Option(String key, String group, double min, double max, double step, double fallback, boolean whole) {
+    public record Option(String key, String group, double min, double max, double step, boolean whole) {
         public double clamp(double value) {
             double stepped = Math.round((value - min) / step) * step + min;
             // Rounded so that a sum of steps reads 0.42 and not 0.42000000000000004.
@@ -37,63 +38,60 @@ public final class StrathfallOptions {
     /** Blocks to a cell of the simulated map. */
     public static final int CELL = 16;
 
-    /** The share of an endless world that is land where none is given: more than of a finite one, which is ringed by sea. */
-    public static final double ENDLESS_LAND = 0.55;
-
     /**
      * One for an endless world, the simulation tiled for ever, and nothing for the one finite world. World size is
      * then the size of a tile, and the distance over which the climate runs from north to south and back.
      */
-    public static final Option ENDLESS = new Option("endless", "continents", 0, 1, 1, 0, true);
-    public static final Option WORLD_SIZE = new Option("world_size", "continents", 8192, 32768, 1024, 16384, true);
-    public static final Option LAND_FRACTION = new Option("land_fraction", "continents", 0.10, 0.80, 0.01, 0.42, false);
-    public static final Option CONTINENT_SCALE = new Option("continent_scale", "continents", 0.5, 2.0, 0.05, 1.0, false);
-    public static final Option MOUNTAIN_SCALE = new Option("mountain_scale", "continents", 0.5, 2.0, 0.05, 0.85, false);
-    public static final Option DETAIL_SCALE = new Option("detail_scale", "continents", 0.5, 2.0, 0.05, 1.0, false);
+    public static final Option ENDLESS = new Option("endless", "continents", 0, 1, 1, true);
+    public static final Option WORLD_SIZE = new Option("world_size", "continents", 8192, 32768, 1024, true);
+    public static final Option LAND_FRACTION = new Option("land_fraction", "continents", 0.10, 0.80, 0.01, false);
+    public static final Option CONTINENT_SCALE = new Option("continent_scale", "continents", 0.5, 2.0, 0.05, false);
+    public static final Option MOUNTAIN_SCALE = new Option("mountain_scale", "continents", 0.5, 2.0, 0.05, false);
+    public static final Option DETAIL_SCALE = new Option("detail_scale", "continents", 0.5, 2.0, 0.05, false);
 
     /** Blocks from the sea to the highest peaks. Held below the top of the world when it is applied. */
-    public static final Option MOUNTAIN_HEIGHT = new Option("mountain_height", "heights", 96, 512, 1, 400, true);
-    public static final Option MOUNTAIN_STEEPNESS = new Option("mountain_steepness", "heights", 0.3, 1.5, 0.05, 0.55, false);
-    public static final Option BASE_HEIGHT = new Option("base_height", "heights", 8, 64, 1, 35, true);
-    public static final Option PLATEAU_HEIGHT = new Option("plateau_height", "heights", 0, 160, 4, 72, true);
-    public static final Option HILL_HEIGHT = new Option("hill_height", "heights", 0, 120, 1, 40, true);
+    public static final Option MOUNTAIN_HEIGHT = new Option("mountain_height", "heights", 96, 512, 1, true);
+    public static final Option MOUNTAIN_STEEPNESS = new Option("mountain_steepness", "heights", 0.3, 1.5, 0.05, false);
+    public static final Option BASE_HEIGHT = new Option("base_height", "heights", 8, 64, 1, true);
+    public static final Option PLATEAU_HEIGHT = new Option("plateau_height", "heights", 0, 160, 4, true);
+    public static final Option HILL_HEIGHT = new Option("hill_height", "heights", 0, 120, 1, true);
     /** Blocks that the low hills scattered over level country rise. Nothing leaves the plains flat. */
-    public static final Option PLAIN_HILLS = new Option("plain_hills", "heights", 0, 40, 1, 15, true);
+    public static final Option PLAIN_HILLS = new Option("plain_hills", "heights", 0, 40, 1, true);
     /** About this share of the level country carries low hills; the rest stays flat. */
-    public static final Option PLAIN_HILL_SHARE = new Option("plain_hill_share", "heights", 0.0, 1.0, 0.05, 0.7, false);
+    public static final Option PLAIN_HILL_SHARE = new Option("plain_hill_share", "heights", 0.0, 1.0, 0.05, false);
     /** About this share of hill country carries hills; the rest of it lies open. */
-    public static final Option HILL_SHARE = new Option("hill_share", "heights", 0.0, 1.0, 0.05, 0.65, false);
+    public static final Option HILL_SHARE = new Option("hill_share", "heights", 0.0, 1.0, 0.05, false);
     /** How deep the gullies are cut into steep ground, as a share of the usual depth. Nothing leaves slopes smooth. */
-    public static final Option EROSION = new Option("erosion", "heights", 0.0, 3.0, 0.05, 1.0, false);
-    public static final Option VOLCANO_HEIGHT = new Option("volcano_height", "heights", 0, 240, 4, 128, true);
-    public static final Option OCEAN_DEPTH = new Option("ocean_depth", "heights", 16, 112, 4, 72, true);
+    public static final Option EROSION = new Option("erosion", "heights", 0.0, 3.0, 0.05, false);
+    public static final Option VOLCANO_HEIGHT = new Option("volcano_height", "heights", 0, 240, 4, true);
+    public static final Option OCEAN_DEPTH = new Option("ocean_depth", "heights", 16, 112, 4, true);
 
-    public static final Option RIVER_DENSITY = new Option("river_density", "rivers", 0.25, 3.0, 0.05, 0.75, false);
-    public static final Option RIVER_WIDTH = new Option("river_width", "rivers", 0.5, 4.0, 0.1, 1.0, false);
-    public static final Option TIDAL_REACH = new Option("tidal_reach", "rivers", 0, 16, 1, 14, true);
+    public static final Option RIVER_DENSITY = new Option("river_density", "rivers", 0.25, 3.0, 0.05, false);
+    public static final Option RIVER_WIDTH = new Option("river_width", "rivers", 0.5, 4.0, 0.1, false);
+    public static final Option TIDAL_REACH = new Option("tidal_reach", "rivers", 0, 16, 1, true);
 
-    public static final Option TEMPERATURE_NORTH = new Option("temperature_north", "climate", -30, 40, 1, -9, true);
-    public static final Option TEMPERATURE_SOUTH = new Option("temperature_south", "climate", -30, 40, 1, 31, true);
+    public static final Option TEMPERATURE_NORTH = new Option("temperature_north", "climate", -30, 40, 1, true);
+    public static final Option TEMPERATURE_SOUTH = new Option("temperature_south", "climate", -30, 40, 1, true);
     /**
      * Degrees that whole countries of an endless world run warmer or colder than their latitude, which bends its
      * bands of climate. A finite world keeps its plain run from north to south.
      */
-    public static final Option CLIMATE_WANDER = new Option("climate_wander", "climate", 0, 14, 0.5, 9, false);
-    public static final Option RAINFALL = new Option("rainfall", "climate", 0.25, 3.0, 0.05, 1.0, false);
-    public static final Option FOREST_COVER = new Option("forest_cover", "climate", 0.0, 2.0, 0.05, 1.0, false);
+    public static final Option CLIMATE_WANDER = new Option("climate_wander", "climate", 0, 14, 0.5, false);
+    public static final Option RAINFALL = new Option("rainfall", "climate", 0.25, 3.0, 0.05, false);
+    public static final Option FOREST_COVER = new Option("forest_cover", "climate", 0.0, 2.0, 0.05, false);
 
     /** How many caves there are, as a share of the usual. Nothing leaves the ground solid. */
-    public static final Option CAVE_DENSITY = new Option("cave_density", "caves", 0.0, 1.6, 0.05, 1.0, false);
+    public static final Option CAVE_DENSITY = new Option("cave_density", "caves", 0.0, 1.6, 0.05, false);
     /** Blocks across the squares of ground that each hold at most one way down into the caves. */
-    public static final Option CAVE_ENTRANCES = new Option("cave_entrances", "caves", 64, 400, 4, 100, true);
+    public static final Option CAVE_ENTRANCES = new Option("cave_entrances", "caves", 64, 400, 4, true);
 
     /**
      * How the common country is split between TerraForged's own choice of biomes and the biomes of mods: nothing
      * keeps mods' biomes out, a half gives each of them the weight of one of ours, one prefers them wherever they fit.
      */
-    public static final Option MODDED_BIOMES = new Option("modded_biomes", "biomes", 0.0, 1.0, 0.05, 0.5, false);
+    public static final Option MODDED_BIOMES = new Option("modded_biomes", "biomes", 0.0, 1.0, 0.05, false);
     /** The share of biome cells given to rare biomes, which all the rare biomes that fit a place share out. */
-    public static final Option RARE_BIOMES = new Option("rare_biomes", "biomes", 0.0, 0.15, 0.01, 0.05, false);
+    public static final Option RARE_BIOMES = new Option("rare_biomes", "biomes", 0.0, 0.15, 0.01, false);
 
     public static final List<Option> OPTIONS = List.of(
             ENDLESS, WORLD_SIZE, LAND_FRACTION, CONTINENT_SCALE, MOUNTAIN_SCALE, DETAIL_SCALE,
@@ -104,54 +102,42 @@ public final class StrathfallOptions {
             MODDED_BIOMES, RARE_BIOMES);
 
     public static final Codec<StrathfallOptions> CODEC = Codec.unboundedMap(Codec.STRING, Codec.DOUBLE)
-            .xmap(StrathfallOptions::new, StrathfallOptions::asMap);
+            .xmap(StrathfallOptions::fromMap, StrathfallOptions::asMap);
 
     /**
-     * What an endless world takes where an option is not given, for the options it sets otherwise than a finite
-     * one: its land is not ringed by sea, and its continents are many and smaller.
+     * What a finite world and an endless one take where an option is not given: the built-in presets the index
+     * names for each kind of world, which must give every option. An endless world's land is not ringed by sea,
+     * and its continents are many and smaller.
      */
-    private static final Map<Option, Double> ENDLESS_USUAL = Map.ofEntries(
-            Map.entry(LAND_FRACTION, ENDLESS_LAND),
-            Map.entry(CONTINENT_SCALE, 0.5),
-            Map.entry(MOUNTAIN_SCALE, 1.0),
-            Map.entry(DETAIL_SCALE, 1.0),
-            Map.entry(MOUNTAIN_HEIGHT, 400.0),
-            Map.entry(MOUNTAIN_STEEPNESS, 0.6),
-            Map.entry(BASE_HEIGHT, 35.0),
-            Map.entry(PLATEAU_HEIGHT, 64.0),
-            Map.entry(HILL_HEIGHT, 35.0),
-            Map.entry(HILL_SHARE, 0.85),
-            Map.entry(PLAIN_HILLS, 20.0),
-            Map.entry(PLAIN_HILL_SHARE, 0.6),
-            Map.entry(EROSION, 1.0),
-            Map.entry(VOLCANO_HEIGHT, 128.0),
-            Map.entry(OCEAN_DEPTH, 72.0),
-            Map.entry(RIVER_DENSITY, 0.75),
-            Map.entry(RIVER_WIDTH, 1.0),
-            Map.entry(TIDAL_REACH, 14.0),
-            Map.entry(TEMPERATURE_NORTH, -9.0),
-            Map.entry(TEMPERATURE_SOUTH, 31.0),
-            Map.entry(CLIMATE_WANDER, 9.0),
-            Map.entry(RAINFALL, 1.0),
-            Map.entry(FOREST_COVER, 1.0),
-            Map.entry(CAVE_DENSITY, 1.0),
-            Map.entry(CAVE_ENTRANCES, 100.0),
-            Map.entry(WORLD_SIZE, 16384.0));
+    private static final double[] FINITE_USUAL = usual(false);
+    private static final double[] ENDLESS_USUAL = usual(true);
+
+    private static double[] usual(boolean endless) {
+        String id = endless ? StrathfallPresets.index().endless() : StrathfallPresets.index().finite();
+        Map<String, Double> given = StrathfallPresets.builtInValues(id);
+        double[] values = new double[OPTIONS.size()];
+        for (int i = 0; i < values.length; i++) {
+            Double value = given.get(OPTIONS.get(i).key);
+            if (value == null) {
+                throw new IllegalStateException("The built-in preset '" + id + "' does not give " + OPTIONS.get(i).key);
+            }
+            values[i] = OPTIONS.get(i).clamp(value);
+        }
+        if (values[OPTIONS.indexOf(ENDLESS)] > 0.5 != endless) {
+            throw new IllegalStateException("The built-in preset '" + id + "' is not " + (endless ? "endless" : "finite"));
+        }
+        return values;
+    }
 
     /** What an option is where it is not given, in an endless world or in a finite one. */
     public static double usual(Option option, boolean endless) {
-        if (option == ENDLESS) return endless ? 1 : 0;
-
-        Double value = endless ? ENDLESS_USUAL.get(option) : null;
-        return value != null ? value : option.fallback;
+        return (endless ? ENDLESS_USUAL : FINITE_USUAL)[OPTIONS.indexOf(option)];
     }
 
     /** Every option as it usually is in an endless world, or in a finite one. */
     public static StrathfallOptions defaults(boolean endless) {
         var options = new StrathfallOptions();
-        for (Option option : OPTIONS) {
-            options.set(option, usual(option, endless));
-        }
+        System.arraycopy(endless ? ENDLESS_USUAL : FINITE_USUAL, 0, options.values, 0, options.values.length);
         return options;
     }
 
@@ -159,25 +145,24 @@ public final class StrathfallOptions {
 
     private final double[] values = new double[OPTIONS.size()];
 
+    /** Every option as a finite world usually has it. */
     public StrathfallOptions() {
-        for (int i = 0; i < values.length; i++) {
-            values[i] = OPTIONS.get(i).fallback;
-        }
+        System.arraycopy(FINITE_USUAL, 0, values, 0, values.length);
     }
 
-    private StrathfallOptions(Map<String, Double> map) {
-        this();
-        // A preset that asks for an endless world and says no more takes the rest as an endless world has it.
+    /**
+     * The options a map of keys to values gives. One left out takes what its kind of world usually has, so a
+     * preset that asks for an endless world and says no more has the rest as an endless world has it; a key that
+     * is not an option is passed over.
+     */
+    public static StrathfallOptions fromMap(Map<String, Double> map) {
         Double endless = map.get(ENDLESS.key);
-        if (endless != null && endless > 0.5) {
-            for (int i = 0; i < values.length; i++) {
-                values[i] = usual(OPTIONS.get(i), true);
-            }
-        }
-        for (int i = 0; i < values.length; i++) {
+        var options = defaults(endless != null && endless > 0.5);
+        for (int i = 0; i < options.values.length; i++) {
             Double value = map.get(OPTIONS.get(i).key);
-            if (value != null) values[i] = OPTIONS.get(i).clamp(value);
+            if (value != null) options.values[i] = OPTIONS.get(i).clamp(value);
         }
+        return options;
     }
 
     public double get(Option option) {

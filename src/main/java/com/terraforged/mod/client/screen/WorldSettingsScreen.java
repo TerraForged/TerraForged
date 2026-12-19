@@ -5,12 +5,16 @@ import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.hooks.SettingsPackHost;
 import com.terraforged.mod.worldgen.Generator;
 import com.terraforged.mod.worldgen.GeneratorPreset;
+import com.terraforged.mod.worldgen.datapack.DataPackExporter;
 import com.terraforged.mod.worldgen.noise.ContinentMode;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions.Option;
+import com.terraforged.mod.worldgen.noise.strathfall.StrathfallPresets;
+import com.terraforged.mod.worldgen.noise.strathfall.StrathfallPresets.Preset;
 import com.terraforged.mod.worldgen.terrain.TerrainLevels;
 import com.terraforged.strathfall.preview.TilePreview;
 import com.terraforged.strathfall.preview.WorldPreview;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
@@ -20,15 +24,21 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Util;
 import net.minecraft.world.level.levelgen.WorldOptions;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -43,6 +53,10 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * <p>The simulation and the drawing of the map each have a thread of their own, so the screen never waits for
  * either: the last picture drawn is moved and stretched under the mouse until a new one arrives.
+ *
+ * <p>The panel beside the map shows either the sliders or the presets ({@link StrathfallPresets}): the built-in
+ * ones and the player's own, which are saved to and read from a folder of the config. Both are drawn by this one
+ * screen, because closing it stops the threads that work out the map.
  */
 public class WorldSettingsScreen extends Screen {
     private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath(TerraForged.MODID, "world_preview");
@@ -55,6 +69,8 @@ public class WorldSettingsScreen extends Screen {
     /** The closest the map zooms, in blocks to a pixel of the screen's layout: any closer and the cells of the map, 64 blocks each, begin to show. */
     private static final double CLOSEST = 16.0;
     private static final int LARGEST_TEXTURE = 2048;
+    private static final int ENTRY = 16;
+    private static final Path PRESETS = DataPackExporter.CONFIG_DIR.resolve("presets");
 
     private final CreateWorldScreen parent;
     private final TerrainLevels levels;
@@ -76,6 +92,19 @@ public class WorldSettingsScreen extends Screen {
     private final List<Row> rows = new ArrayList<>();
     private EditBox seedBox;
 
+    // The presets, and the one the settings were last taken from or saved as.
+    private List<Preset> presets;
+    private Preset selected;
+    private boolean presetView;
+    private double presetScroll;
+    private int presetHeight;
+    private final List<PresetRow> presetRows = new ArrayList<>();
+    private String presetName = "";
+    /** The player's preset the delete button has been pressed once for: a second press deletes it. */
+    private Preset deleting;
+    private Component presetFailure;
+    private Button saveButton;
+
     // Working out the world. All of these are touched on the render thread alone.
     private final ExecutorService simulator = Executors.newSingleThreadExecutor(daemon("TerraForged-Preview"));
     private WorldPreview preview;
@@ -95,8 +124,11 @@ public class WorldSettingsScreen extends Screen {
     private boolean stale;
     private boolean closed;
 
-    /** One slider, or the heading over a group of them when it has none. */
+    /** One slider, or the heading over a group of them when it has none, or the preset's name when it has neither. */
     private record Row(Component heading, OptionSlider slider, int offset) {}
+
+    /** One preset in the list, or a line of text over or among them when it has none. */
+    private record PresetRow(Component text, Preset preset, int offset, boolean note) {}
 
     /** A drawn piece of the map: what it shows and its pixels, row by row as 0xAARRGGBB. */
     private record Picture(WorldPreview preview, WorldPreview.Layer layer, double west, double north,
@@ -118,6 +150,9 @@ public class WorldSettingsScreen extends Screen {
         var given = parent.getUiState().getSeed();
         this.seed = given == null || given.isBlank() ? randomSeed() : given;
         this.simulateAt = System.currentTimeMillis();
+
+        readPresets();
+        this.selected = presets.stream().filter(preset -> preset.options().equals(options)).findFirst().orElse(null);
     }
 
     private static String randomSeed() {
@@ -180,13 +215,27 @@ public class WorldSettingsScreen extends Screen {
         addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> apply())
                 .bounds(panelX + panelWidth - third, bottom, third, 20).build());
 
-        // The sliders are drawn here rather than by the screen, so they can be cut off at the edges of their list.
+        addRenderableWidget(Button.builder(Component.translatable("terraforged.settings.tab.settings"), button -> view(false))
+                .bounds(panelX, TOP + 48, halfWidth, 20).build()).active = presetView;
+        addRenderableWidget(Button.builder(Component.translatable("terraforged.settings.tab.presets"), button -> view(true))
+                .bounds(panelX + panelWidth - halfWidth, TOP + 48, halfWidth, 20).build()).active = !presetView;
+
+        // The sliders and the presets are drawn here rather than by the screen, so they can be cut off at the edges of their list.
         listX = panelX;
-        listTop = TOP + 48;
-        listBottom = bottom - 4;
+        listTop = TOP + 72;
         listWidth = panelWidth - 6;
         rows.clear();
-        int offset = 0;
+        saveButton = null;
+        if (presetView) {
+            listBottom = bottom - 52;
+            initPresets(panelX, panelWidth, bottom, third);
+            stale = true;
+            return;
+        }
+
+        listBottom = bottom - 4;
+        rows.add(new Row(null, null, 0));
+        int offset = HEADING;
         String group = null;
         for (Option option : StrathfallOptions.OPTIONS) {
             if (option == StrathfallOptions.ENDLESS) continue;
@@ -202,6 +251,159 @@ public class WorldSettingsScreen extends Screen {
         listHeight = offset;
         arrange();
         stale = true;
+    }
+
+    private void initPresets(int panelX, int panelWidth, int bottom, int third) {
+        presetRows.clear();
+        int offset = 0;
+        for (boolean builtIn : new boolean[] {true, false}) {
+            presetRows.add(new PresetRow(Component.translatable(builtIn ? "terraforged.settings.preset.builtin" : "terraforged.settings.preset.yours"), null, offset, false));
+            offset += HEADING;
+            boolean any = false;
+            for (Preset preset : presets) {
+                if (preset.builtIn() != builtIn) continue;
+                presetRows.add(new PresetRow(null, preset, offset, false));
+                offset += ENTRY;
+                any = true;
+            }
+            if (!any) {
+                presetRows.add(new PresetRow(Component.translatable("terraforged.settings.preset.none"), null, offset, true));
+                offset += ENTRY;
+            }
+        }
+        presetHeight = offset;
+        presetScroll = Mth.clamp(presetScroll, 0, Math.max(0, presetHeight - (listBottom - listTop)));
+
+        var nameBox = new EditBox(font, panelX + 1, bottom - 47, panelWidth - 2, 18, Component.translatable("terraforged.settings.preset.name"));
+        nameBox.setMaxLength(32);
+        nameBox.setHint(Component.translatable("terraforged.settings.preset.name").withStyle(ChatFormatting.DARK_GRAY));
+        nameBox.setValue(presetName);
+        nameBox.setResponder(value -> {
+            presetName = value;
+            updateSave();
+        });
+        addRenderableWidget(nameBox);
+
+        saveButton = addRenderableWidget(Button.builder(Component.translatable("terraforged.settings.preset.save"), button -> savePreset())
+                .bounds(panelX, bottom - 24, third, 20).build());
+        updateSave();
+
+        boolean confirming = deleting != null && deleting.equals(selected);
+        var delete = addRenderableWidget(Button.builder(Component.translatable(confirming ? "terraforged.settings.preset.confirm" : "terraforged.settings.preset.delete"),
+                button -> deletePreset()).bounds(panelX + third + 4, bottom - 24, third, 20).build());
+        delete.active = selected != null && !selected.builtIn();
+
+        addRenderableWidget(Button.builder(Component.translatable("terraforged.settings.preset.folder"), button -> openPresetFolder())
+                .bounds(panelX + panelWidth - third, bottom - 24, third, 20).build());
+    }
+
+    // ---- presets ----
+
+    private void readPresets() {
+        var all = new ArrayList<>(StrathfallPresets.builtIn());
+        all.addAll(StrathfallPresets.user(PRESETS));
+        presets = all;
+        // The selected preset as it is read now, if it is still there; one that has gone stays selected as it was.
+        if (selected != null) {
+            for (Preset preset : presets) {
+                if (preset.builtIn() == selected.builtIn() && preset.id().equals(selected.id())) selected = preset;
+            }
+        }
+    }
+
+    private static Component title(Preset preset) {
+        return preset.builtIn() ? Component.translatable(preset.name()) : Component.literal(preset.name());
+    }
+
+    private boolean modified() {
+        return selected != null && !selected.options().equals(options);
+    }
+
+    /** The selected preset's name, said to be modified once the settings no longer match it. */
+    private Component presetTitle() {
+        if (selected == null) return Component.translatable("terraforged.settings.preset.custom");
+        return modified() ? Component.translatable("terraforged.settings.preset.modified", title(selected)) : title(selected);
+    }
+
+    private void view(boolean presets) {
+        presetView = presets;
+        deleting = null;
+        // The player may have put files in the folder, or taken them out, since the list was read.
+        if (presets) readPresets();
+        rebuildWidgets();
+    }
+
+    /** Takes every setting from a preset; the seed is kept. */
+    private void load(Preset preset) {
+        selected = preset;
+        deleting = null;
+        presetFailure = null;
+        if (!preset.builtIn()) presetName = preset.name();
+        for (Option option : StrathfallOptions.OPTIONS) {
+            options.set(option, preset.options().get(option));
+        }
+        fit();
+        rebuildWidgets();
+        changed();
+    }
+
+    /** A built-in preset's name may not be taken, so the two are never told apart by their place in the list alone. */
+    private boolean canSave() {
+        if (StrathfallPresets.fileId(presetName) == null) return false;
+        String name = presetName.strip();
+        return presets.stream().noneMatch(preset -> preset.builtIn() && title(preset).getString().equalsIgnoreCase(name));
+    }
+
+    private void updateSave() {
+        if (saveButton == null) return;
+        String id = StrathfallPresets.fileId(presetName);
+        boolean replaces = id != null && presets.stream().anyMatch(preset -> !preset.builtIn() && preset.id().equals(id));
+        saveButton.setMessage(Component.translatable(replaces ? "terraforged.settings.preset.replace" : "terraforged.settings.preset.save"));
+        saveButton.active = canSave();
+    }
+
+    private void savePreset() {
+        if (!canSave()) return;
+        try {
+            var saved = StrathfallPresets.save(PRESETS, presetName, options);
+            selected = saved;
+            presetFailure = null;
+        } catch (IOException | RuntimeException e) {
+            TerraForged.LOG.warn("Could not save the preset {}", presetName, e);
+            presetFailure = Component.translatable("terraforged.settings.preset.save_failed", String.valueOf(e.getMessage()));
+        }
+        deleting = null;
+        readPresets();
+        rebuildWidgets();
+    }
+
+    private void deletePreset() {
+        if (selected == null || selected.builtIn()) return;
+        if (!selected.equals(deleting)) {
+            deleting = selected;
+            rebuildWidgets();
+            return;
+        }
+        try {
+            StrathfallPresets.delete(PRESETS, selected);
+            selected = null;
+            presetFailure = null;
+        } catch (IOException | RuntimeException e) {
+            TerraForged.LOG.warn("Could not delete the preset {}", selected.id(), e);
+            presetFailure = Component.translatable("terraforged.settings.preset.delete_failed", String.valueOf(e.getMessage()));
+        }
+        deleting = null;
+        readPresets();
+        rebuildWidgets();
+    }
+
+    private void openPresetFolder() {
+        try {
+            Files.createDirectories(PRESETS);
+        } catch (IOException e) {
+            TerraForged.LOG.warn("Could not make the preset folder {}", PRESETS, e);
+        }
+        Util.getPlatform().openPath(PRESETS);
     }
 
     /** Shows the whole world in the middle of the map, or of an endless one the four tiles round the origin. */
@@ -245,8 +447,8 @@ public class WorldSettingsScreen extends Screen {
     }
 
     private void reset() {
-        // Back to what the kind of world now chosen usually has; the kind itself is kept.
-        var defaults = StrathfallOptions.defaults(options.endless());
+        // Back to the selected preset, or with none to what the kind of world now chosen usually has.
+        var defaults = selected != null ? selected.options() : StrathfallOptions.defaults(options.endless());
         for (Option option : StrathfallOptions.OPTIONS) {
             options.set(option, defaults.get(option));
         }
@@ -464,7 +666,10 @@ public class WorldSettingsScreen extends Screen {
         graphics.drawCenteredString(font, label, barX + bar / 2, barY - 10, 0xffffffff);
 
         Component status = null;
-        if (failure != null) {
+        boolean bad = failure != null || presetFailure != null;
+        if (presetFailure != null) {
+            status = presetFailure;
+        } else if (failure != null) {
             status = Component.translatable("terraforged.settings.failed", failure);
         } else if (simulating || simulateAt != 0 || preview == null || extending) {
             status = Component.translatable("terraforged.settings.working");
@@ -482,7 +687,7 @@ public class WorldSettingsScreen extends Screen {
         if (status != null) {
             int textWidth = Math.min(font.width(status), mapWidth - 8);
             graphics.fill(mapX + 3, mapY + 3, mapX + textWidth + 9, mapY + 16, 0x90000000);
-            graphics.drawString(font, status, mapX + 6, mapY + 6, failure != null ? 0xffff8080 : 0xffffffff);
+            graphics.drawString(font, status, mapX + 6, mapY + 6, bad ? 0xffff8080 : 0xffffffff);
         }
     }
 
@@ -494,6 +699,11 @@ public class WorldSettingsScreen extends Screen {
     }
 
     private void renderList(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        if (presetView) {
+            renderPresets(graphics, mouseX, mouseY);
+            return;
+        }
+
         graphics.enableScissor(listX, listTop, listX + listWidth + 6, listBottom);
         boolean over = mouseY >= listTop && mouseY < listBottom;
         for (Row row : rows) {
@@ -501,20 +711,60 @@ public class WorldSettingsScreen extends Screen {
             if (row.slider != null) {
                 // A slider cut off by the list's edge does not light up for a mouse beyond that edge.
                 row.slider.render(graphics, over ? mouseX : -1, over ? mouseY : -1, partialTick);
+            } else if (row.heading == null) {
+                if (y + HEADING > listTop && y < listBottom) {
+                    graphics.drawString(font, Component.translatable("terraforged.settings.preset", presetTitle()), listX + 2, y + 2, 0xffffffff);
+                }
             } else if (y + HEADING > listTop && y < listBottom) {
                 graphics.drawString(font, row.heading, listX + 2, y + 4, 0xffa0a0a0);
             }
         }
         graphics.disableScissor();
+        renderScrollBar(graphics, listHeight, scroll);
+    }
 
-        int view = listBottom - listTop;
-        if (listHeight > view) {
-            int barX = listX + listWidth + 3;
-            int length = Math.max(12, view * view / listHeight);
-            int at = listTop + (int) ((view - length) * scroll / (listHeight - view));
-            graphics.fill(barX, listTop, barX + 3, listBottom, 0x60000000);
-            graphics.fill(barX, at, barX + 3, at + length, 0xffc0c0c0);
+    private void renderPresets(GuiGraphics graphics, int mouseX, int mouseY) {
+        graphics.enableScissor(listX, listTop, listX + listWidth + 6, listBottom);
+        for (PresetRow row : presetRows) {
+            int y = listTop + row.offset - (int) presetScroll;
+            if (y + ENTRY <= listTop || y >= listBottom) continue;
+            if (row.preset == null) {
+                graphics.drawString(font, row.text, listX + (row.note ? 6 : 2), y + 4, row.note ? 0xff707070 : 0xffa0a0a0);
+                continue;
+            }
+
+            boolean chosen = row.preset.equals(selected);
+            if (chosen) {
+                graphics.fill(listX, y, listX + listWidth, y + ENTRY, 0xff808080);
+                graphics.fill(listX + 1, y + 1, listX + listWidth - 1, y + ENTRY - 1, 0xff202020);
+            } else if (presetAt(mouseX, mouseY) == row.preset) {
+                graphics.fill(listX, y, listX + listWidth, y + ENTRY, 0x40ffffff);
+            }
+            graphics.drawString(font, chosen ? presetTitle() : title(row.preset), listX + 6, y + 4, 0xffffffff);
         }
+        graphics.disableScissor();
+        renderScrollBar(graphics, presetHeight, presetScroll);
+    }
+
+    private void renderScrollBar(GuiGraphics graphics, int height, double scrolled) {
+        int view = listBottom - listTop;
+        if (height <= view) return;
+
+        int barX = listX + listWidth + 3;
+        int length = Math.max(12, view * view / height);
+        int at = listTop + (int) ((view - length) * scrolled / (height - view));
+        graphics.fill(barX, listTop, barX + 3, listBottom, 0x60000000);
+        graphics.fill(barX, at, barX + 3, at + length, 0xffc0c0c0);
+    }
+
+    /** The preset in the list under the mouse, if there is one. */
+    private Preset presetAt(double mouseX, double mouseY) {
+        if (!presetView || !overList(mouseX, mouseY) || mouseX >= listX + listWidth) return null;
+        for (PresetRow row : presetRows) {
+            int y = listTop + row.offset - (int) presetScroll;
+            if (row.preset != null && mouseY >= y && mouseY < y + ENTRY) return row.preset;
+        }
+        return null;
     }
 
     // ---- the mouse ----
@@ -534,6 +784,14 @@ public class WorldSettingsScreen extends Screen {
         if (overMap(mouseX, mouseY)) {
             dragging = true;
             setFocused(null);
+            return true;
+        }
+        if (presetView && overList(mouseX, mouseY)) {
+            var preset = presetAt(mouseX, mouseY);
+            if (preset != null) {
+                minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                load(preset);
+            }
             return true;
         }
         // The cut-off part of a slider at the list's edge lies under other things, and is not to be clicked.
@@ -577,6 +835,10 @@ public class WorldSettingsScreen extends Screen {
             centreX = x - (mouseX - mapX - mapWidth * 0.5) * zoom;
             centreZ = z - (mouseY - mapY - mapHeight * 0.5) * zoom;
             hold();
+            return true;
+        }
+        if (presetView && overList(mouseX, mouseY)) {
+            presetScroll = Mth.clamp(presetScroll - scrollY * ENTRY, 0, Math.max(0, presetHeight - (listBottom - listTop)));
             return true;
         }
         if (overList(mouseX, mouseY)) {
