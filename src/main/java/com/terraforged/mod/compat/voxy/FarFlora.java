@@ -155,32 +155,38 @@ final class FarFlora {
      * counted up from its lowest, whose height is left in {@code bottom}.
      */
     static Tree grownSince(FarScratch patch, int from, int x, int z, int[] bottom) {
+        // 1. What is shown, and the lowest of it.
         var changed = patch.changed;
+        long[] kept = new long[changed.size() - from];
+        var states = new BlockState[kept.length];
+        int size = 0;
         int lowest = Integer.MAX_VALUE;
         for (int i = from; i < changed.size(); i++) {
             long key = changed.getLong(i);
-            int dx = BlockPos.getX(key) - x, dz = BlockPos.getZ(key) - z;
-            if (Math.abs(dx) > REACH || Math.abs(dz) > REACH || !Reader.shown(patch.placed(key))) continue;
+            var state = patch.placed(key);
+            if (Math.abs(BlockPos.getX(key) - x) > REACH || Math.abs(BlockPos.getZ(key) - z) > REACH || !Reader.shown(state)) continue;
+
+            kept[size] = key;
+            states[size++] = state;
             lowest = Math.min(lowest, BlockPos.getY(key));
         }
-        if (lowest == Integer.MAX_VALUE) return null;
+        if (size == 0) return null;
 
-        int size = 0, top = 0, reach = 0;
-        int[] at = new int[changed.size() - from];
-        var states = new BlockState[at.length];
-        for (int i = from; i < changed.size(); i++) {
-            long key = changed.getLong(i);
-            var state = patch.placed(key);
+        // 2. Each counted up from the lowest.
+        int count = 0, top = 0, reach = 0;
+        int[] at = new int[size];
+        for (int i = 0; i < size; i++) {
+            long key = kept[i];
             int dx = BlockPos.getX(key) - x, dz = BlockPos.getZ(key) - z, dy = BlockPos.getY(key) - lowest;
-            if (dy >= HEIGHT || Math.abs(dx) > REACH || Math.abs(dz) > REACH || !Reader.shown(state)) continue;
+            if (dy >= HEIGHT) continue;
 
-            at[size] = (dx + 16) | (dz + 16) << 5 | dy << 10;
-            states[size++] = state;
+            at[count] = (dx + 16) | (dz + 16) << 5 | dy << 10;
+            states[count++] = states[i];
             top = Math.max(top, dy);
             reach = Math.max(reach, Math.max(Math.abs(dx), Math.abs(dz)));
         }
         bottom[0] = lowest;
-        return new Tree(Arrays.copyOf(at, size), Arrays.copyOf(states, size), top, reach);
+        return new Tree(Arrays.copyOf(at, count), Arrays.copyOf(states, count), top, reach);
     }
 
     /**

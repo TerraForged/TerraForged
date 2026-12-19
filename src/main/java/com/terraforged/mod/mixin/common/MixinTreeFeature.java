@@ -19,10 +19,11 @@ public class MixinTreeFeature {
     /**
      * A tree grown for far ground is not told how far each of its leaves is from a log, which only their decay
      * goes by and which nothing far off shows. Most of the time a tree takes to grow is spent working that out.
+     * The shape given back is empty and of no size, so that the blocks round the tree are not gone over either.
      */
     @Inject(method = "updateLeaves", at = @At("HEAD"), cancellable = true)
     private static void terraforged$farLeaves(LevelAccessor level, BoundingBox box, Set<BlockPos> logs, Set<BlockPos> decorations,
                                               Set<BlockPos> roots, CallbackInfoReturnable<DiscreteVoxelShape> result) {
-        if (level instanceof FarScratch) result.setReturnValue(new BitSetDiscreteVoxelShape(box.getXSpan(), box.getYSpan(), box.getZSpan()));
+        if (level instanceof FarScratch) result.setReturnValue(new BitSetDiscreteVoxelShape(0, 0, 0));
     }
 }
