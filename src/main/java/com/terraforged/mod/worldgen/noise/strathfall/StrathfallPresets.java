@@ -46,6 +46,7 @@ public final class StrathfallPresets {
     /** A player's file larger than this is not a preset, and is passed over unread. */
     private static final long LARGEST_FILE = 64 * 1024;
     private static final int LONGEST_ID = 48;
+    public static final int LONGEST_NAME = 32;
     // The mod's own log by name: TerraForged.LOG would load the mod's main class, which a check run without the game cannot.
     private static final Logger LOG = LogManager.getLogger(TerraForged.TITLE);
 
@@ -144,10 +145,10 @@ public final class StrathfallPresets {
 
     /**
      * The name of the file a preset of this name is kept in, less ".json": the name in lower case with anything
-     * but letters, digits, '-' and '_' made '_'. Null where nothing of the name is left to make one.
+     * but letters, the digits 0 to 9, '-' and '_' made '_'. Null where nothing of the name is left to make one.
      */
     public static String fileId(String name) {
-        String id = name.strip().toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}_-]+", "_").replaceAll("^_+|_+$", "");
+        String id = name.strip().toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}0-9_-]+", "_").replaceAll("^_+|_+$", "");
         if (id.length() > LONGEST_ID) id = id.substring(0, LONGEST_ID);
         if (id.isEmpty()) return null;
         // Names Windows keeps for devices, which no file may have whatever follows the dot.
@@ -155,10 +156,17 @@ public final class StrathfallPresets {
         return id;
     }
 
-    /** Writes a preset of every option into a folder, over the one of the same file there if there is one. */
-    public static Preset save(Path dir, String name, StrathfallOptions options) throws IOException {
-        String id = fileId(name);
-        if (id == null) throw new IllegalArgumentException("A preset needs a name");
+    /** Whether a preset may be written to the file of this id: {@link #user} reads files of any name. */
+    public static boolean isFileId(String id) {
+        return id != null && id.matches("[\\p{L}0-9_-]+") && !id.matches("(?i)con|prn|aux|nul|com[0-9]|lpt[0-9]");
+    }
+
+    /**
+     * Writes a preset of every option into a folder, as the file of the given id, over the one there if there is
+     * one. The id is one {@link #fileId} made or one {@link #user} read.
+     */
+    public static Preset save(Path dir, String id, String name, StrathfallOptions options) throws IOException {
+        if (!isFileId(id)) throw new IllegalArgumentException("Not a preset file name: " + id);
 
         var json = new JsonObject();
         json.addProperty("name", name.strip());
@@ -183,7 +191,8 @@ public final class StrathfallPresets {
 
     private static String name(JsonObject json, String id) {
         var name = json.get("name");
-        return name != null && name.isJsonPrimitive() && !name.getAsString().isBlank() ? name.getAsString().strip() : id;
+        String text = name != null && name.isJsonPrimitive() && !name.getAsString().isBlank() ? name.getAsString().strip() : id;
+        return text.length() > LONGEST_NAME ? text.substring(0, LONGEST_NAME) : text;
     }
 
     /** The numbers under "options", by key. Anything there that is not a number is passed over. */

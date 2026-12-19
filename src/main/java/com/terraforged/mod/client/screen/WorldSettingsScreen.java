@@ -275,7 +275,7 @@ public class WorldSettingsScreen extends Screen {
         presetScroll = Mth.clamp(presetScroll, 0, Math.max(0, presetHeight - (listBottom - listTop)));
 
         var nameBox = new EditBox(font, panelX + 1, bottom - 47, panelWidth - 2, 18, Component.translatable("terraforged.settings.preset.name"));
-        nameBox.setMaxLength(32);
+        nameBox.setMaxLength(StrathfallPresets.LONGEST_NAME);
         nameBox.setHint(Component.translatable("terraforged.settings.preset.name").withStyle(ChatFormatting.DARK_GRAY));
         nameBox.setValue(presetName);
         nameBox.setResponder(value -> {
@@ -289,9 +289,8 @@ public class WorldSettingsScreen extends Screen {
         updateSave();
 
         boolean confirming = deleting != null && deleting.equals(selected);
-        var delete = addRenderableWidget(Button.builder(Component.translatable(confirming ? "terraforged.settings.preset.confirm" : "terraforged.settings.preset.delete"),
-                button -> deletePreset()).bounds(panelX + third + 4, bottom - 24, third, 20).build());
-        delete.active = selected != null && !selected.builtIn();
+        addRenderableWidget(Button.builder(Component.translatable(confirming ? "terraforged.settings.preset.confirm" : "terraforged.settings.preset.delete"),
+                this::deletePreset).bounds(panelX + third + 4, bottom - 24, third, 20).build()).active = selected != null && !selected.builtIn();
 
         addRenderableWidget(Button.builder(Component.translatable("terraforged.settings.preset.folder"), button -> openPresetFolder())
                 .bounds(panelX + panelWidth - third, bottom - 24, third, 20).build());
@@ -306,7 +305,7 @@ public class WorldSettingsScreen extends Screen {
         // The selected preset as it is read now, if it is still there; one that has gone stays selected as it was.
         if (selected != null) {
             for (Preset preset : presets) {
-                if (preset.builtIn() == selected.builtIn() && preset.id().equals(selected.id())) selected = preset;
+                if (preset.builtIn() == selected.builtIn() && preset.id().equalsIgnoreCase(selected.id())) selected = preset;
             }
         }
     }
@@ -328,6 +327,7 @@ public class WorldSettingsScreen extends Screen {
     private void view(boolean presets) {
         presetView = presets;
         deleting = null;
+        presetFailure = null;
         // The player may have put files in the folder, or taken them out, since the list was read.
         if (presets) readPresets();
         rebuildWidgets();
@@ -347,17 +347,30 @@ public class WorldSettingsScreen extends Screen {
         changed();
     }
 
+    /**
+     * The file the preset named in the box is saved as: the selected one of the player's own while its name is
+     * left as it is, so a preset read from a file of another name is not saved twice.
+     */
+    private String saveId() {
+        if (selected != null && !selected.builtIn() && selected.name().equals(presetName.strip())
+                && StrathfallPresets.isFileId(selected.id())) {
+            return selected.id();
+        }
+        return StrathfallPresets.fileId(presetName);
+    }
+
     /** A built-in preset's name may not be taken, so the two are never told apart by their place in the list alone. */
     private boolean canSave() {
-        if (StrathfallPresets.fileId(presetName) == null) return false;
+        if (saveId() == null) return false;
         String name = presetName.strip();
         return presets.stream().noneMatch(preset -> preset.builtIn() && title(preset).getString().equalsIgnoreCase(name));
     }
 
     private void updateSave() {
         if (saveButton == null) return;
-        String id = StrathfallPresets.fileId(presetName);
-        boolean replaces = id != null && presets.stream().anyMatch(preset -> !preset.builtIn() && preset.id().equals(id));
+        String id = saveId();
+        // Windows does not tell file names apart by case.
+        boolean replaces = id != null && presets.stream().anyMatch(preset -> !preset.builtIn() && preset.id().equalsIgnoreCase(id));
         saveButton.setMessage(Component.translatable(replaces ? "terraforged.settings.preset.replace" : "terraforged.settings.preset.save"));
         saveButton.active = canSave();
     }
@@ -365,7 +378,7 @@ public class WorldSettingsScreen extends Screen {
     private void savePreset() {
         if (!canSave()) return;
         try {
-            var saved = StrathfallPresets.save(PRESETS, presetName, options);
+            var saved = StrathfallPresets.save(PRESETS, saveId(), presetName, options);
             selected = saved;
             presetFailure = null;
         } catch (IOException | RuntimeException e) {
@@ -377,11 +390,13 @@ public class WorldSettingsScreen extends Screen {
         rebuildWidgets();
     }
 
-    private void deletePreset() {
+    private void deletePreset(Button button) {
         if (selected == null || selected.builtIn()) return;
+        // The button is asked again rather than the screen built anew: the screen gives the pressed button the
+        // focus after this, and a button of the screen before would then take a press of space or enter unseen.
         if (!selected.equals(deleting)) {
             deleting = selected;
-            rebuildWidgets();
+            button.setMessage(Component.translatable("terraforged.settings.preset.confirm"));
             return;
         }
         try {
@@ -462,6 +477,7 @@ public class WorldSettingsScreen extends Screen {
 
     /** A setting or the seed has changed: the world is worked out again once the changes stop coming. */
     private void changed() {
+        presetFailure = null;
         changes++;
         simulateAt = System.currentTimeMillis() + SETTLE;
     }
@@ -788,7 +804,7 @@ public class WorldSettingsScreen extends Screen {
         }
         if (presetView && overList(mouseX, mouseY)) {
             var preset = presetAt(mouseX, mouseY);
-            if (preset != null) {
+            if (preset != null && event.button() == 0) {
                 minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
                 load(preset);
             }
