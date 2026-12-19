@@ -27,6 +27,7 @@ package com.terraforged.mod.lifecycle;
 import com.terraforged.mod.CommonAPI;
 import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.worldgen.asset.*;
+import com.terraforged.mod.worldgen.noise.NoiseCodec;
 import net.minecraft.world.level.biome.Biome;
 
 public class ModSetup extends Stage {
@@ -36,9 +37,9 @@ public class ModSetup extends Stage {
     protected void doInit() {
         TerraForged.LOG.info("Setting up registries");
         var registryManager = CommonAPI.get().getRegistryManager();
-        registryManager.create(TerraForged.CAVES, NoiseCave.CODEC);
+        // Registers the noise specs that vegetation viability reads its noise with.
+        NoiseCodec.init();
         registryManager.create(TerraForged.CLIMATES, ClimateType.CODEC);
-        registryManager.create(TerraForged.TERRAINS, TerrainNoise.CODEC);
         registryManager.create(TerraForged.TERRAIN_TYPES, TerrainType.DIRECT);
         registryManager.create(TerraForged.VEGETATIONS, VegetationConfig.CODEC);
 

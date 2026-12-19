@@ -34,8 +34,6 @@ public class DataGenSetup extends Stage {
     protected void doInit() {
         TerraForged.LOG.info("Registering data-gen content");
         ModTerrainTypes.register();
-        ModTerrains.register();
-        ModCaves.register();
         ModVegetations.register();
         ModClimates.register();
         ModBiomes.register();

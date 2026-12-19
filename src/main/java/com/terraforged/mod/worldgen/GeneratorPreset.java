@@ -24,11 +24,8 @@
 
 package com.terraforged.mod.worldgen;
 
-import com.terraforged.mod.TerraForged;
-import com.terraforged.mod.worldgen.asset.TerrainNoise;
 import com.terraforged.mod.worldgen.biome.BiomeGenerator;
 import com.terraforged.mod.worldgen.biome.Source;
-import com.terraforged.mod.worldgen.noise.NoiseGenerator;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions;
 import com.terraforged.mod.worldgen.noise.ContinentMode;
@@ -54,13 +51,8 @@ public class GeneratorPreset {
     }
 
     public static Generator build(TerrainLevels levels, ContinentMode mode, StrathfallOptions options, RegistryAccess registries) {
-        var terrain = TerraForged.TERRAINS.entries(registries, TerrainNoise[]::new);
-
         var biomeGenerator = new BiomeGenerator(registries);
-        // The simulated worlds are eroded as they are built, so they take no erosion pass per chunk.
-        var noiseGenerator = mode == ContinentMode.STRATHFALL
-                ? new StrathfallNoise(levels, options)
-                : new NoiseGenerator(levels, terrain, mode).withErosion();
+        var noiseGenerator = new StrathfallNoise(levels, options);
         var biomeSource = new Source(noiseGenerator, registries);
         var vanillaGen = getVanillaGen(biomeSource, registries);
 
@@ -95,10 +87,6 @@ public class GeneratorPreset {
     }
 
     private static Generator getGenerator(ChunkGenerator chunkGenerator) {
-//        if (chunkGenerator instanceof GeneratorProfiler profiler) {
-//            chunkGenerator = profiler.getGenerator();
-//        }
-
         if (chunkGenerator instanceof Generator generator) {
             return generator;
         }

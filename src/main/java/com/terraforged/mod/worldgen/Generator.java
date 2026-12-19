@@ -64,7 +64,7 @@ import java.util.concurrent.Executor;
 public class Generator extends ChunkGenerator implements IGenerator {
     public static final MapCodec<Generator> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             TerrainLevels.CODEC.optionalFieldOf("levels", TerrainLevels.DEFAULT.get()).forGetter(g -> g.levels),
-            ContinentMode.CODEC.optionalFieldOf("continent", ContinentMode.LEGACY).forGetter(g -> g.continentMode),
+            ContinentMode.CODEC.optionalFieldOf("continent", ContinentMode.STRATHFALL).forGetter(g -> g.continentMode),
             StrathfallOptions.CODEC.optionalFieldOf("strathfall", StrathfallOptions.DEFAULT).forGetter(g -> g.strathfallOptions),
             WorldGenCodec.CODEC.forGetter(Generator::getRegistries)
     ).apply(instance, instance.stable(GeneratorPreset::build)));
