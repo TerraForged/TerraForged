@@ -29,6 +29,7 @@ public final class FarColumns {
     public final float[] slope = new float[ChunkPlan.AREA];
 
     private final int[] around = new int[WIDTH * WIDTH];
+    private int bottom;
     private final float[] height = new float[WIDTH * WIDTH];
 
     /** Reads the plan whose lowest corner is at block ({@code planX * 32}, {@code planZ * 32}) of a world. */
@@ -53,7 +54,7 @@ public final class FarColumns {
             }
         }
 
-        final int bottom = world.settings.bottom + 1;
+        bottom = world.settings.bottom + 1;
         for (int z = 0; z < SIZE; z++) {
             for (int x = 0; x < SIZE; x++) {
                 final int index = ChunkPlan.index(x, z);
@@ -70,6 +71,27 @@ public final class FarColumns {
                 slope[index] = (float) Math.sqrt(dx * dx + dz * dz);
             }
         }
+    }
+
+    /**
+     * Works out again how far down each column must be filled, once the plan's ground has been lowered in places:
+     * from the ground of the plan as it is now, and from the ring round it lowered by {@code ringDrop}, the most that
+     * the plan beside it may have lowered its own ground by.
+     */
+    public void refill(final int ringDrop) {
+        for (int z = 0; z < SIZE; z++) {
+            for (int x = 0; x < SIZE; x++) {
+                final int lowest = Math.min(Math.min(ground(x - 1, z, ringDrop), ground(x + 1, z, ringDrop)),
+                        Math.min(ground(x, z - 1, ringDrop), ground(x, z + 1, ringDrop)));
+                final int index = ChunkPlan.index(x, z);
+                floor[index] = Math.max(bottom, Math.min(plan.ground[index], lowest - 1));
+            }
+        }
+    }
+
+    private int ground(final int x, final int z, final int ringDrop) {
+        if (x >= 0 && z >= 0 && x < SIZE && z < SIZE) return plan.ground[ChunkPlan.index(x, z)];
+        return around[(z + 1) * WIDTH + x + 1] - ringDrop;
     }
 
     /**

@@ -262,9 +262,11 @@ final class FarSections implements FarTrees.Planter {
 
                 plan.ground[index] = ground;
                 columns.top[index] = plan.top(index);
-                columns.floor[index] = Math.min(columns.floor[index], ground);
             }
         }
+        // A column beside one lowered here, or beside the plan next door, which lowers its own, is filled down past
+        // the lowered ground: else its side would stand open there, and the sky would show through it.
+        columns.refill((int) Math.ceil(noise.deepestGully()));
     }
 
     /** Which of a plan's four chunks holds a chunk position: the number its place in {@code skip} has. */
