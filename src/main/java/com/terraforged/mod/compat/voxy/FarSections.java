@@ -3,6 +3,7 @@ package com.terraforged.mod.compat.voxy;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomeSampler;
 import com.terraforged.mod.worldgen.biome.surface.StrathfallSurface;
 import com.terraforged.mod.worldgen.biome.surface.Surface;
+import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
 import com.terraforged.strathfall.far.FarColumns;
 import com.terraforged.strathfall.world.ChunkPlan;
 import com.terraforged.strathfall.world.Geology;
@@ -73,6 +74,9 @@ final class FarSections {
     }
 
     private final FarColumns columns = new FarColumns();
+    private final float[] heights = new float[ChunkPlan.AREA];
+    private final float[] distance = new float[ChunkPlan.AREA];
+    private final float[] cuts = new float[ChunkPlan.AREA];
     private final Geology.Strata strata = new Geology.Strata();
     private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
     private final Reference2IntOpenHashMap<BlockState> blockIds = new Reference2IntOpenHashMap<>();
@@ -111,7 +115,7 @@ final class FarSections {
      * @param minY the lowest block of the world, and {@code maxY} the one above its highest
      * @param seaLevel the level's sea level, above which the air grows colder
      */
-    int build(Object engine, World world, StrathfallBiomeSampler sampler, FarFlora.Source source, int seed, int planX, int planZ,
+    int build(Object engine, World world, StrathfallBiomeSampler sampler, FarFlora.Source source, StrathfallNoise noise, int seed, int planX, int planZ,
               boolean[] skip, int minY, int maxY, int seaLevel) throws Throwable {
         if (source != grown) {
             grown = source;
@@ -136,6 +140,7 @@ final class FarSections {
         var plan = columns.plan;
         int originX = planX << 5;
         int originZ = planZ << 5;
+        cut(noise, seed, planX, planZ, maxY);
 
         for (int cell = 0; cell < biome.length; cell++) {
             int x = (cell % BIOME_CELLS) * BIOME_CELL;
@@ -204,6 +209,37 @@ final class FarSections {
         }
 
         return sections;
+    }
+
+    /**
+     * Lowers the plan's ground to the ground of the game's own chunks, which have gullies cut into their slopes that
+     * the simulation does not hold, so that what is seen from far off stands no higher than what is seen up close.
+     * The heights are the generator's own for each chunk, which leaves only the cut to be worked out. The plan is
+     * this reader's alone, so it may be changed.
+     */
+    private void cut(StrathfallNoise noise, int seed, int planX, int planZ, int maxY) {
+        var plan = columns.plan;
+        for (int index = 0; index < ChunkPlan.AREA; index++) {
+            boolean wet = plan.water[index] != Terrain.NO_WATER || plan.lava[index] != Terrain.NO_WATER;
+            heights[index] = plan.ground[index] + plan.fraction[index];
+            distance[index] = wet ? 0F : 1F;
+        }
+        noise.gullies(seed, planX << 5, planZ << 5, FarColumns.SIZE, heights, distance, cuts);
+
+        for (int z = 0; z < FarColumns.SIZE; z++) {
+            for (int x = 0; x < FarColumns.SIZE; x++) {
+                int index = ChunkPlan.index(x, z);
+                int at = z * FarColumns.SIZE + x;
+                if (cuts[at] <= 0F) continue;
+
+                int ground = (int) Math.floor(plan.ground[index] + Math.max(0.02F, plan.fraction[index]) - cuts[at]);
+                if (ground >= plan.ground[index]) continue;
+
+                plan.ground[index] = ground;
+                columns.top[index] = plan.top(index);
+                columns.floor[index] = Math.min(columns.floor[index], ground);
+            }
+        }
     }
 
     /** Which of a plan's four chunks holds a chunk position: the number its place in {@code skip} has. */
