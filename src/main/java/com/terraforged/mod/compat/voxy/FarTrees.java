@@ -75,6 +75,13 @@ final class FarTrees {
          * corner ({@code x}, {@code z}) at the height of its ground there.
          */
         void bySelf(int x, int z, int ground, Holder<Biome> biome, BiomeVegetation vegetation, long seed, int offset);
+
+        /**
+         * The game places the features of the biome at the chunk's lowest block ({@code x}, {@code y}, {@code z})
+         * that the mod leaves to it ({@link VegetationFeatures#other}), each by its own rules, seeded from
+         * {@code offset} onwards. Some of them grow trees.
+         */
+        void others(int x, int y, int z, Holder<Biome> biome, BiomeVegetation vegetation, long seed, int offset);
     }
 
     private final Generator generator;
@@ -214,6 +221,11 @@ final class FarTrees {
         }
         biome = null;
         vegetation = null;
+
+        // 3. What the mod leaves to the game in the biome of the chunk's lowest block, as placeOther places it.
+        var lowest = biome(startX, levels.minY, startZ);
+        var growing = generator.getBiomeGenerator().getVegetation(lowest);
+        if (growing.features != VegetationFeatures.NONE) planter.others(startX, levels.minY, startZ, lowest, growing, chunkSeed, offset);
         planter.end(cx, cz, inside);
     }
 

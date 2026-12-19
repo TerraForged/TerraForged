@@ -1,5 +1,6 @@
 package com.terraforged.mod.compat.voxy;
 
+import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.worldgen.asset.VegetationConfig;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomeSampler;
 import com.terraforged.mod.worldgen.biome.vegetation.BiomeVegetation;
@@ -22,6 +23,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.levelgen.placement.PlacementContext;
 
 import java.util.Arrays;
@@ -478,7 +481,11 @@ final class FarSections implements FarTrees.Planter {
             var features = vegetation.features.trees();
             for (int i = 0; i < features.length; i++) {
                 int mark = scratch.changed.size();
-                features[i].placeWithBiomeCheck(scratch, grown.generator, replay.seeded(chunkSeed, offset + i), pos.set(x, ground, z));
+                try {
+                    features[i].placeWithBiomeCheck(scratch, grown.generator, replay.seeded(chunkSeed, offset + i), pos.set(x, ground, z));
+                } catch (RuntimeException failed) {
+                    unGrown(features[i], failed);
+                }
                 keep(mark, x, z, hash);
             }
             return;
@@ -512,15 +519,33 @@ final class FarSections implements FarTrees.Planter {
     public void bySelf(int x, int z, int ground, Holder<Biome> biome, BiomeVegetation vegetation, long chunkSeed, int offset) {
         if (!GROWN_TREES) return;
 
-        var generator = grown.generator;
         var features = vegetation.features.trees();
         for (int i = 0; i < features.length; i++) {
-            // As the game places a feature: its rules find the places, which are read on the patch laid as the
-            // chunk's ground, and the feature is grown at each in turn with the one random running on.
-            var placed = features[i];
-            var random = replay.seeded(chunkSeed, offset + i);
+            place(features[i], replay.seeded(chunkSeed, offset + i), new BlockPos(x, ground, z));
+        }
+    }
+
+    @Override
+    public void others(int x, int y, int z, Holder<Biome> biome, BiomeVegetation vegetation, long chunkSeed, int offset) {
+        if (!GROWN_TREES) return;
+
+        // Each is seeded for itself, so those that grow no trees are passed over.
+        var growsTrees = flora(biome, FarFlora.TURF).growsTrees;
+        var features = vegetation.features.other();
+        for (int i = 0; i < features.length && i < growsTrees.length; i++) {
+            if (growsTrees[i]) place(features[i], replay.seeded(chunkSeed, offset + i), new BlockPos(x, y, z));
+        }
+    }
+
+    /**
+     * Places a feature as the game does: its rules find the places, which are read on the patch laid as the chunk's
+     * ground, and the feature is grown at each in turn with the one random running on. Each tree grown is listed.
+     */
+    private void place(PlacedFeature placed, RandomSource random, BlockPos origin) {
+        var generator = grown.generator;
+        try {
             var context = new PlacementContext(scratch, generator, Optional.of(placed));
-            Stream<BlockPos> places = Stream.of(new BlockPos(x, ground, z));
+            Stream<BlockPos> places = Stream.of(origin);
             for (var modifier : placed.placement()) {
                 places = places.flatMap(at -> modifier.getPositions(context, random, at));
             }
@@ -529,7 +554,14 @@ final class FarSections implements FarTrees.Planter {
                 placed.feature().value().place(scratch, generator, random, at);
                 keep(mark, at.getX(), at.getZ(), Noise.hash(seed + 9151, at.getX(), at.getZ()));
             });
+        } catch (RuntimeException failed) {
+            unGrown(placed, failed);
         }
+    }
+
+    /** A feature that could not be grown on the patch, which is left out of far ground. */
+    private static void unGrown(PlacedFeature placed, RuntimeException failed) {
+        TerraForged.LOG.debug("Distant ground: a tree could not be grown by {}", placed.feature().unwrapKey().orElse(null), failed);
     }
 
     /** Lists what was grown on the patch since {@code mark} as a tree rooted at block ({@code x}, {@code z}). */

@@ -5,6 +5,7 @@ import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.worldgen.Generator;
 import com.terraforged.mod.worldgen.asset.VegetationConfig;
 import com.terraforged.mod.worldgen.biome.decorator.PositionSampler;
+import com.terraforged.mod.worldgen.biome.vegetation.VegetationFeatures;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
@@ -43,9 +44,9 @@ final class FarFlora {
     static final int REACH = 8;
     static final int HEIGHT = 48;
     /** A biome that grows nothing on the ground it was read for. */
-    static final FarFlora NONE = new FarFlora(new Tree[0], new float[0], 0F, new BlockState[0][], new float[0], 0F, false);
+    static final FarFlora NONE = new FarFlora(new Tree[0], new float[0], 0F, new BlockState[0][], new float[0], 0F, false, new boolean[0]);
     /** A biome whose plants could not be read at all, for which something plain is made up in their place. */
-    static final FarFlora UNREAD = new FarFlora(new Tree[0], new float[0], 0F, new BlockState[0][], new float[0], 0F, false);
+    static final FarFlora UNREAD = new FarFlora(new Tree[0], new float[0], 0F, new BlockState[0][], new float[0], 0F, false, new boolean[0]);
 
     /** The kinds of ground a biome is read on, since what grows on turf may not grow on snow or sand. */
     static final int TURF = 0, SNOW = 1, SAND = 2, GROUNDS = 3;
@@ -79,9 +80,14 @@ final class FarFlora {
     final float plantChance;
     /** Whether the mod keeps this biome's trees off steep ground. */
     final boolean shunsSlopes;
+    /**
+     * By the biome's features that the mod leaves to the game to place, as {@link VegetationFeatures#other} lists
+     * them: whether it grows trees, so that it is grown too where the trees are grown as the game grows them.
+     */
+    final boolean[] growsTrees;
 
     private FarFlora(Tree[] trees, float[] treeUpTo, float treeChance, BlockState[][] plants, float[] plantUpTo,
-                     float plantChance, boolean shunsSlopes) {
+                     float plantChance, boolean shunsSlopes, boolean[] growsTrees) {
         this.trees = trees;
         this.treeUpTo = treeUpTo;
         this.treeChance = treeChance;
@@ -89,6 +95,7 @@ final class FarFlora {
         this.plantUpTo = plantUpTo;
         this.plantChance = plantChance;
         this.shunsSlopes = shunsSlopes;
+        this.growsTrees = growsTrees;
     }
 
     /** The block a kind of ground is read on. */
@@ -255,6 +262,8 @@ final class FarFlora {
         float plantsPerChunk;
         int failed;
         int grownCount;
+        boolean grewTree;
+        boolean[] growsTrees = new boolean[0];
 
         Reader(Holder<Biome> biome, ServerLevel level, Generator generator, BlockState turf) {
             this.biome = biome;
@@ -281,7 +290,13 @@ final class FarFlora {
                 // Grass is gone over twice or more where the mod sets a biome out.
                 for (var feature : vegetation.features.grass()) grow(feature, custom ? 2F : 1F);
             }
-            for (var feature : vegetation.features.other()) grow(feature, 1F);
+            var other = vegetation.features.other();
+            growsTrees = new boolean[other.length];
+            for (int i = 0; i < other.length; i++) {
+                grewTree = false;
+                grow(other[i], 1F);
+                growsTrees[i] = grewTree;
+            }
 
             return build(custom);
         }
@@ -348,6 +363,7 @@ final class FarFlora {
         void keepTree(float weight) {
             var tree = grown(patch, 0, 0);
             if (tree == null) return;
+            grewTree = true;
 
             treesPerChunk += weight;
             if (trees.size() < MAX_TREES) {
@@ -401,7 +417,7 @@ final class FarFlora {
             }
 
             return new FarFlora(trees.toArray(Tree[]::new), treeUpTo, Math.min(1F, treesPerChunk / TREE_CELLS),
-                    stacks, plantUpTo, Math.min(MAX_COVER, plantsPerChunk / 256F), custom);
+                    stacks, plantUpTo, Math.min(MAX_COVER, plantsPerChunk / 256F), custom, growsTrees);
         }
 
         /** Whether a block is worth showing from far off: not air, water or a thing with no body such as a vine. */
