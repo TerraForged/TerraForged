@@ -6,7 +6,8 @@ The simulation's caves (`StrathfallCaves`, carved from `strathfall.world.Caves`)
 
 - The map is split into warped regions about 384 blocks across (`Caves.REGION_AREA`, edges warped by up to 128 blocks).
 - The cave network has three levels: high (narrow tunnels near the surface), middle, and deep (tunnels about twice as wide and longer, below sea level minus 50).
-- Each region gets one roll for each level. A tube takes its biome from the node it starts from; an entrance takes it from the node it leads to. So a biome changes only at junctions, never partway along a tunnel.
+- Each region gets one roll for each level. A tube takes its biome from the node it starts from, and an entrance from the node it leads to. Every tube of a shaft volcano takes it from the volcano's first cavern. So a biome changes only at junctions, never partway along a tunnel.
+- A level is the level of a tube's node, not a band of heights. A tube that links a node down to the level below carries its biome down to that junction. Wide middle-level tubes also dip below the band. In the test world, about a third of the lush quarts lay below y 13, reaching y -56.
 - The roll is set against weights from the country over that node (`MacroMap` moisture and broad slope). Where the country changes, the kind of cave can change too, so the boundaries follow the land above.
 
 ## Which biomes
@@ -52,3 +53,7 @@ These caves get no cave biome:
   - Each other ore's total stayed within 1% of the baseline. Geodes and dungeons varied by a few percent either way, including in chunks without a cave biome.
 - Decoration added about 1 ms per chunk on average, about 1.5 ms in a chunk that has a cave biome.
 - Choosing and writing the biomes took about 0.02 ms per chunk.
+- These timings were taken with temporary instrumentation in place, and cover only the cave stages, not whole-chunk generation.
+- The BOP glowing grotto and spider nest decorated with glowing moss, glowshrooms, glowworm silk, webbing and spider eggs. Their giant and huge glowshrooms seldom fit the tunnels.
+- NeoForge, without Biomes O' Plenty, generated 64 chunks with dripstone caves and deep dark and no errors.
+- Not covered: no shaft volcano was inside the test area.

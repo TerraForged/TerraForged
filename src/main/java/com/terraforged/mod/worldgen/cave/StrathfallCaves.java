@@ -125,8 +125,7 @@ public class StrathfallCaves {
             return;
         }
 
-        // A tube each key names, to choose its cave biome by. Every tube of a key has the same site: an entrance
-        // shares the key of the node it leads to, whose own tubes start from it.
+        // A tube each key names, to choose its cave biome by; every tube of a key has the same site.
         var named = new Int2ObjectOpenHashMap<Caves.Tube>();
         for (var tube : tubes) {
             named.putIfAbsent(tube.key(), tube);
