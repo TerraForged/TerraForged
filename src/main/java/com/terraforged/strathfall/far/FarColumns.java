@@ -73,6 +73,14 @@ public final class FarColumns {
         }
     }
 
+    /**
+     * The surface of a column of the plan last read, or of the ring round it but not its corners, as the generator
+     * holds it: ground and fraction, and never quite at the bottom of the block.
+     */
+    public float surface(final int x, final int z) {
+        return height[(z + 1) * WIDTH + x + 1];
+    }
+
     /** The height of a column's surface as the generator holds it: never quite at the bottom of its block. */
     private static float surface(final int ground, final float fraction) {
         return ground + Math.max(0.02F, fraction);

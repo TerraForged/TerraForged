@@ -10,6 +10,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -90,6 +91,11 @@ final class FarFlora {
         this.shunsSlopes = shunsSlopes;
     }
 
+    /** The block a kind of ground is read on. */
+    static BlockState turf(int ground) {
+        return (ground == SNOW ? Blocks.SNOW_BLOCK : ground == SAND ? Blocks.SAND : Blocks.GRASS_BLOCK).defaultBlockState();
+    }
+
     /** The tree that a number from nothing to one picks. */
     Tree tree(float pick) {
         for (int i = 0; i < trees.length - 1; i++) {
@@ -115,15 +121,92 @@ final class FarFlora {
      */
     record Tree(int[] at, BlockState[] states, int top, int reach) {}
 
-    /** The flora of the biomes of one world, read as each is first met. */
+    /**
+     * What stands on a patch above its turf, as a tree whose trunk rises from column ({@code x}, {@code z}), or null
+     * where nothing worth showing does.
+     */
+    static Tree grown(FarScratch patch, int x, int z) {
+        int size = 0, top = 0, reach = 0;
+        int[] at = new int[patch.set.size()];
+        var states = new BlockState[at.length];
+        for (var entry : patch.set.long2ObjectEntrySet()) {
+            long key = entry.getLongKey();
+            int dx = BlockPos.getX(key) - x, dz = BlockPos.getZ(key) - z, dy = BlockPos.getY(key) - FarScratch.GROUND - 1;
+            if (dy < 0 || dy >= HEIGHT || Math.abs(dx) > REACH || Math.abs(dz) > REACH || !Reader.shown(entry.getValue())) continue;
+
+            at[size] = (dx + 16) | (dz + 16) << 5 | dy << 10;
+            states[size++] = entry.getValue();
+            top = Math.max(top, dy);
+            reach = Math.max(reach, Math.max(Math.abs(dx), Math.abs(dz)));
+        }
+        return size == 0 ? null : new Tree(Arrays.copyOf(at, size), Arrays.copyOf(states, size), top, reach);
+    }
+
+    /**
+     * What a feature set on a patch laid as the world's ground since {@code from} of its changes, as a tree whose
+     * trunk rises from column ({@code x}, {@code z}), or null where nothing worth showing was set. Its blocks are
+     * counted up from its lowest, whose height is left in {@code bottom}.
+     */
+    static Tree grownSince(FarScratch patch, int from, int x, int z, int[] bottom) {
+        var changed = patch.changed;
+        int lowest = Integer.MAX_VALUE;
+        for (int i = from; i < changed.size(); i++) {
+            long key = changed.getLong(i);
+            int dx = BlockPos.getX(key) - x, dz = BlockPos.getZ(key) - z;
+            if (Math.abs(dx) > REACH || Math.abs(dz) > REACH || !Reader.shown(patch.placed(key))) continue;
+            lowest = Math.min(lowest, BlockPos.getY(key));
+        }
+        if (lowest == Integer.MAX_VALUE) return null;
+
+        int size = 0, top = 0, reach = 0;
+        int[] at = new int[changed.size() - from];
+        var states = new BlockState[at.length];
+        for (int i = from; i < changed.size(); i++) {
+            long key = changed.getLong(i);
+            var state = patch.placed(key);
+            int dx = BlockPos.getX(key) - x, dz = BlockPos.getZ(key) - z, dy = BlockPos.getY(key) - lowest;
+            if (dy >= HEIGHT || Math.abs(dx) > REACH || Math.abs(dz) > REACH || !Reader.shown(state)) continue;
+
+            at[size] = (dx + 16) | (dz + 16) << 5 | dy << 10;
+            states[size++] = state;
+            top = Math.max(top, dy);
+            reach = Math.max(reach, Math.max(Math.abs(dx), Math.abs(dz)));
+        }
+        bottom[0] = lowest;
+        return new Tree(Arrays.copyOf(at, size), Arrays.copyOf(states, size), top, reach);
+    }
+
+    /**
+     * The trees the game grows in a chunk that reach beyond the plan it lies in, as they were grown for that plan:
+     * four numbers each in {@code where}, the block x and z of its trunk, the height under its lowest block, and a
+     * number of its own.
+     */
+    record ChunkTrees(int[] where, Tree[] trees) {}
+
+    /** The flora of the biomes of one world, read as each is first met, and the trees grown in its chunks. */
     static final class Source {
-        private final ServerLevel level;
-        private final Generator generator;
+        /** Chunks whose trees are kept, enough for the plans being made at any one time and those beside them. */
+        private static final int KEPT = 4096;
+        private final Map<Long, ChunkTrees> grown = new ConcurrentHashMap<>();
+
+        final ServerLevel level;
+        final Generator generator;
         private final List<Map<Holder<Biome>, FarFlora>> read = List.of(new ConcurrentHashMap<>(), new ConcurrentHashMap<>(), new ConcurrentHashMap<>());
 
         Source(ServerLevel level, Generator generator) {
             this.level = level;
             this.generator = generator;
+        }
+
+        /** The trees grown in a chunk for the plan it lies in, or null where that plan has not been made lately. */
+        ChunkTrees trees(int chunkX, int chunkZ) {
+            return grown.get(ChunkPos.asLong(chunkX, chunkZ));
+        }
+
+        void keep(int chunkX, int chunkZ, ChunkTrees trees) {
+            // Plans are made outward from the player, so those kept longest are the least likely to be asked for.
+            if (grown.size() >= KEPT) grown.clear();
+            grown.put(ChunkPos.asLong(chunkX, chunkZ), trees);
         }
 
         FarFlora of(Holder<Biome> biome, int ground) {
@@ -147,8 +230,7 @@ final class FarFlora {
         String name = biome.unwrapKey().map(key -> key.identifier().toString()).orElse("a biome without a name");
         try {
             long start = System.nanoTime();
-            var top = ground == SNOW ? Blocks.SNOW_BLOCK : ground == SAND ? Blocks.SAND : Blocks.GRASS_BLOCK;
-            var reader = new Reader(biome, level, generator, top.defaultBlockState());
+            var reader = new Reader(biome, level, generator, turf(ground));
             var flora = reader.read();
             // A biome that grows nothing on snow or sand is the usual case and not worth a line.
             if (ground == TURF || flora != NONE) TerraForged.LOG.info("Distant ground: on {}, {} has {} trees at {} to a chunk and {} plants on {}% of the ground, read in {} ms{}",
@@ -264,24 +346,12 @@ final class FarFlora {
         }
 
         void keepTree(float weight) {
-            int size = 0, top = 0, reach = 0;
-            int[] at = new int[patch.set.size()];
-            var states = new BlockState[at.length];
-            for (var entry : patch.set.long2ObjectEntrySet()) {
-                long key = entry.getLongKey();
-                int dx = BlockPos.getX(key), dz = BlockPos.getZ(key), dy = BlockPos.getY(key) - FarScratch.GROUND - 1;
-                if (dy < 0 || dy >= HEIGHT || Math.abs(dx) > REACH || Math.abs(dz) > REACH || !shown(entry.getValue())) continue;
-
-                at[size] = (dx + 16) | (dz + 16) << 5 | dy << 10;
-                states[size++] = entry.getValue();
-                top = Math.max(top, dy);
-                reach = Math.max(reach, Math.max(Math.abs(dx), Math.abs(dz)));
-            }
-            if (size == 0) return;
+            var tree = grown(patch, 0, 0);
+            if (tree == null) return;
 
             treesPerChunk += weight;
             if (trees.size() < MAX_TREES) {
-                trees.add(new Tree(Arrays.copyOf(at, size), Arrays.copyOf(states, size), top, reach));
+                trees.add(tree);
                 treeWeights.add(weight);
             } else {
                 // No room for another shape: its share goes to one already kept.
