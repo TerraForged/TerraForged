@@ -55,7 +55,13 @@ public final class RiverNetwork {
     public static final double MIN_WET_HALF_WIDTH = 0.45;
     private static final int PIECES = 4;
     private static final int BUCKET_SHIFT = 5;
+    /** How far above the water of the river it joins a stream may stand, where it comes down that river's valley side. */
     private static final double BANK_HEIGHT = 0.7;
+    /**
+     * Width of the shelf along each edge of a channel where its water is a block deep, so that a player can stand
+     * on the bed and climb out onto the bank.
+     */
+    private static final double SHELF = 1.0;
     private static final double LEVEE_REACH = 2.5;
     /** How far a stream along the edge of a piece of an endless world's ground is bent off it, in cells. */
     private static final double EDGE_BEND = 1.1;
@@ -1497,10 +1503,11 @@ public final class RiverNetwork {
                 out.inset = Math.max(out.inset, -outside);
 
                 final double relative = Math.min(1.0, distance / halfWidth);
+                final double deep = Math.min(1.0, distance / Math.max(1e-3, halfWidth - SHELF));
                 // Where channels meet, the bed is the deepest that any of them makes it. Were it the bed of the
                 // one that owns the water, a stream would carry its own shallow bed and the rise to its banks out
                 // over the floor of the river it joins, as a trough between two ridges under the water.
-                deepest = Math.min(deepest, level - 1.0 - depth(halfWidth) * Math.pow(1.0 - relative * relative, 0.8));
+                deepest = Math.min(deepest, level - 1.0 - depth(halfWidth) * Math.pow(1.0 - deep * deep, 0.8));
                 if (relative < nearest) {
                     final double length = Math.sqrt(lengthSq);
                     final double fromFoot = plunge[s] > 0f ? t * length : Double.MAX_VALUE;
@@ -1512,7 +1519,7 @@ public final class RiverNetwork {
                     out.level = level;
                     out.halfWidth = halfWidth;
                     out.piece = s;
-                    out.bed = level - 1.0 - depth(halfWidth) * Math.pow(1.0 - relative * relative, 0.8)
+                    out.bed = level - 1.0 - depth(halfWidth) * Math.pow(1.0 - deep * deep, 0.8)
                             - pool * Math.min(4.0, plunge[s] * 0.3);
                     out.foot = fromFoot < FALL_ZONE;
                     out.flow = Math.atan2(dz, dx);
@@ -1549,7 +1556,8 @@ public final class RiverNetwork {
                 if (beyond < SHOULDER_REACH && !over) {
                     final double wetLevel = level0[s] + (level1[s] - level0[s]) * wetT;
                     final double upstream = wetLevel + 2.0 * Math.abs(level0[s] - level1[s]) / length;
-                    final double top = upstream + BANK_HEIGHT - END_SLOPE * ends;
+                    // The ground kept beside the river tops out level with the block its water stands in.
+                    final double top = Math.floor(upstream) + 0.5 - END_SLOPE * ends;
                     final double lateral = Math.max(0.0, beyond - LEVEE_REACH);
 
                     // Water whose top block is the sea's cannot spill onto land, so tidal reaches get no bank.
@@ -1580,10 +1588,9 @@ public final class RiverNetwork {
 
             // 4. Valley side rising away from the bank; dry gullies cut a shallow notch instead.
             final double away = Math.max(0.0, outside);
-            // A gully's notch shallows to bank height where it starts to carry water, leaving a sill at the source.
-            final double floor = wet
-                    ? level + BANK_HEIGHT
-                    : level - GULLY_DEPTH + (GULLY_DEPTH + BANK_HEIGHT) * halfWidth / MIN_WET_HALF_WIDTH;
+            // The floor starts level with the water, so a player can climb out onto it. A gully's notch shallows to
+            // that height where it starts to carry water.
+            final double floor = wet ? level : level - GULLY_DEPTH * (1.0 - halfWidth / MIN_WET_HALF_WIDTH);
 
             // No valley lying below a waterfall is cut back behind the cliff the water comes over, whether it is the
             // valley of the river that fell or of one it meets: the land the river above runs through stands to
