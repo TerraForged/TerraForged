@@ -347,8 +347,41 @@ public final class Regions {
                 table, hills, downs, receiver, rain, moisture, discharge, volcanoes, glacial,
                 new MacroBuilder.SeaPlan(seamounts, canyons, trenches), isle, basalt);
         map.ice = ice;
+        settleSummits(map);
 
         return map;
+    }
+
+    /** Samples round a crater's rim, and the rim's distance from the centre in crater radii. */
+    private static final int RIM_SAMPLES = 16;
+    private static final double RIM_REACH = 1.3;
+
+    /**
+     * Sets each volcano's summit to the finished ground round its crater. A cone is raised on level 1, and the
+     * finer levels wear it down from there, by a hundred blocks or more where it stands on a high peak, so the
+     * height it was raised to would leave the crater standing as a column far above the cone. The ground is read
+     * from the window's own heights, which neighbouring windows share, so they agree on every summit they both hold.
+     */
+    private static void settleSummits(final MacroMap map) {
+        for (int k = 0; k < map.volcanoes.length; k++) {
+            final MacroMap.Volcano volcano = map.volcanoes[k];
+            if (volcano.crater() <= 0.0) continue;
+
+            final double reach = volcano.crater() * RIM_REACH;
+            final double gx = map.gridX(volcano.x());
+            final double gz = map.gridZ(volcano.z());
+            final double cells = reach / map.cell + 2.0;
+            if (gx - cells < 0.0 || gz - cells < 0.0 || gx + cells > map.size - 1 || gz + cells > map.size - 1) continue;
+
+            double sum = 0.0;
+            for (int s = 0; s < RIM_SAMPLES; s++) {
+                final double angle = 2.0 * Math.PI * s / RIM_SAMPLES;
+                sum += map.bicubic(map.height, map.gridX(volcano.x() + Math.cos(angle) * reach),
+                        map.gridZ(volcano.z() + Math.sin(angle) * reach));
+            }
+            map.volcanoes[k] = new MacroMap.Volcano(volcano.x(), volcano.z(), volcano.radius(), volcano.rise(),
+                    volcano.island(), volcano.active(), volcano.seed(), sum / RIM_SAMPLES, volcano.crater());
+        }
     }
 
     /** A window's world: its map with rivers, terrain and a planner over it. */
