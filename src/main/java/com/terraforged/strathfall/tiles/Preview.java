@@ -3,6 +3,7 @@ package com.terraforged.strathfall.tiles;
 import com.terraforged.strathfall.world.Settings;
 
 import java.util.Arrays;
+import java.util.stream.IntStream;
 
 /**
  * A coarse look at an endless world, for maps that show many tiles at once: each tile simulated only as far as
@@ -10,7 +11,8 @@ import java.util.Arrays;
  * both read the same fields; heights and rain are measured on the coarse levels alone, so they are close to the
  * game's but not the same figures.
  *
- * <p>One caller at a time. Making a preview measures two tiles first, which takes about as long as making them.
+ * <p>Tiles may be asked for from several threads at once, and come out the same as one at a time. Making a
+ * preview measures two tiles first, side by side, which takes about as long as making one.
  */
 public final class Preview {
     /** One tile of the preview. Arrays hold {@link #cells} by {@link #cells} nodes, row by row from the north-west. */
@@ -52,7 +54,8 @@ public final class Preview {
         this.level = Math.max(2, Math.min(Tiles.TOP, level));
 
         final Tiles.Calibration cal = new Tiles.Calibration();
-        final Tiles.Raw[] raws = {tiles.nested(0, 0, Double.NaN, this.level), tiles.nested(1, 1, Double.NaN, this.level)};
+        final Tiles.Raw[] raws = IntStream.rangeClosed(0, 1).parallel()
+                .mapToObj(t -> tiles.nested(t, t, Double.NaN, this.level)).toArray(Tiles.Raw[]::new);
         float[] heights = new float[0];
         int count = 0;
         for (final Tiles.Raw raw : raws) {
@@ -90,7 +93,7 @@ public final class Preview {
         return tiles.erosion.seaLevelTemperature(z);
     }
 
-    public synchronized Tile tile(final int tx, final int tz) {
+    public Tile tile(final int tx, final int tz) {
         final Tiles.Calibration cal = tiles.calibration;
         final Tiles.Raw raw = tiles.nested(tx, tz, cal.summit * tiles.erosion.tableShare(), level);
         final Grid grid = raw.levels[level];
