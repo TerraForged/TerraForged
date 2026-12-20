@@ -15,6 +15,7 @@
     "hill_share": 0.85,
     "plain_hills": 20,
     "plain_hill_share": 0.6,
+    "desert_flats": 0.85,
     "erosion": 1.0,
     "volcano_height": 128,
     "ocean_depth": 72,

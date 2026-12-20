@@ -18,6 +18,14 @@ public final class Geology {
             {Rock.SANDSTONE, Rock.SANDSTONE_WHITE, Rock.SANDSTONE_RED},
             {Rock.SANDSTONE_RED, Rock.SANDSTONE, Rock.SANDSTONE_WHITE},
     };
+    /**
+     * The sandstone of dry country, yellow and red. Each is one colour all through, so a cliff or slope cut into
+     * it shows no stripes of the other.
+     */
+    private static final Rock[][] DESERT = {
+            {Rock.SANDSTONE, Rock.SANDSTONE_WHITE, Rock.SANDSTONE_WHITE},
+            {Rock.SANDSTONE_RED, Rock.SANDSTONE_RED, Rock.SANDSTONE_RED},
+    };
     private static final Rock[][] BASEMENT = {
             {Rock.SLATE, Rock.STONE, Rock.QUARTZITE},
             {Rock.STONE, Rock.SLATE, Rock.QUARTZITE},
@@ -223,8 +231,8 @@ public final class Geology {
             if (Noise.hash01(salt + 32, tongue, 0) < shareOf(dry, CLAY_SHIFT)) return band(salt + 700, y + fold);
 
             if (Noise.hash01(salt + 33, tongue, 0) < shareOf(dry, SAND_SHIFT)) {
-                final int id = Noise.hash01(salt + 34, tongue, 0) < shareOf(dry, RED_SHIFT) ? 4 : 3;
-                return bed(SEDIMENTARY[id], SEDIMENTARY[7 - id][0], salt + id * 20, y + fold);
+                final int id = Noise.hash01(salt + 34, tongue, 0) < shareOf(dry, RED_SHIFT) ? 1 : 0;
+                return bed(DESERT[id], DESERT[id][0], salt + 60 + id * 20, y + fold);
             }
         }
 
@@ -444,8 +452,8 @@ public final class Geology {
                 if (dryClay < clayShare) return band(salt + 700, y + fold);
 
                 if (drySand < sandShare) {
-                    final int id = dryRed < redShare ? 4 : 3;
-                    return bed(SEDIMENTARY[id], SEDIMENTARY[7 - id][0], salt + id * 20, y + fold, 1.0);
+                    final int id = dryRed < redShare ? 1 : 0;
+                    return bed(DESERT[id], DESERT[id][0], salt + 60 + id * 20, y + fold, 1.0);
                 }
             }
 

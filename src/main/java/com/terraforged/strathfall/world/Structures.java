@@ -12,7 +12,7 @@ import java.util.Random;
 /**
  * Sites for structures, on three grids: small ruins and challenges on a dense one, outposts, temples, camps and
  * wrecks on a sparser one, and settlements on the sparsest. Each world-aligned cell holds at most one candidate,
- * placed by hash, and keeps it only where the ground suits: dry, level enough, away from rivers, lakes, salt flats
+ * placed by hash, and keeps it only where the ground suits: dry, level enough, away from rivers, lakes
  * and the coast; for a wreck, sea deep enough to drown it; for a swamp or lake camp, the water. Every chunk and
  * section asks the same question of the same cell and gets the same answer, so nothing has to be coordinated. A
  * site gives way to one of a sparser grid that would come near it. The level holds on the lava shelves of island
@@ -1232,8 +1232,8 @@ public final class Structures {
     }
 
     /**
-     * True when the ground under every piece of a site's structure suits it. No column may be salt flat, nor, for a
-     * structure on land, water, lava, river or lake, nor may any lie under the ground levelled round it. A wreck must
+     * True when the ground under every piece of a site's structure suits it. For a structure on land no column may be
+     * water, lava, river or lake, nor may any lie under the ground levelled round it. A wreck must
      * lie wholly under water. On land the ground as it was may stand off the site's level by only so much, less the
      * wider and taller the structure and less again on a mountain, and only in a few columns; one that follows the
      * ground column by column is allowed more. A unique prefab's outlying pieces, such as a temple's bridges and
@@ -1269,7 +1269,7 @@ public final class Structures {
             for (int z = box.minZ; z <= box.maxZ; z = next(z, box.maxZ, stepZ)) {
                 for (int x = box.minX; x <= box.maxX; x = next(x, box.maxX, stepX)) {
                     terrain.sample(x, z, c, false);
-                    if (c.salt > 0.1 || c.lava != Terrain.NO_WATER) return false;
+                    if (c.lava != Terrain.NO_WATER) return false;
                     if (outlying) {
                         if (c.water != Terrain.NO_WATER || c.river || c.lake) return false;
 
@@ -1506,7 +1506,7 @@ public final class Structures {
         return new Site(x, level, z, kind.radius, Region.TEMPERATE, kind, choice.entry(), tier(x, z), hash, false);
     }
 
-    /** Dry land with no river, lake, marsh, salt flat, lava or glacier ice near enough to matter. */
+    /** Dry land with no river, lake, marsh, lava or glacier ice near enough to matter. */
     private static boolean usable(final Terrain.Column c) {
         return usable(c, BLEND);
     }
@@ -1514,7 +1514,7 @@ public final class Structures {
     /** As above, with a river's bank at least {@code riverEdge} blocks off. */
     private static boolean usable(final Terrain.Column c, final double riverEdge) {
         return c.water == Terrain.NO_WATER && c.lava == Terrain.NO_WATER && !c.river && !c.lake
-                && c.riverEdge > riverEdge && c.marsh < 0.2 && c.swamp < 0.2 && c.salt <= 0.1 && c.ice == 0.0
+                && c.riverEdge > riverEdge && c.marsh < 0.2 && c.swamp < 0.2 && c.ice == 0.0
                 && c.surface > 1.0;
     }
 

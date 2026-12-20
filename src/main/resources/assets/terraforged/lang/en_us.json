@@ -62,6 +62,7 @@
   "terraforged.option.plain_hills": "Lowland Hill Height",
   "terraforged.option.plain_hill_share": "Lowland Hill Cover",
   "terraforged.option.hill_share": "Hill Country Cover",
+  "terraforged.option.desert_flats": "Desert Flatness",
   "terraforged.option.erosion": "Erosion Gullies",
   "terraforged.option.volcano_height": "Volcano Height",
   "terraforged.option.ocean_depth": "Ocean Depth",

@@ -310,7 +310,7 @@ public record Spawn(int x, int z, Step step, double volcanoDistance, double fiel
                     temperate++;
                 }
                 if (RINGS[ring] > BUILDING_RING && c.water == Terrain.NO_WATER && !c.river && !c.lake
-                        && c.surface > 1.0 && c.broadSlope < BUILDABLE_SLOPE && c.salt <= 0.1 && c.ice == 0.0) {
+                        && c.surface > 1.0 && c.broadSlope < BUILDABLE_SLOPE && c.ice == 0.0) {
                     buildable++;
                 }
             }

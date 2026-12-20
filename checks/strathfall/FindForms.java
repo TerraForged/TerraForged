@@ -3,7 +3,7 @@ import com.terraforged.strathfall.world.ChunkPlan;
 
 /** Counts the dry-country landforms of a seed and names a place where each is broadest: seed, then spacing. */
 public final class FindForms {
-    private static final String[] NAMES = {"none", "badland", "marsh", "dunes", "salt flat", "karst", "mesa", "lava"};
+    private static final String[] NAMES = {"none", "badland", "marsh", "dunes", "(unused)", "karst", "mesa", "lava"};
 
     public static void main(final String[] args) throws Exception {
         final int seed = Integer.parseInt(args[0]);

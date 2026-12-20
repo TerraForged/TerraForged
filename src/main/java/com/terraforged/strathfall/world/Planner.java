@@ -121,8 +121,6 @@ public final class Planner {
      */
     private static final double ARID_ROCK_LEAST = 0.1;
     private static final double ARID_ROCK_WHOLE = 0.7;
-    /** The crust of a salt flat cracks into polygons about this many blocks across. */
-    private static final double SALT_POLYGON = 8.0;
     /** Rock lies thick on the last of a glacier, this many blocks up from its snout. */
     private static final double MORAINE_RUN = 70.0;
     /** Distance down a glacier from one dark band in its ice to the next. */
@@ -382,7 +380,6 @@ public final class Planner {
         final float[] arid = new float[ChunkPlan.AREA];
         final float[] aridRed = new float[ChunkPlan.AREA];
         final float[] dunes = new float[ChunkPlan.AREA];
-        final float[] salt = new float[ChunkPlan.AREA];
         /** Stone forest, and the height of the pinnacle a column is part of. */
         final float[] karst = new float[ChunkPlan.AREA];
         final float[] pinnacle = new float[ChunkPlan.AREA];
@@ -535,7 +532,6 @@ public final class Planner {
                 s.arid[index] = (float) column.arid;
                 s.aridRed[index] = (float) column.aridRed;
                 s.dunes[index] = (float) column.dunes;
-                s.salt[index] = (float) column.salt;
                 s.karst[index] = (float) column.karst;
                 s.pinnacle[index] = (float) column.pinnacle;
                 s.badland[index] = (float) column.badland;
@@ -624,7 +620,6 @@ public final class Planner {
     /** The landform a column is part of, as {@link ChunkPlan#form} has it. */
     private static byte form(final Terrain.Column column) {
         if (column.lavaGround) return ChunkPlan.FORM_LAVA;
-        if (column.salt > 0.5) return ChunkPlan.FORM_SALT;
         if (column.badland > 0.5) return ChunkPlan.FORM_BADLAND;
         if (column.tower > 0.5) return ChunkPlan.FORM_MESA;
         if (column.dunes > 0.5) return ChunkPlan.FORM_DUNES;
@@ -952,15 +947,9 @@ public final class Planner {
                 depth = top == Soil.ROCK ? 0 : 1;
                 coverChance = 0.01;
                 plantable = top != Soil.ROCK;
-            } else if (s.salt[index] > Terrain.SALT_EDGE && slope < 1.2) {
-                // Salt flat, bare, its crust cracked into polygons whose rims show a shade apart. It fills the
-                // floor sunk for it, out to the foot of the lip round it.
-                top = saltRim(x, z) ? Soil.SALT_RIM : Soil.SALT;
-                under = Soil.SALT;
-                depth = 2;
             } else if (s.dunes[index] > 0.3 + 0.08 * mottle && !snowy) {
                 // Sand sea, all but bare, and sand on the steep lee of a dune as on the rest of it.
-                top = ashen(s, index, rock, mottle) ? Soil.SAND_ASH : warmSand(rock, s.red[index], mottle);
+                top = lavaGround(s, index, rock) ? Soil.SAND_ASH : warmSand(rock, s.red[index], mottle);
                 under = top;
                 depth = 5;
                 coverChance = 0.004;
@@ -1054,21 +1043,28 @@ public final class Planner {
                 // gravel first, then the rock bare or under its own broken stone. The slope of the country round
                 // about counts as much as the ground's own.
                 final double steep = 0.5 * (macroSlope + s.broadSlope[index]) + 0.03 * mottle;
-                final boolean ashen = ashen(s, index, rock, mottle);
+                // Desert sand is the colour of the rock under it; only lava's own ground lies under ash.
+                final boolean ashen = lavaGround(s, index, rock);
                 if (temperature > 10.0 && steep > SAND_SLOPE + 0.04) {
                     top = slope + 0.3 * dither > 0.5 ? Soil.ROCK : Soil.SCREE;
                     under = top;
                     depth = top == Soil.ROCK ? 0 : 1;
                 } else if (temperature > 10.0 && steep > SAND_SLOPE) {
-                    top = slope > 0.6 ? Soil.ROCK : ashen ? Soil.SCREE : Soil.GRAVEL_SAND;
+                    top = slope > 0.6 ? Soil.ROCK : ashen ? Soil.SCREE : warmSand(rock, s.red[index], mottle);
                     under = top;
                     depth = top == Soil.ROCK ? 0 : 2;
                 } else if (temperature > 10.0) {
                     top = ashen ? Soil.SAND_ASH : warmSand(rock, s.red[index], mottle);
                     under = top;
                     depth = slope > 0.5 ? 1 : 5;
-                } else {
+                } else if (steep > SAND_SLOPE) {
                     top = patch > 0.1 ? Soil.GRAVEL : Soil.DIRT_DRY;
+                    under = Soil.DIRT_DRY;
+                    depth = 2;
+                } else {
+                    // Cool dry steppe: thin dry grass, with bare dirt showing through in broad patches.
+                    final double exposed = Noise.fbm(seed + 238, x / 48.0, z / 48.0, 2, 0.5) + 0.25 * mottle;
+                    top = exposed > 0.3 ? Soil.DIRT_DRY : Soil.GRASS_DRY;
                     under = Soil.DIRT_DRY;
                     depth = 2;
                 }
@@ -1083,7 +1079,7 @@ public final class Planner {
                 // Through volcanic country the sand would be ash, which shows up black against the dirt.
                 if (lavaGround(s, index, rock)) {
                     top = Soil.SAND_ASH;
-                } else if (lie > 0.45 && steep < SAND_SLOPE && !ashen(s, index, rock, mottle)) {
+                } else if (lie > 0.45 && steep < SAND_SLOPE) {
                     top = warmSand(rock, s.red[index], mottle);
                 } else {
                     top = lie < -0.5 ? Soil.GRAVEL_SAND : Soil.DIRT_DRY;
@@ -1821,11 +1817,11 @@ public final class Planner {
     }
 
     /**
-     * The sand of warm dry country: red or yellow over a whole region, the two mixed in clumps where regions
-     * meet. Outside desert country the sand weathers out of the rock under it.
+     * The sand of warm dry country: the colour of the sandstone or clay it lies on. Over other rock it is red or
+     * yellow by region, the two mixed in clumps where regions meet.
      */
     private static Soil warmSand(final Rock rock, final float red, final double mottle) {
-        if (red < 0f) return desertSand(rock);
+        if (red < 0f || sandstone(rock)) return desertSand(rock);
 
         return red > 0.5 + 0.45 * mottle ? Soil.SAND_RED : Soil.SAND;
     }
@@ -1847,6 +1843,15 @@ public final class Planner {
         plan.tint[index] = 0xff000000 | mix(plan.tint[index] & 0xffffff, colour, share);
     }
 
+    /** True for the sandstones and clays that desert sand weathers out of. */
+    private static boolean sandstone(final Rock rock) {
+        return switch (rock) {
+            case SANDSTONE, SANDSTONE_RED, SANDSTONE_WHITE, CLAY_RED, CLAY_SCARLET, CLAY_ORANGE, CLAY_YELLOW, CLAY_BEIGE,
+                 CLAY_WHITE, CLAY_GREY, CLAY_PURPLE -> true;
+            default -> false;
+        };
+    }
+
     /** Desert sand takes its colour from the rock it weathered out of. */
     private static Soil desertSand(final Rock rock) {
         return switch (rock) {
@@ -1854,38 +1859,6 @@ public final class Planner {
             case CHALK, SANDSTONE_WHITE, CLAY_WHITE, CLAY_BEIGE -> Soil.SAND_WHITE;
             default -> Soil.SAND;
         };
-    }
-
-    /** True on the rim of a polygon of salt crust: where the polygon beside it toward +x or +z is another one. */
-    private boolean saltRim(final int x, final int z) {
-        final long here = saltPolygon(x, z);
-
-        return saltPolygon(x + 1, z) != here || saltPolygon(x, z + 1) != here;
-    }
-
-    /** The polygon of salt crust a block lies in: the nearest point of a jittered grid, named by its cell. */
-    private long saltPolygon(final int x, final int z) {
-        // Bent a little, so the rims do not run dead straight from one corner to the next.
-        final double px = x + 1.2 * Noise.simplex(seed + 233, x / 9.0, z / 9.0);
-        final double pz = z + 1.2 * Noise.simplex(seed + 234, x / 9.0, z / 9.0);
-        final int cellX = Noise.floor(px / SALT_POLYGON);
-        final int cellZ = Noise.floor(pz / SALT_POLYGON);
-        long nearest = 0L;
-        double best = Double.MAX_VALUE;
-
-        for (int j = cellZ - 1; j <= cellZ + 1; j++) {
-            for (int i = cellX - 1; i <= cellX + 1; i++) {
-                final double dx = px - (i + 0.15 + 0.7 * Noise.hash01(seed + 235, i, j)) * SALT_POLYGON;
-                final double dz = pz - (j + 0.15 + 0.7 * Noise.hash01(seed + 236, i, j)) * SALT_POLYGON;
-                final double distance = dx * dx + dz * dz;
-                if (distance < best) {
-                    best = distance;
-                    nearest = ((long) i << 32) | (j & 0xffffffffL);
-                }
-            }
-        }
-
-        return nearest;
     }
 
     private static Soil subsoil(final double temperature, final double moisture) {

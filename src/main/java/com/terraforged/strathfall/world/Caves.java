@@ -1443,13 +1443,13 @@ public final class Caves {
         return true;
     }
 
-    /** True where a column and the ground round it are dry land: no water, ice, lava, river, lake or salt. */
+    /** True where a column and the ground round it are dry land: no water, ice, lava, river or lake. */
     private boolean dry(final int x, final int z, final Terrain.Column c) {
         for (int dz = -8; dz <= 8; dz += 8) {
             for (int dx = -8; dx <= 8; dx += 8) {
                 terrain.sample(x + dx, z + dz, c, false);
                 if (c.water != Terrain.NO_WATER || c.lava != Terrain.NO_WATER || c.river || c.lake || c.ice > 0.0
-                        || c.riverEdge < 12.0 || c.salt > 0.1) {
+                        || c.riverEdge < 12.0) {
                     return false;
                 }
             }

@@ -40,7 +40,7 @@ public final class FindSandstone {
                 final Habitat habitat = Habitat.VALUES[h];
                 final byte form = plan.form[index];
                 final boolean formed = form == ChunkPlan.FORM_BADLAND || form == ChunkPlan.FORM_MESA
-                        || form == ChunkPlan.FORM_DUNES || form == ChunkPlan.FORM_SALT;
+                        || form == ChunkPlan.FORM_DUNES;
                 if (habitat == Habitat.DESERT || habitat == Habitat.MOUNTAIN && formed) laid.incrementAndGet(h);
                 if (habitat == Habitat.DESERT || habitat == Habitat.SCRUB || habitat == Habitat.SAVANNA || formed) before.incrementAndGet(h);
             }
