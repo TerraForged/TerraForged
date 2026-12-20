@@ -432,106 +432,14 @@ public final class RiverNetwork {
         final int[] found = new int[MAX_LAKE_CELLS];
 
         Arrays.sort(upstreamOrder);
-        for (final long entry : upstreamOrder) {
-            final int index = (int) entry;
-            final int receiver = map.receiver[index];
-            level[index] = map.height[index];
-            // In an endless world a river that leaves its square of the grading is not graded to what it runs into,
-            // and one that leaves the window is treated the same way: the window beyond sees it leave a square.
-            final boolean edge = receiver < 0;
-            if (edge && settings.gradeCells == 0) continue;
 
-            final boolean cut = edge || settings.gradeCells > 0 && (
-                    Math.floorDiv(map.baseI + index % size, settings.gradeCells) != Math.floorDiv(map.baseI + receiver % size, settings.gradeCells)
-                    || Math.floorDiv(map.baseJ + index / size, settings.gradeCells) != Math.floorDiv(map.baseJ + receiver / size, settings.gradeCells));
-
-            // The tidal reach. A river is never set below the water it runs into, so one that feeds a low lake
-            // keeps to the lake's level.
-            final boolean tidal = settings.tidalReach > 0.0 && halfWidth[index] >= MIN_WET_HALF_WIDTH
-                    && map.discharge[index] >= wet && level[index] < settings.tidalReach * 3.0;
-            if (tidal) {
-                final double eased = Math.max(0.0, level[index] - settings.tidalReach) * 1.5;
-                level[index] = (float) Math.max(eased, !cut && river[receiver] ? level[receiver] : 0.0);
-            }
-
-            // A line that runs under a lake lies at the lake's level. One that crosses its shore comes down with
-            // the ground there, which would otherwise be taken from under it and leave it standing on banks.
-            final int under = lake[index];
-            if (under != 0) {
-                final double above = map.height[index] - lakeLevel(under) - lakeRim(under);
-                if (above < 0.0) {
-                    level[index] = lakeLevel(under);
-                    continue;
-                }
-
-                level[index] -= (float) shoreDrop(lakeRim(under), above, isSwamp(under));
-
-                // The shoreline is where the ground between two nodes crosses the rim. Where that is on this
-                // node's side of halfway, its water is at the lake's level before it gets there. A lake's cells
-                // all drain to its outlet, so a flooded receiver is under this same lake.
-                if (!cut && flooded(map, receiver) && map.height[receiver] - lakeLevel(under) - lakeRim(under) < -above) {
-                    level[index] = lakeLevel(under);
-                }
-            }
-
-            if (cut && (edge || map.isLand(receiver))) continue;
-
-            final boolean thread = halfWidth[index] > 0f && map.discharge[index] < wet;
-            final boolean flowing = halfWidth[index] >= MIN_WET_HALF_WIDTH && !thread;
-            if (!river[receiver]) {
-                // Straight into the sea, over a cliff if the coast is one.
-                final float drop = level[index] - MOUTH_LEVEL - FOOT_RUN;
-                if (flowing && !map.isLand(receiver) && drop >= MIN_FALL + LIP_RUN) {
-                    fall[index] = drop;
-                } else if (thread && drop >= MIN_FALL) {
-                    halfWidth[index] = 0f;
-                }
-
-                continue;
-            }
-
-            final double distance = Math.hypot(px[index] - px[receiver], pz[index] - pz[receiver]);
-            // A stream may stand as high as the valley side it comes down, but no higher than it can run down
-            // from without its water stepping by more than a block or two.
-            final double floor = Math.min(
-                    level[receiver] + BANK_HEIGHT + valleyRise(distance - halfWidth[receiver], halfWidth[receiver]),
-                    level[receiver] + MAX_GRADE * distance);
-            parched[index] = parched[receiver] || (lake[receiver] != 0 && isTarn(lake[receiver]));
-            if (thread && (parched[index] || halfWidth[receiver] < MIN_WET_HALF_WIDTH || level[index] - floor > BECK_CUT)) {
-                halfWidth[index] = 0f;
-            }
-
-            if (floor < level[index]) {
-                // The drop is measured from brink to plunge pool, which stands a little above the receiver.
-                final float drop = level[index] - level[receiver] - 2f * FOOT_RUN;
-                if (flowing && level[index] - floor >= MIN_FALL && drop >= MIN_FALL + LIP_RUN) {
-                    fall[index] = drop;
-                } else {
-                    level[index] = (float) floor;
-                }
-            }
-
-            // Every node above this one is still to be graded, so a lake dug here sets their levels too.
-            final boolean wide = halfWidth[index] >= LAKE_HALF_WIDTH;
-            if (under != 0 || fall[index] > 0f || level[index] < MIN_LAKE_LEVEL || level[index] - level[receiver] > 3f
-                    || halfWidth[index] < MIN_WET_HALF_WIDTH) {
-                continue;
-            }
-
-            final double temperature = thread ? 0.0
-                    : Climate.temperature(map.settings, map.seed, px[index], pz[index], level[index]);
-            final boolean humid = map.precipitation[index] >= SWAMP_PRECIPITATION && temperature >= SWAMP_TEMPERATURE;
-            final boolean fen = temperature >= FEN_TEMPERATURE && map.moisture[index] >= FEN_MOISTURE
-                    && Terrain.marshTract(map.seed, px[index], pz[index]) >= FEN_TRACT;
-            final boolean swamp = !thread && (humid || fen)
-                    && Noise.hash01(map.seed + 183, map.baseI + index % size, map.baseJ + index / size) < SWAMP_SHARE;
-            if (!wide && !thread && !swamp) continue;
-
-            final double chance = swamp ? (humid ? SWAMP_CHANCE : FEN_CHANCE) : wide ? LAKE_CHANCE : TARN_CHANCE;
-            if (Noise.hash01(map.seed + 181, map.baseI + index % size, map.baseJ + index / size) < chance) {
-                dig(map, index, receiver, level[index], !wide && !swamp, swamp, px[index], pz[index], found);
-            }
-        }
+        // A stream that runs beside a bigger river, down in whose valley the ground about it is cut away, is graded
+        // twice: once as if alone, to find how deep each bigger river's valley lies, and again let down into it.
+        final float[] alone = new float[nodes];
+        grade(map, upstreamOrder, river, halfWidth.clone(), alone, new float[nodes], new boolean[nodes], found, wet,
+                null, false, px, pz);
+        final float[] beside = beside(map, river, halfWidth, alone, px, pz);
+        grade(map, upstreamOrder, river, halfWidth, level, fall, parched, found, wet, beside, true, px, pz);
 
         // Water level where each node's own curve ends, halfway to its receiver.
         final float[] exit = new float[nodes];
@@ -738,6 +646,223 @@ public final class RiverNetwork {
 
         this.bucketSegments = new int[bucketStart[buckets * buckets]];
         index(bucketSegments, Arrays.copyOf(bucketStart, buckets * buckets));
+    }
+
+    /**
+     * Grades the long profile, working upstream from the sea. With {@code beside}, no node stands above it; with
+     * {@code digging}, lakes are dug as the grading goes.
+     */
+    private void grade(final MacroMap map, final long[] upstreamOrder, final boolean[] river, final float[] halfWidth,
+                       final float[] level, final float[] fall, final boolean[] parched, final int[] found,
+                       final double wet, final float[] beside, final boolean digging, final float[] px,
+                       final float[] pz) {
+        final Settings settings = map.settings;
+        for (final long entry : upstreamOrder) {
+            final int index = (int) entry;
+            final int receiver = map.receiver[index];
+            level[index] = map.height[index];
+            if (beside != null) {
+                level[index] = Math.min(level[index], beside[index]);
+            }
+            // In an endless world a river that leaves its square of the grading is not graded to what it runs into,
+            // and one that leaves the window is treated the same way: the window beyond sees it leave a square.
+            final boolean edge = receiver < 0;
+            if (edge && settings.gradeCells == 0) continue;
+
+            final boolean cut = edge || settings.gradeCells > 0 && (
+                    Math.floorDiv(map.baseI + index % size, settings.gradeCells) != Math.floorDiv(map.baseI + receiver % size, settings.gradeCells)
+                    || Math.floorDiv(map.baseJ + index / size, settings.gradeCells) != Math.floorDiv(map.baseJ + receiver / size, settings.gradeCells));
+            // Let down into a bigger river's valley, a stream still never stands below the water it runs into.
+            if (!cut && river[receiver] && level[index] < level[receiver]) {
+                level[index] = Math.min(map.height[index], level[receiver]);
+            }
+
+            // The tidal reach. A river is never set below the water it runs into, so one that feeds a low lake
+            // keeps to the lake's level.
+            final boolean tidal = settings.tidalReach > 0.0 && halfWidth[index] >= MIN_WET_HALF_WIDTH
+                    && map.discharge[index] >= wet && level[index] < settings.tidalReach * 3.0;
+            if (tidal) {
+                final double eased = Math.max(0.0, level[index] - settings.tidalReach) * 1.5;
+                level[index] = (float) Math.max(eased, !cut && river[receiver] ? level[receiver] : 0.0);
+            }
+
+            // A line that runs under a lake lies at the lake's level. One that crosses its shore comes down with
+            // the ground there, which would otherwise be taken from under it and leave it standing on banks.
+            final int under = lake[index];
+            if (under != 0) {
+                final double above = map.height[index] - lakeLevel(under) - lakeRim(under);
+                if (above < 0.0) {
+                    level[index] = lakeLevel(under);
+                    continue;
+                }
+
+                level[index] -= (float) shoreDrop(lakeRim(under), above, isSwamp(under));
+
+                // The shoreline is where the ground between two nodes crosses the rim. Where that is on this
+                // node's side of halfway, its water is at the lake's level before it gets there. A lake's cells
+                // all drain to its outlet, so a flooded receiver is under this same lake.
+                if (!cut && flooded(map, receiver) && map.height[receiver] - lakeLevel(under) - lakeRim(under) < -above) {
+                    level[index] = lakeLevel(under);
+                }
+            }
+
+            if (cut && (edge || map.isLand(receiver))) continue;
+
+            final boolean thread = halfWidth[index] > 0f && map.discharge[index] < wet;
+            final boolean flowing = halfWidth[index] >= MIN_WET_HALF_WIDTH && !thread;
+            if (!river[receiver]) {
+                // Straight into the sea, over a cliff if the coast is one.
+                final float drop = level[index] - MOUTH_LEVEL - FOOT_RUN;
+                if (flowing && !map.isLand(receiver) && drop >= MIN_FALL + LIP_RUN) {
+                    fall[index] = drop;
+                } else if (thread && drop >= MIN_FALL) {
+                    halfWidth[index] = 0f;
+                }
+
+                continue;
+            }
+
+            final double distance = Math.hypot(px[index] - px[receiver], pz[index] - pz[receiver]);
+            // A stream may stand as high as the valley side it comes down, but no higher than it can run down
+            // from without its water stepping by more than a block or two.
+            final double floor = Math.min(
+                    level[receiver] + BANK_HEIGHT + valleyRise(distance - halfWidth[receiver], halfWidth[receiver]),
+                    level[receiver] + MAX_GRADE * distance);
+            parched[index] = parched[receiver] || (lake[receiver] != 0 && isTarn(lake[receiver]));
+            if (thread && (parched[index] || halfWidth[receiver] < MIN_WET_HALF_WIDTH || level[index] - floor > BECK_CUT)) {
+                halfWidth[index] = 0f;
+            }
+
+            if (floor < level[index]) {
+                // The drop is measured from brink to plunge pool, which stands a little above the receiver.
+                final float drop = level[index] - level[receiver] - 2f * FOOT_RUN;
+                if (flowing && level[index] - floor >= MIN_FALL && drop >= MIN_FALL + LIP_RUN) {
+                    fall[index] = drop;
+                } else {
+                    level[index] = (float) floor;
+                }
+            }
+
+            // Every node above this one is still to be graded, so a lake dug here sets their levels too.
+            final boolean wide = halfWidth[index] >= LAKE_HALF_WIDTH;
+            if (under != 0 || fall[index] > 0f || level[index] < MIN_LAKE_LEVEL || level[index] - level[receiver] > 3f
+                    || halfWidth[index] < MIN_WET_HALF_WIDTH) {
+                continue;
+            }
+
+            final double temperature = thread ? 0.0
+                    : Climate.temperature(map.settings, map.seed, px[index], pz[index], level[index]);
+            final boolean humid = map.precipitation[index] >= SWAMP_PRECIPITATION && temperature >= SWAMP_TEMPERATURE;
+            final boolean fen = temperature >= FEN_TEMPERATURE && map.moisture[index] >= FEN_MOISTURE
+                    && Terrain.marshTract(map.seed, px[index], pz[index]) >= FEN_TRACT;
+            final boolean swamp = !thread && (humid || fen)
+                    && Noise.hash01(map.seed + 183, map.baseI + index % size, map.baseJ + index / size) < SWAMP_SHARE;
+            if (!wide && !thread && !swamp) continue;
+
+            final double chance = swamp ? (humid ? SWAMP_CHANCE : FEN_CHANCE) : wide ? LAKE_CHANCE : TARN_CHANCE;
+            if (digging && Noise.hash01(map.seed + 181, map.baseI + index % size, map.baseJ + index / size) < chance) {
+                dig(map, index, receiver, level[index], !wide && !swamp, swamp, px[index], pz[index], found);
+            }
+        }
+    }
+
+    /** How far out, in map cells, a bigger river's valley is looked for. */
+    private static final int BESIDE_REACH = 10;
+    /** A river whose course meets a stream's this few links below it is the one the stream joins, not one beside it. */
+    private static final int JOIN_LINKS = 3;
+
+    /**
+     * For each stream, the highest its water may stand so as not to stand above the valley of a bigger river beside
+     * it: the height that valley's side is cut down to there, short of its bank. Only rivers in the stream's own
+     * square of the grading count, so every window of an endless world finds the same. Infinity where none reach.
+     */
+    private float[] beside(final MacroMap map, final boolean[] river, final float[] halfWidth, final float[] level,
+                           final float[] px, final float[] pz) {
+        final int size = map.size;
+        final int grade = map.settings.gradeCells;
+        final float[] cap = new float[size * size];
+        Arrays.fill(cap, Float.POSITIVE_INFINITY);
+        final int[] below = new int[JOIN_LINKS];
+
+        for (int p = 0; p < size * size; p++) {
+            if (!river[p] || halfWidth[p] < MIN_WET_HALF_WIDTH) continue;
+
+            final int pi = p % size;
+            final int pj = p / size;
+            int joins = 0;
+            for (int at = map.receiver[p]; at >= 0 && joins < JOIN_LINKS; at = map.receiver[at]) {
+                below[joins++] = at;
+            }
+
+            for (int qj = Math.max(0, pj - BESIDE_REACH); qj <= Math.min(size - 1, pj + BESIDE_REACH); qj++) {
+                for (int qi = Math.max(0, pi - BESIDE_REACH); qi <= Math.min(size - 1, pi + BESIDE_REACH); qi++) {
+                    final int q = qj * size + qi;
+                    if (q == p || !river[q] || halfWidth[q] < MIN_WET_HALF_WIDTH) continue;
+                    if (map.discharge[q] <= map.discharge[p]) continue;
+                    if (grade > 0 && (Math.floorDiv(map.baseI + qi, grade) != Math.floorDiv(map.baseI + pi, grade)
+                            || Math.floorDiv(map.baseJ + qj, grade) != Math.floorDiv(map.baseJ + pj, grade))) continue;
+
+                    // Not the river the stream runs into, nor one meeting it at the junction just below.
+                    boolean joined = false;
+                    int steps = 0;
+                    for (int at = q; at >= 0 && steps <= JOIN_LINKS && !joined; at = map.receiver[at], steps++) {
+                        for (int k = 0; k < joins; k++) {
+                            if (below[k] == at) {
+                                joined = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (joined || downstream(map, p, q)) continue;
+
+                    final int r = map.receiver[q];
+                    final boolean link = r >= 0 && river[r] && map.isLand(r);
+                    final double ax = px[q];
+                    final double az = pz[q];
+                    final double dx = link ? px[r] - ax : 0.0;
+                    final double dz = link ? pz[r] - az : 0.0;
+                    final double lengthSq = dx * dx + dz * dz;
+                    final double t = lengthSq < 1e-6 ? 0.0
+                            : Noise.clamp(((px[p] - ax) * dx + (pz[p] - az) * dz) / lengthSq, 0.0, 1.0);
+                    final double width = link ? halfWidth[q] + (halfWidth[r] - halfWidth[q]) * t : halfWidth[q];
+                    final double water = link ? level[q] + (level[r] - level[q]) * t : level[q];
+                    final double away = Math.hypot(ax + dx * t - px[p], az + dz * t - pz[p]) - width;
+                    if (away <= 0.0) continue;
+
+                    // The valley side as the pieces cut it, out to where its walls start to give way to the land.
+                    float ground = map.height[q];
+                    for (int k = 0; k < 8; k++) {
+                        final int ni = qi + NEAR_X[k];
+                        final int nj = qj + NEAR_Z[k];
+                        if (ni >= 0 && nj >= 0 && ni < size && nj < size) {
+                            ground = Math.max(ground, map.height[nj * size + ni]);
+                        }
+                    }
+                    final double reach = valleyReach(width);
+                    final double walls = Noise.clamp(MIN_WALL_RUN + (ground - water) / WALL_SLOPE, MIN_WALL_RUN, MAX_WALL_RUN);
+                    if (away >= reach + 0.6 * walls) continue;
+
+                    double side = valleyRise(Math.min(away, reach), width);
+                    if (away > reach) {
+                        final double from = valleySlope(reach, width);
+                        final double beyond = away - reach;
+                        side += WALL_SLOPE * beyond - (WALL_SLOPE - from) * WALL_EASE * (1.0 - Math.exp(-beyond / WALL_EASE));
+                    }
+                    cap[p] = (float) Math.min(cap[p], water + side);
+                }
+            }
+        }
+
+        return cap;
+    }
+
+    /** True when {@code q} lies on the course below {@code p}. */
+    private static boolean downstream(final MacroMap map, final int p, final int q) {
+        int steps = 0;
+        for (int at = map.receiver[p]; at >= 0 && steps < 4 * BESIDE_REACH; at = map.receiver[at], steps++) {
+            if (at == q) return true;
+        }
+        return false;
     }
 
     /**
