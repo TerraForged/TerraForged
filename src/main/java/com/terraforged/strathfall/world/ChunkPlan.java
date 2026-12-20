@@ -29,12 +29,11 @@ public final class ChunkPlan {
     public static final byte COLD = 2;
     public static final byte VOLCANIC = 3;
 
-    /** Landforms of {@link #form}: none of note, badlands, marsh, sand sea, salt flat, karst, mesa and lava. */
+    /** Landforms of {@link #form}: none of note, badlands, marsh, sand sea, karst, mesa and lava. */
     public static final byte FORM_NONE = 0;
     public static final byte FORM_BADLAND = 1;
     public static final byte FORM_MARSH = 2;
     public static final byte FORM_DUNES = 3;
-    public static final byte FORM_SALT = 4;
     public static final byte FORM_KARST = 5;
     public static final byte FORM_MESA = 6;
     public static final byte FORM_LAVA = 7;

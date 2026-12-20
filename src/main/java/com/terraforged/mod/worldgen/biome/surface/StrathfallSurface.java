@@ -300,7 +300,7 @@ public final class StrathfallSurface {
         if (habitat != ChunkPlan.Habitat.MOUNTAIN) return false;
 
         byte form = plan.form[index];
-        return form == ChunkPlan.FORM_BADLAND || form == ChunkPlan.FORM_MESA || form == ChunkPlan.FORM_DUNES || form == ChunkPlan.FORM_SALT;
+        return form == ChunkPlan.FORM_BADLAND || form == ChunkPlan.FORM_MESA || form == ChunkPlan.FORM_DUNES;
     }
 
     /** Marsh and swamp, where mud belongs. Elsewhere, as on river banks, it is laid as dirt and gravel. */

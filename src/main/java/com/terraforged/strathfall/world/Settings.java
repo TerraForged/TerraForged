@@ -22,6 +22,8 @@ public final class Settings {
     /** About this share of level country carries low hills, and of hill country carries its hills. */
     public double plainHillShare = 0.4;
     public double hillShare = 1.0;
+    /** How far hills and rolling ground are laid flat in desert country, from none to all of them. */
+    public double desertFlats = 0.85;
     public double climateSpan;
     /** Degrees that whole countries run warmer or colder than their latitude, which bends the bands of climate. */
     public double climateWander;
@@ -126,6 +128,7 @@ public final class Settings {
         copy.originZ = originZ;
         copy.plainHillShare = plainHillShare;
         copy.hillShare = hillShare;
+        copy.desertFlats = desertFlats;
         copy.climateSpan = climateSpan;
         copy.climateWander = climateWander;
         copy.gradeCells = gradeCells;

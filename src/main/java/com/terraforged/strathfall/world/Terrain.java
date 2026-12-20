@@ -112,17 +112,11 @@ public final class Terrain {
     /** The sand sea is gone where the broad slope of the country reaches this. */
     private static final double DUNE_SLOPE = 0.2;
     /** Red country gives way to yellow, in its sand and its rock, over this much of the tint noise either side. */
-    private static final double RED_BLEND = 0.16;
+    private static final double RED_BLEND = 0.05;
+    /** Red and yellow desert country each lie in regions about this many blocks across. */
+    private static final double RED_REGION = 4200.0;
     /** The rock of warm dry country reaches this much moisture past the wettest desert, fading out as it goes. */
     private static final double ARID_REACH = 0.12;
-    /** Salt flats lie where a patchy noise runs above this; the higher it is, the fewer and smaller they are. */
-    private static final double SALT_PAN = 0.36;
-    /**
-     * A salt flat's crust lies where a column is at least this far salt flat, on a dead level floor sunk
-     * SALT_SINK blocks below the ground round it, so the ground stands in a low lip all round its edge.
-     */
-    public static final double SALT_EDGE = 0.5;
-    private static final double SALT_SINK = 1.5;
     /**
      * Lava fields run out from the foot of a cone in tongues, the longest of them this many cone radii. The
      * rest of a lava province lies under the rock of the country round it.
@@ -266,6 +260,8 @@ public final class Terrain {
          * massifs may stand.
          */
         public double desert;
+        /** How far a column lies in desert climate, whatever its ground: there hills are laid flat. */
+        public double dryland;
         /** How far the sand and sandstone of warm dry country are red here, the rest being yellow; -1 elsewhere. */
         public double red;
         /**
@@ -279,8 +275,6 @@ public final class Terrain {
         public double tower;
         /** How far a column is sand sea, in [0, 1]. */
         public double dunes;
-        /** How far a column is salt flat, in [0, 1]: the dead level bed of a lake that dried out. */
-        public double salt;
         /**
          * How far a column lies in karst country, in [0, 1]; how far that country is tower karst, the rest being
          * stone forest; and the height of the stone forest's pinnacle a column is part of.
@@ -655,12 +649,16 @@ public final class Terrain {
         // level; lower down they run up against the rock's sides.
         // The low hills of the plains are laid on after the steps, and the field terraces are let go under them,
         // so they roll and are not cut into benches.
-        final double risen = (rises + lifted) * (0.25 + 0.75 * shore) * river.detail;
-        final double fields = calm * (1.0 - Noise.smoothstep(0.0, 0.5, rolled)) * (1.0 - hills * (1.0 - styled));
-        final double floor = bench(macro + (detail - gullies) * river.detail, x, z, fields, stepped, crags, scars,
-                benching) + risen;
-        final double pan = Noise.smoothstep(SALT_EDGE - 0.05, SALT_EDGE + 0.05, out.salt) * dry;
-        final double level = Noise.lerp(Noise.lerp(floor, macro, out.summit * dry), macro - SALT_SINK, pan);
+        // Desert country lies mostly open and level, its relief left to its own mesas and dunes.
+        final double sands = settings.desertFlats * out.dryland;
+        final double risen = (rises + lifted) * (0.25 + 0.75 * shore) * river.detail * (1.0 - sands);
+        final double flattened = (rolling + knolls + fells + swells + craggy * (1.0 - mountain))
+                * (0.25 + 0.75 * shore) * sands;
+        final double fields = calm * (1.0 - Noise.smoothstep(0.0, 0.5, rolled)) * (1.0 - hills * (1.0 - styled))
+                * (1.0 - sands);
+        final double floor = bench(macro + (detail - flattened - gullies) * river.detail, x, z, fields, stepped, crags,
+                scars, benching) + risen;
+        final double level = Noise.lerp(floor, macro, out.summit * dry);
         // Land standing above the sea's edge is eased down to meet it, except where a cliff is kept.
         final double standing = level + towers + dunes + pinnacles + karstTowers + badlands;
         final double shored = coast > -1.0 && coast < SHORE_BAND - 1.0
@@ -928,21 +926,21 @@ public final class Terrain {
     /**
      * The rock that stands up from desert country at a point, as height above its floor: mesas with level tops
      * and ledged sides, outlying buttes beside them, and in the driest red country taller massifs with rounded
-     * tops and canyons through them. Sets the column's {@code desert}, {@code red}, {@code tower},
-     * {@code dunes} and {@code salt}. Everything here is read from the map and the climate, so it is the same
+     * tops and canyons through them. Sets the column's {@code desert}, {@code dryland}, {@code red},
+     * {@code tower} and {@code dunes}. Everything here is read from the map and the climate, so it is the same
      * for a column whichever chunk asks.
      */
     private double desert(final double x, final double z, final double wx, final double wz, final double macro,
                           final double macroSlope, final double broadSlope, final double coast, final double moisture,
                           final double volcanic, final double zonal, final double regional, final Column out) {
         out.desert = 0.0;
+        out.dryland = 0.0;
         out.red = -1.0;
         out.arid = 0.0;
         out.aridRed = 0.0;
         out.tower = 0.0;
         out.summit = 0.0;
         out.dunes = 0.0;
-        out.salt = 0.0;
 
         // 1. Climate and ground. Most columns are ruled out here before any noise is read.
         if (moisture >= DESERT_WETTEST + ARID_REACH
@@ -953,9 +951,7 @@ public final class Terrain {
         // Red country where this runs low and yellow where it runs high, each over a region of its own. All the
         // sand and rock of warm dry country takes its colour from it, whether or not anything else of the desert
         // is there. The colour changes over a wider belt than the landforms do, so it goes by degrees.
-        final double bendX = x + 450.0 * Noise.fbm(seed + 290, x / 900.0, z / 900.0, 2, 0.5);
-        final double bendZ = z + 450.0 * Noise.fbm(seed + 292, x / 900.0, z / 900.0, 2, 0.5);
-        final double tint = Noise.fbm(seed + 270, bendX / 2100.0, bendZ / 2100.0, 2, 0.5);
+        final double tint = tint(x, z);
         final double red = 1.0 - Noise.smoothstep(-0.06, 0.06, tint);
         final double tone = 1.0 - Noise.smoothstep(-RED_BLEND, RED_BLEND, tint);
 
@@ -970,10 +966,12 @@ public final class Terrain {
         out.arid = (1.0 - Noise.smoothstep(DESERT_WETTEST - 0.13, DESERT_WETTEST + ARID_REACH, moisture + rough))
                 * Noise.smoothstep(DESERT_COOLEST, DESERT_COOLEST + 4.0, lowland);
         out.aridRed = tone;
+        // Desert country in the sense of the biomes: dry and warm, whatever the ground and however near the sea.
+        out.dryland = (1.0 - Noise.smoothstep(0.2, 0.28, moisture + rough)) * Noise.smoothstep(8.0, 11.0, temperature);
         if (moisture >= DESERT_WETTEST || zonal + Climate.reach(settings) <= DESERT_COOLEST) return 0.0;
 
         out.red = tone;
-        final double clear = unburnt(x, z, volcanic);
+        final double clear = clearOfLava(x, z, volcanic);
         final double weather = (1.0 - Noise.smoothstep(DESERT_WETTEST - 0.13, DESERT_WETTEST - 0.03, moisture + rough))
                 * warm;
         final double climate = weather * clear;
@@ -986,33 +984,26 @@ public final class Terrain {
         final double inland = Noise.smoothstep(20.0, DESERT_COAST, coast);
         final double ground = (1.0 - Noise.smoothstep(DESERT_SLOPE - 0.15, DESERT_SLOPE - 0.03, macroSlope + rough))
                 * inland;
-        // Badlands take their tracts whole: no mesa, dune or salt flat lies on them.
+        // Badlands take their tracts whole: no mesa or dune lies on them.
         final double open = 1.0 - out.badland;
         final double driest = 1.0 - Noise.smoothstep(0.2, 0.3, moisture);
         out.desert = climate * ground;
 
         // 2. Sand sea: the driest level country, most of it in yellow country and less of it in red. It thins out
-        // over a hundred blocks or so toward hills and salt flats, which the slope of the ground alone, read off
-        // the map's grid, would not give it room to do.
+        // over a hundred blocks or so toward hills, which the slope of the ground alone, read off the map's grid,
+        // would not give it room to do.
         final double sandy = Noise.fbm(seed + 276, x / 1100.0, z / 1100.0, 2, 0.5);
         final double erg = Noise.smoothstep(-0.3 + 0.35 * red, 0.05 + 0.35 * red, sandy);
         final double level = 1.0 - Noise.smoothstep(DUNE_SLOPE - 0.11, DUNE_SLOPE, broadSlope + rough);
-        // Salt flats take the most level of the driest ground, in patches; round each lies a wider basin.
-        final double pan = Noise.fbm(seed + 283, x / 300.0, z / 300.0, 3, 0.5);
-        final double hollow = 1.0 - Noise.smoothstep(0.04, 0.12, broadSlope);
-        final double flat = open * climate * ground * hollow * (1.0 - Noise.smoothstep(0.03, 0.06, macroSlope))
-                * (1.0 - Noise.smoothstep(0.1, 0.17, moisture)) * Noise.smoothstep(SALT_PAN, SALT_PAN + 0.08, pan);
-        final double basin = hollow * (1.0 - Noise.smoothstep(0.12, 0.24, moisture))
-                * Noise.smoothstep(SALT_PAN - 0.2, SALT_PAN + 0.04, pan);
-        final double sea = open * (1.0 - Math.max(flat, basin)) * level * clear
+        final double sea = open * level * clear
                 * (1.0 - Noise.smoothstep(0.22, 0.32, moisture)) * Noise.smoothstep(0.0, 0.45, weather * inland * erg);
 
-        // 3. Rock. It stands in tracts, with open desert between them.
-        final double tracts = Noise.smoothstep(-0.12, 0.2, Noise.fbm(seed + 273, x / 900.0, z / 900.0, 2, 0.5));
+        // 3. Rock. It stands in tracts, with open desert between them; more of them in red country.
+        final double tracts = Noise.smoothstep(-0.12 - 0.15 * red, 0.2 - 0.15 * red,
+                Noise.fbm(seed + 273, x / 900.0, z / 900.0, 2, 0.5));
         final double standing = open * climate * ground * tracts;
         if (standing <= 0.0) {
             out.dunes = sea;
-            out.salt = flat;
             return 0.0;
         }
 
@@ -1046,9 +1037,16 @@ public final class Terrain {
         out.summit = standing * Math.max(Noise.smoothstep(0.55, 0.95, mesa / tallest),
                 Noise.smoothstep(0.55, 0.95, outlier / butteTop));
         out.dunes = sea * (1.0 - standing * nearing);
-        out.salt = flat * (1.0 - out.tower);
 
         return Math.min(room(macro), standing * ledged);
+    }
+
+    /** Red desert country where this runs below zero and yellow where it runs above, each over a region of its own. */
+    private double tint(final double x, final double z) {
+        final double bendX = x + 0.2 * RED_REGION * Noise.fbm(seed + 290, x / (0.4 * RED_REGION), z / (0.4 * RED_REGION), 2, 0.5);
+        final double bendZ = z + 0.2 * RED_REGION * Noise.fbm(seed + 292, x / (0.4 * RED_REGION), z / (0.4 * RED_REGION), 2, 0.5);
+
+        return Noise.fbm(seed + 270, bendX / RED_REGION, bendZ / RED_REGION, 2, 0.5);
     }
 
     /**
@@ -1064,6 +1062,16 @@ public final class Terrain {
     /** The most a landform may add to ground of the given height and still stay under the summit. */
     private double room(final double macro) {
         return Math.max(0.0, settings.summit() - 4.0 - macro);
+    }
+
+    /**
+     * How far dry country is clear of a volcano's own ground, for the landforms of deserts and badlands: one up to
+     * a broad volcanic weight of 0.3 and zero from 0.5, past the broad reach of its ash. The edge wanders.
+     */
+    private double clearOfLava(final double x, final double z, final double volcanic) {
+        if (volcanic <= 0.0) return 1.0;
+
+        return 1.0 - Noise.smoothstep(0.3, 0.5, volcanic + 0.03 * Noise.simplex(seed + 291, x / 45.0, z / 45.0));
     }
 
     /**
@@ -1170,10 +1178,17 @@ public final class Terrain {
         out.badland = 0.0;
 
         // 1. Climate and ground.
-        if (moisture >= MARSH_DRIEST || moisture <= 0.12 || zonal + Climate.reach(settings) <= BADLAND_COOLEST
-                || volcanic >= 0.3 || macro < 4.0 || macroSlope >= 0.35 || coast <= 40.0) {
+        if (moisture >= MARSH_DRIEST || zonal + Climate.reach(settings) <= BADLAND_COOLEST
+                || volcanic >= 0.5 || macro < 4.0 || macroSlope >= 0.35 || coast <= 40.0) {
             return 0.0;
         }
+        // Red desert has badlands down into its driest ground; elsewhere they keep to semi-arid country.
+        final double temperature = Climate.temperature(settings, z, regional, macro);
+        final double redCountry = moisture < 0.21
+                ? (1.0 - Noise.smoothstep(-RED_BLEND, RED_BLEND, tint(x, z)))
+                        * Noise.smoothstep(DESERT_COOLEST, DESERT_COOLEST + 4.0, temperature)
+                : 0.0;
+        if (moisture <= 0.12 && redCountry <= 0.0) return 0.0;
 
         // Bent, since the outline of such broad noise runs nearly straight for hundreds of blocks.
         final double tx = x + 220.0 * Noise.fbm(seed + 420, x / 450.0, z / 450.0, 2, 0.5);
@@ -1181,11 +1196,10 @@ public final class Terrain {
         final double tract = Noise.smoothstep(0.14, 0.26, Noise.fbm(seed + 411, tx / 1100.0, tz / 1100.0, 2, 0.5));
         if (tract <= 0.0) return 0.0;
 
-        final double temperature = Climate.temperature(settings, z, regional, macro);
         // Moisture and slope are smooth across the map, so the edges they set are broken up, as in the desert.
         final double rough = 0.03 * Noise.fbm(seed + 418, x / 90.0, z / 90.0, 2, 0.5);
-        final double weight = tract * unburnt(x, z, volcanic)
-                * Noise.smoothstep(0.15, 0.21, moisture + rough)
+        final double weight = tract * clearOfLava(x, z, volcanic)
+                * Math.max(redCountry, Noise.smoothstep(0.15, 0.21, moisture + rough))
                 * (1.0 - Noise.smoothstep(MARSH_DRIEST - 0.1, MARSH_DRIEST - 0.03, moisture + rough))
                 * Noise.smoothstep(BADLAND_COOLEST, BADLAND_COOLEST + 3.0, temperature)
                 * (1.0 - Noise.smoothstep(0.19, 0.32, macroSlope + rough)) * Noise.smoothstep(40.0, 150.0, coast);
