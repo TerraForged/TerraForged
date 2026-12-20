@@ -327,6 +327,13 @@ public class StrathfallNoise implements INoiseGenerator {
         consumer.accept(noiseData);
     }
 
+    /** The most blocks a gully cuts into any column. */
+    public float deepestGully() {
+        float deepest = 0F;
+        for (float depth : GULLY_DEPTH) deepest += depth;
+        return gullies > 0F ? deepest * gullies : 0F;
+    }
+
     /**
      * How far chunks lower each column of a square of them for their gullies, for ground that is seen without its
      * chunks being made. Only the square itself is known: slopes by its edge are read from the nearest columns inside
