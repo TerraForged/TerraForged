@@ -1407,10 +1407,16 @@ public final class Erosion {
         });
     }
 
-    /** Relaxes slopes steeper than the rock can hold. Pinned nodes keep their height. */
+    /**
+     * Relaxes slopes steeper than the rock can hold. Pinned nodes keep their height, which relaxing the ground
+     * beside them would leave standing as a wall along the window's border; so under them the ground is given back
+     * what relaxing took from it, up to a slope the rock can hold.
+     */
     public static void limitSlopes(final Grid grid, final double steepness) {
         final int nx = grid.nx;
+        final float[] unrelaxed = grid.h.clone();
 
+        // 1. Down from every node.
         for (int pass = 0; pass < 4; pass++) {
             final boolean forward = (pass & 1) == 0;
 
@@ -1420,9 +1426,7 @@ public final class Erosion {
 
                 final int i = index % nx;
                 final int j = index / nx;
-                final double softening = HILL_SOFTENING * grid.hills[index] + DOWN_SOFTENING * grid.downs[index];
-                final double limit = (0.55 + 0.8 * grid.hardness[index]) * REPOSE * steepness * (1.0 - softening)
-                        + TABLE_CLIFF * grid.table[index];
+                final double limit = limit(grid, index, steepness);
                 float h = grid.h[index];
 
                 for (int k = 0; k < 8; k++) {
@@ -1441,6 +1445,46 @@ public final class Erosion {
                 grid.h[index] = h;
             }
         }
+
+        // 2. Under the pinned nodes: the lowest each node may stand, carried inward from them, and as much of its
+        // own ground given back as reaches that.
+        final float[] under = new float[grid.h.length];
+        Arrays.fill(under, Float.NEGATIVE_INFINITY);
+        for (int index = 0; index < under.length; index++) {
+            if (grid.pin[index] && !grid.ocean[index]) under[index] = grid.h[index];
+        }
+        for (int pass = 0; pass < 4; pass++) {
+            final boolean forward = (pass & 1) == 0;
+
+            for (int step = 0; step < grid.h.length; step++) {
+                final int index = forward ? step : grid.h.length - 1 - step;
+                if (grid.ocean[index] || grid.pin[index]) continue;
+
+                final int i = index % nx;
+                final int j = index / nx;
+                final double limit = limit(grid, index, steepness);
+                float least = under[index];
+                for (int k = 0; k < 8; k++) {
+                    final int ni = i + DX[k];
+                    final int nj = j + DZ[k];
+                    if (!grid.holds(ni, nj)) continue;
+
+                    final double length = grid.dx * ((k & 1) == 0 ? 1.0 : DIAGONAL);
+                    least = Math.max(least, (float) (under[nj * nx + ni] - limit * length));
+                }
+
+                under[index] = least;
+                final float given = Math.min(least, unrelaxed[index]);
+                if (grid.h[index] < given) grid.h[index] = given;
+            }
+        }
+    }
+
+    /** The steepest slope the rock of a node holds: the most it may rise over a run of one unit. */
+    private static double limit(final Grid grid, final int index, final double steepness) {
+        final double softening = HILL_SOFTENING * grid.hills[index] + DOWN_SOFTENING * grid.downs[index];
+        return (0.55 + 0.8 * grid.hardness[index]) * REPOSE * steepness * (1.0 - softening)
+                + TABLE_CLIFF * grid.table[index];
     }
 
     /**
