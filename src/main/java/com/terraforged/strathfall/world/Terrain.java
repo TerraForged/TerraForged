@@ -2,6 +2,8 @@ package com.terraforged.strathfall.world;
 
 import com.terraforged.strathfall.world.MacroMap.Volcano;
 
+import java.util.Arrays;
+
 /**
  * Block-resolution terrain: the simulated map interpolated and roughened with small-scale detail, then conformed
  * to the vector rivers so channels, banks and water levels agree exactly.
@@ -51,14 +53,44 @@ public final class Terrain {
      * MARSH_TRACT_COLD where it is cold enough for tundra, which makes it rarer there. It keeps to ground no
      * steeper than MARSH_SLOPE, between MARSH_COLDEST and MARSH_WARMEST degrees, and no drier than MARSH_DRIEST.
      */
-    private static final double MARSH_TRACT = 0.32;
-    private static final double MARSH_TRACT_COLD = 0.4;
+    private static final double MARSH_TRACT = 0.26;
+    private static final double MARSH_TRACT_COLD = 0.34;
     private static final double MARSH_SLOPE = 0.08;
     private static final double MARSH_COLDEST = -3.5;
     private static final double MARSH_WARMEST = 14.5;
     private static final double MARSH_DRIEST = 0.38;
-    /** At this weight a column is marsh through and through: its ground stands at the marsh's level, or is a pool. */
-    private static final double MARSH_FULL = 0.999;
+    /**
+     * How marshy a place is runs on one scale, {@link #marshLie}, in the units of the tract noise. At nothing and
+     * above, the ground stands at the marsh's level; it comes to that level over MARSH_EASE below nothing. Marsh
+     * soil comes in over MARSH_SOIL above nothing, so that wherever there is marsh to see the ground can hold a
+     * pool.
+     */
+    private static final double MARSH_EASE = 0.06;
+    private static final double MARSH_SOIL = 0.04;
+    /** The strongest the tract counts for, and what any one thing that rules marsh out takes off: more than all of it. */
+    private static final double MARSH_STRONGEST = 0.45;
+    private static final double MARSH_RULED_OUT = 0.8;
+    /**
+     * Beside a marsh hills lose this share of their height, and less the further from it, out to this many map
+     * cells. A hill comes down to a marsh over that whole width, and so never as a bank steep enough to bare rock.
+     */
+    private static final double MARSH_WEAR = 0.85;
+    private static final int MARSH_APRON = 7;
+    /**
+     * Marsh lies round the foot of a hill and not through it: ground still standing this far above the marsh's
+     * level is no longer all marsh, and by MARSH_HILL it is left as it was.
+     */
+    private static final double MARSH_KNOLL = 1.0;
+    private static final double MARSH_HILL = 4.0;
+    /** Marsh keeps clear of lakes, volcanic and sheer ground and ice, and is free of them this many map cells away. */
+    private static final int MARSH_ROOM = 6;
+    /** Pools lie where their noise is above this, and the marsh's outskirts reach only MARSH_SKIRT beyond a pool. */
+    private static final double POND = 0.16;
+    private static final double MARSH_SKIRT = 0.25;
+    /** Pools, and marsh with them, keep this far out of a river's valley, as {@link RiverNetwork.Sample#detail} has it. */
+    private static final double POND_DETAIL = 0.97;
+    /** Ground is kept up to hold pools in as far as this, further into the valley than any pool's neighbour lies. */
+    private static final double POND_HOLD = 0.75;
     /**
      * Basalt cools into six-sided columns. Each is this many blocks from its middle to a corner, which makes it
      * about four blocks across, and has a level top of its own.
@@ -210,6 +242,10 @@ public final class Terrain {
      */
     private final double lakeShore;
     private final double lakeHold;
+    /** Per map cell: zero beside ground that marsh keeps clear of, rising to one MARSH_ROOM cells away. */
+    private final float[] marshRoom;
+    /** Per map cell: how far hills are worn down for a marsh, from one in it to zero MARSH_APRON cells away. */
+    private final float[] marshWear;
 
     /** Reusable result of {@link #sample}. One instance per thread. */
     public static final class Column {
@@ -343,9 +379,8 @@ public final class Terrain {
 
         final RiverNetwork.Sample riverSample = new RiverNetwork.Sample();
         final Glaciers.Sample iceSample = new Glaciers.Sample();
-        /** Scratch for {@link Terrain#marsh}: the Y a marsh's ground stands at where it was last asked. */
+        /** Scratch for {@link Terrain#marshLie}: the Y a marsh's ground stands at where it was last asked. */
         int marshLevel;
-        final Glaciers.Sample marshIce = new Glaciers.Sample();
         final double[] gradient = new double[2];
         /**
          * Scratch for {@link Seas}: the floor as an atoll's lagoon leaves it, and a share along a canyon's segment or
@@ -370,6 +405,8 @@ public final class Terrain {
         final double step = 1.25 * 2.0 * 1.6 / settings.cellSize();
         this.lakeHold = Noise.clamp(RiverNetwork.LAKE_SHORE - step, 0.06, 0.25);
         this.lakeShore = Math.min(0.95, Math.max(RiverNetwork.LAKE_SHORE, lakeHold + step));
+        this.marshRoom = marshRoom();
+        this.marshWear = marshWear();
         rivers.land(this::land);
 
         // The sea's forms are sited by the floor as the columns have it without them, which the land-only sample
@@ -403,54 +440,132 @@ public final class Terrain {
                 + 0.2 * Noise.fbm(seed + 243, x / 130.0, z / 130.0, 2, 0.5);
     }
 
+    /** Works out {@link #marshRoom}. */
+    private float[] marshRoom() {
+        final int size = map.size;
+        final boolean[] barred = new boolean[size * size];
+        final Glaciers.Sample ice = new Glaciers.Sample();
+        for (int index = 0; index < barred.length; index++) {
+            glaciers.sample(index % size, index / size, ice);
+            barred[index] = rivers.lakeAt(index) != 0 || map.volcanic[index] > 0f || map.basalt[index] > 0f
+                    || Math.max(map.strata[index], map.glacial[index]) > 0.001f || ice.weight > 0.0;
+        }
+
+        // A point takes its room from the four cells round it, so all four are at nothing where one is barred.
+        return distance(barred, Math.sqrt(2.0), MARSH_ROOM);
+    }
+
+    /** Works out {@link #marshWear}, from {@link #marshRoom}. */
+    private float[] marshWear() {
+        final int size = map.size;
+        final boolean[] marshy = new boolean[size * size];
+        final Column scratch = new Column();
+        for (int index = 0; index < marshy.length; index++) {
+            final int i = index % size;
+            final int j = index / size;
+            marshy[index] = map.isLand(index) && marshRoom[index] > 0f
+                    && marshLie(map.positionX(i), map.positionZ(j), i, j, scratch) > -MARSH_EASE;
+        }
+
+        final float[] wear = distance(marshy, 1.0, MARSH_APRON);
+        for (int index = 0; index < wear.length; index++) {
+            wear[index] = (float) (1.0 - Noise.smoothstep(0.0, 1.0, wear[index]));
+        }
+
+        return wear;
+    }
+
     /**
-     * How far a point lies in marsh, in [0, 1], going by the map and the climate alone, which makes it as cheap
-     * to ask of a column's neighbours as of the column. It also sets {@link Column#marshLevel}: the Y of the
-     * top block of the marsh's ground there, which follows the land in steps of a block.
+     * How far each map cell lies from the nearest of those marked, in a straight line: zero up to {@code near}
+     * cells away, one from {@code far} on.
      */
-    private double marsh(final double x, final double z, final Column scratch) {
-        final double tract = marshTract(seed, x, z);
-        if (tract <= MARSH_TRACT) return 0.0;
+    private float[] distance(final boolean[] marked, final double near, final int far) {
+        final int size = map.size;
+        final float[] distance = new float[size * size];
+        Arrays.fill(distance, 1f);
+        for (int index = 0; index < marked.length; index++) {
+            if (!marked[index]) continue;
 
-        // 1. Ground that cannot be marsh: steep, by the sea, sheer-sided, volcanic, a lake's, or under ice.
-        final double gx = map.gridX(warpX(x, z));
-        final double gz = map.gridZ(warpZ(x, z));
+            final int i = index % size;
+            final int j = index / size;
+            distance[index] = 0f;
+            final boolean inside = i > 0 && j > 0 && i < size - 1 && j < size - 1 && marked[index - 1]
+                    && marked[index + 1] && marked[index - size] && marked[index + size];
+            if (inside) continue;
+
+            for (int nj = Math.max(0, j - far); nj <= Math.min(size - 1, j + far); nj++) {
+                for (int ni = Math.max(0, i - far); ni <= Math.min(size - 1, i + far); ni++) {
+                    final double cells = Math.sqrt((ni - i) * (ni - i) + (nj - j) * (nj - j));
+                    final float share = (float) Noise.clamp((cells - near) / (far - near), 0.0, 1.0);
+                    distance[nj * size + ni] = Math.min(distance[nj * size + ni], share);
+                }
+            }
+        }
+
+        return distance;
+    }
+
+    /**
+     * What a thing that goes against marsh takes from the tract: nothing where it leaves marsh all the room, which
+     * is one, little until most of the room is gone, and enough to rule marsh out where there is none.
+     */
+    private static double against(final double room) {
+        final double lost = 1.0 - Noise.clamp(room, 0.0, 1.0);
+        return MARSH_RULED_OUT * lost * lost * lost;
+    }
+
+    /**
+     * How marshy a point is, on the scale of {@link #MARSH_EASE}, going by the map and the climate alone, which
+     * makes it as cheap to ask of a column's neighbours as of the column. Whatever is against marsh takes from the
+     * strength of the tract, so a marsh's edge wanders with that noise instead of following the map's cells. It
+     * also sets {@link Column#marshLevel}: the Y of the top block of the marsh's ground there, which follows the
+     * land in steps of a block.
+     */
+    private double marshLie(final double x, final double z, final Column scratch) {
+        return marshLie(x, z, map.gridX(warpX(x, z)), map.gridZ(warpZ(x, z)), scratch);
+    }
+
+    /** As above, for a caller that already has the point's place on the map, in map cells. */
+    private double marshLie(final double x, final double z, final double gx, final double gz, final Column scratch) {
+        final double tract = Math.min(MARSH_STRONGEST, marshTract(seed, x, z) - MARSH_TRACT);
+        if (tract <= -MARSH_EASE) return -MARSH_EASE;
+
+        // 1. Ground that is against marsh: steep, by the sea, or near what marsh keeps clear of.
+        double lie = tract - against(map.bilinear(marshRoom, gx, gz));
+        if (lie <= -MARSH_EASE) return -MARSH_EASE;
+
+        lie -= against((MARSH_SLOPE - map.bilinear(map.slope, gx, gz)) / 0.04);
+        lie -= against((map.bilinear(map.coast, gx, gz) - 20.0) / 60.0);
+        if (lie <= -MARSH_EASE) return -MARSH_EASE;
+
         final double height = map.bicubic(map.height, gx, gz);
-        final double slope = map.bilinear(map.slope, gx, gz);
         scratch.marshLevel = Noise.floor(settings.seaLevel + height);
-        if (height < 3.5 || slope >= MARSH_SLOPE) return 0.0;
-
-        final double sheer = Math.max(map.bilinear(map.strata, gx, gz), map.bilinear(map.glacial, gx, gz));
-        final boolean lava = map.bilinear(map.volcanic, gx, gz) > 0.0 || map.bilinear(map.basalt, gx, gz) > 0.0;
-        if (sheer >= 0.006 || lava || rivers.lakeNear(gx, gz)) return 0.0;
-
-        glaciers.sample(gx, gz, scratch.marshIce);
-        if (scratch.marshIce.weight > 0.0) return 0.0;
+        lie -= against((height - 3.5) / 4.0);
 
         // 2. Climate. Tundra has marsh only where the tract runs strongest.
         final double temperature = Climate.temperature(settings, seed, x, z, height);
-        final double least = Noise.lerp(MARSH_TRACT, MARSH_TRACT_COLD, 1.0 - Noise.smoothstep(1.0, 3.0, temperature));
+        lie -= (MARSH_TRACT_COLD - MARSH_TRACT) * (1.0 - Noise.smoothstep(1.0, 3.0, temperature));
         final double climate = Noise.smoothstep(MARSH_COLDEST, MARSH_COLDEST + 2.0, temperature)
                 * (1.0 - Noise.smoothstep(MARSH_WARMEST - 3.0, MARSH_WARMEST, temperature))
                 * Noise.smoothstep(MARSH_DRIEST, MARSH_DRIEST + 0.14, map.bilinear(map.moisture, gx, gz));
 
-        return climate * Noise.smoothstep(least, least + 0.07, tract)
-                * (1.0 - Noise.smoothstep(MARSH_SLOPE - 0.035, MARSH_SLOPE, slope))
-                * Noise.smoothstep(3.5, 5.5, height) * Noise.smoothstep(20.0, 40.0, map.bilinear(map.coast, gx, gz))
-                * (1.0 - Noise.smoothstep(0.001, 0.006, sheer));
+        return Math.max(-MARSH_EASE, lie - against(climate));
     }
 
-    /** True where a marsh would have a pool, were nothing in the way of one: in blots a few blocks across. */
-    private boolean pond(final double x, final double z) {
+    /**
+     * Above {@link #POND} where a marsh would have a pool, were nothing in the way of one: in blots a few blocks
+     * across, which run together where the ground is most sodden.
+     */
+    private double pond(final double x, final double z) {
         final double sodden = Noise.fbm(seed + 245, x / 110.0, z / 110.0, 2, 0.5);
         final double blots = Noise.fbm(seed + 246, x / 16.0, z / 16.0, 2, 0.5)
                 + 0.18 * Noise.simplex(seed + 247, x / 5.0, z / 5.0);
 
-        return blots > 0.22 - 0.25 * sodden;
+        return blots + 0.25 * Math.max(0.0, sodden);
     }
 
     /**
-     * True when the eight columns round one are marsh through and through at the column's own level. A pool is
+     * True when the eight columns round one all stand in the marsh at the column's own level. A pool is
      * only let stand there. Each of those columns is then either ground no lower than the pool's water, or a
      * pool with its water at the same height.
      */
@@ -459,7 +574,7 @@ public final class Terrain {
             for (int dx = -1; dx <= 1; dx++) {
                 if (dx == 0 && dz == 0) continue;
 
-                if (marsh(x + dx, z + dz, scratch) < MARSH_FULL || scratch.marshLevel != level) return false;
+                if (marshLie(x + dx, z + dz, scratch) < 0.0 || scratch.marshLevel != level) return false;
             }
         }
 
@@ -712,19 +827,30 @@ public final class Terrain {
                 : natural;
 
         // Marsh is level ground, with tussocks standing up from it. Like the benches it fades out toward
-        // rivers, and it stops short of a lake's shore.
-        // Most columns are ruled out by what is already known of them here, which is what marsh() would find.
-        final boolean barred = sheer > 0.01 || macroSlope >= MARSH_SLOPE || macro < 3.5 || volcanic > 0.0
+        // rivers. Hills are worn down on the way to it, whatever the ground there, and what still stands above it
+        // is left to stand.
+        // Most columns are ruled out by what is already known of them here, which is what marshLie() would find.
+        final boolean barred = macroSlope >= MARSH_SLOPE || macro < 3.5 || volcanic > 0.0
                 || coast <= 20.0 || moisture <= MARSH_DRIEST
                 || zonal + Climate.reach(settings) < MARSH_COLDEST || zonal - Climate.reach(settings) > MARSH_WARMEST;
-        final double marshWeight = barred ? 0.0 : marsh(x, z, out);
+        final double marshLie = barred ? -MARSH_EASE : marshLie(x, z, gx, gz, out);
         final int marshLevel = out.marshLevel;
         final double marshFloor = marshLevel - settings.seaLevel + 0.5;
-        final double marsh = marshWeight * river.detail;
-        double shaped = formed;
-        if (marsh > 0.0) {
+        final double wear = MARSH_WEAR * cell.bilinear(marshWear) * river.detail * (1.0 - sheer);
+        double shaped = formed - wear * Math.max(0.0, Math.min(formed, level) - macro);
+        double marsh = 0.0;
+        double ponding = 0.0;
+        if (marshLie > -MARSH_EASE) {
+            final double low = (1.0 - Noise.smoothstep(MARSH_KNOLL, MARSH_HILL, shaped - marshFloor)) * river.detail;
             final double tussock = 0.9 * Math.max(0.0, Noise.fbm(seed + 244, x / 9.0, z / 9.0, 2, 0.5) - 0.2);
-            shaped = Noise.lerp(formed, marshFloor + tussock, marsh);
+            shaped = Noise.lerp(shaped, marshFloor + tussock, low * Noise.smoothstep(-MARSH_EASE, 0.0, marshLie));
+
+            if (marshLie > 0.0) {
+                ponding = pond(x, z);
+                final double skirt = MARSH_SOIL * Noise.smoothstep(0.0, MARSH_SKIRT, POND - ponding);
+                marsh = low * Noise.smoothstep(0.0, MARSH_SOIL, marshLie - skirt)
+                        * Noise.smoothstep(POND_DETAIL - 0.1, POND_DETAIL, river.detail);
+            }
         }
 
         // 5. Lakes. A lake is dug into the land its outlet drains: ground lower than its rim goes under water,
@@ -883,15 +1009,15 @@ public final class Terrain {
         }
 
         // 10. Marsh pools. A pool is a block of water let into the marsh's level ground, and what holds it in is
-        // that ground: wherever the marsh is full and no river's valley comes near, dry ground is kept up to
+        // that ground: wherever the lie is marsh and no river's valley comes near, dry ground is kept up to
         // the marsh's level. A pool keeps further from rivers than that, so all round it the rule holds.
         boolean pool = false;
-        if (marshWeight >= MARSH_FULL && surface >= 0.0 && !lake && !river.channel && Double.isNaN(lavaLevel)) {
-            final boolean clear = river.detail >= 0.999 && river.edge > 1e5 && !river.thread && !banked && out.ice == 0.0;
-            if (clear && pond(x, z) && levelRound(x, z, marshLevel, out)) {
+        if (marshLie >= 0.0 && surface >= 0.0 && !lake && !river.channel && Double.isNaN(lavaLevel)) {
+            final boolean clear = river.detail >= POND_DETAIL && !river.thread && !banked && out.ice == 0.0;
+            if (clear && marsh > 0.5 && ponding > POND && levelRound(x, z, marshLevel, out)) {
                 pool = true;
                 surface = marshFloor - 1.0;
-            } else if (river.detail >= 0.9) {
+            } else if (river.detail >= POND_HOLD) {
                 surface = Math.max(surface, marshFloor);
             }
         }
