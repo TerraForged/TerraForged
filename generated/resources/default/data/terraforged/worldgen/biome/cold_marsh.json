@@ -49,8 +49,8 @@
     ["minecraft:spring_water", "minecraft:spring_lava"],
     [
       "minecraft:glow_lichen",
-      "minecraft:patch_large_fern",
       "minecraft:patch_tall_grass_2",
+      "minecraft:patch_large_fern",
       "minecraft:trees_snowy",
       "minecraft:patch_grass_taiga_2",
       "minecraft:brown_mushroom_swamp",

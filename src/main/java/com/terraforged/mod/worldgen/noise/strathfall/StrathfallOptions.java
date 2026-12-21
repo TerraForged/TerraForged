@@ -42,7 +42,7 @@ public final class StrathfallOptions {
      * One for an endless world, the simulation tiled for ever, and nothing for the one finite world. World size is
      * then the size of a tile, and the distance over which the climate runs from north to south and back.
      */
-    public static final Option ENDLESS = new Option("endless", "continents", 0, 1, 1, true);
+    public static final Option ENDLESS = new Option("endless", "continents", 0, 1, 1, false);
     public static final Option WORLD_SIZE = new Option("world_size", "continents", 8192, 32768, 1024, true);
     public static final Option LAND_FRACTION = new Option("land_fraction", "continents", 0.10, 0.80, 0.01, false);
     public static final Option CONTINENT_SCALE = new Option("continent_scale", "continents", 0.5, 2.0, 0.05, false);
