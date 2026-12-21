@@ -432,21 +432,9 @@ public class WorldSettingsScreen extends Screen {
         return options.get(StrathfallOptions.WORLD_SIZE) * (options.endless() ? 5.0 : 1.56) / Math.min(mapWidth, mapHeight);
     }
 
-    /**
-     * Turns the endless world on or off. Each kind has its own usual settings, so every option that still stands
-     * as the kind left behind has it takes what the new kind has; one the player moved is left alone.
-     */
+    /** Turns the endless world on or off; every other setting is left as it is. */
     private void endless(boolean on) {
         options.set(StrathfallOptions.ENDLESS, on ? 1 : 0);
-        for (Option option : StrathfallOptions.OPTIONS) {
-            if (option == StrathfallOptions.ENDLESS) continue;
-            if (Math.abs(options.get(option) - StrathfallOptions.usual(option, !on)) < 1e-6) {
-                options.set(option, StrathfallOptions.usual(option, on));
-            }
-        }
-        for (Row row : rows) {
-            if (row.slider != null) row.slider.read();
-        }
         fit();
         changed();
     }
@@ -462,8 +450,8 @@ public class WorldSettingsScreen extends Screen {
     }
 
     private void reset() {
-        // Back to the selected preset, or with none to what the kind of world now chosen usually has.
-        var defaults = selected != null ? selected.options() : StrathfallOptions.defaults(options.endless());
+        // Back to the selected preset, or with none to the default one.
+        var defaults = selected != null ? selected.options() : StrathfallOptions.DEFAULT;
         for (Option option : StrathfallOptions.OPTIONS) {
             options.set(option, defaults.get(option));
         }

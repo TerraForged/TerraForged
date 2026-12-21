@@ -17,8 +17,7 @@ public final class PreviewRender {
         final File out = new File(args[0]);
         final int seed = Integer.parseInt(args[1]);
         final int pixels = Integer.parseInt(args[2]);
-        // An endless world starts from its own usual settings, as the settings screen does.
-        final StrathfallOptions options = StrathfallOptions.defaults(java.util.Arrays.asList(args).contains("endless=1"));
+        final StrathfallOptions options = new StrathfallOptions();
         int cell = WorldPreview.CELL;
 
         for (int i = 3; i < args.length; i++) {

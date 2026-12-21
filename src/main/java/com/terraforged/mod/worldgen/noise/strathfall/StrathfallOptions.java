@@ -11,9 +11,8 @@ import java.util.Map;
 
 /**
  * What a player may change about a simulated world. It is kept with the generator, under "strathfall" in the world
- * preset of a data pack, as a map from each option's key to its value; a key left out takes what the built-in
- * preset of that kind of world, finite or endless, has (see {@link StrathfallPresets}), so the presets written
- * before there were any options still read as they did.
+ * preset of a data pack, as a map from each option's key to its value; a key left out takes what the default
+ * built-in preset has (see {@link StrathfallPresets}).
  *
  * <p>The values are held in the order of {@link #OPTIONS}. An instance is never changed once a generator holds it:
  * the settings screen works on a copy.
@@ -118,16 +117,11 @@ public final class StrathfallOptions {
     public static final Codec<StrathfallOptions> CODEC = Codec.unboundedMap(Codec.STRING, Codec.DOUBLE)
             .xmap(StrathfallOptions::fromMap, StrathfallOptions::asMap);
 
-    /**
-     * What a finite world and an endless one take where an option is not given: the built-in presets the index
-     * names for each kind of world, which must give every option. An endless world's land is not ringed by sea,
-     * and its continents are many and smaller.
-     */
-    private static final double[] FINITE_USUAL = usual(false);
-    private static final double[] ENDLESS_USUAL = usual(true);
+    /** What an option takes where it is not given: the default built-in preset, which must give every option. */
+    private static final double[] USUAL = readUsual();
 
-    private static double[] usual(boolean endless) {
-        String id = endless ? StrathfallPresets.index().endless() : StrathfallPresets.index().finite();
+    private static double[] readUsual() {
+        String id = StrathfallPresets.index().defaultPreset();
         Map<String, Double> given = StrathfallPresets.builtInValues(id);
         double[] values = new double[OPTIONS.size()];
         for (int i = 0; i < values.length; i++) {
@@ -138,41 +132,24 @@ public final class StrathfallOptions {
             }
             values[i] = OPTIONS.get(i).clamp(value);
         }
-        if (values[OPTIONS.indexOf(ENDLESS)] > 0.5 != endless) {
-            throw new IllegalStateException("The built-in preset '" + id + "' is not " + (endless ? "endless" : "finite"));
-        }
         return values;
-    }
-
-    /** What an option is where it is not given, in an endless world or in a finite one. */
-    public static double usual(Option option, boolean endless) {
-        return (endless ? ENDLESS_USUAL : FINITE_USUAL)[OPTIONS.indexOf(option)];
-    }
-
-    /** Every option as it usually is in an endless world, or in a finite one. */
-    public static StrathfallOptions defaults(boolean endless) {
-        var options = new StrathfallOptions();
-        System.arraycopy(endless ? ENDLESS_USUAL : FINITE_USUAL, 0, options.values, 0, options.values.length);
-        return options;
     }
 
     public static final StrathfallOptions DEFAULT = new StrathfallOptions();
 
     private final double[] values = new double[OPTIONS.size()];
 
-    /** Every option as a finite world usually has it. */
+    /** Every option as the default preset has it. */
     public StrathfallOptions() {
-        System.arraycopy(FINITE_USUAL, 0, values, 0, values.length);
+        System.arraycopy(USUAL, 0, values, 0, values.length);
     }
 
     /**
-     * The options a map of keys to values gives. One left out takes what its kind of world usually has, so a
-     * preset that asks for an endless world and says no more has the rest as an endless world has it; a key that
-     * is not an option is passed over.
+     * The options a map of keys to values gives. One left out takes what the default preset has; a key that is not
+     * an option is passed over.
      */
     public static StrathfallOptions fromMap(Map<String, Double> map) {
-        Double endless = map.get(ENDLESS.key);
-        var options = defaults(endless != null && endless > 0.5);
+        var options = new StrathfallOptions();
         for (int i = 0; i < options.values.length; i++) {
             Double value = map.get(OPTIONS.get(i).key);
             if (value != null) options.values[i] = OPTIONS.get(i).clamp(value);

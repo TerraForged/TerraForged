@@ -23,8 +23,8 @@ import java.util.*;
  * folder of the config.
  *
  * <p>A preset is {@code {"name": ..., "options": {key: value, ...}}}. An option it leaves out takes what the
- * built-in preset of its kind of world, finite or endless, has; the index names those two, and each of them must
- * give every option. The name of a built-in preset is a key in the language file; a player's own is shown as written.
+ * default preset has: the first the index lists, which must give every option. The name of a built-in preset is a
+ * key in the language file; a player's own is shown as written.
  */
 public final class StrathfallPresets {
     /**
@@ -34,8 +34,12 @@ public final class StrathfallPresets {
      */
     public record Preset(String id, String name, boolean builtIn, StrathfallOptions options) {}
 
-    /** The built-in presets in the order they are listed, and the two that the rest are filled out from. */
-    public record Index(List<String> presets, String finite, String endless) {}
+    /** The built-in presets in the order they are listed; the first is the default, that the rest are filled out from. */
+    public record Index(List<String> presets) {
+        public String defaultPreset() {
+            return presets.get(0);
+        }
+    }
 
     private static final String ROOT = "/terraforged/presets/";
     /** A player's file larger than this is not a preset, and is passed over unread. */
@@ -76,7 +80,8 @@ public final class StrathfallPresets {
         try {
             var presets = new ArrayList<String>();
             for (JsonElement id : json.getAsJsonArray("presets")) presets.add(id.getAsString());
-            return new Index(List.copyOf(presets), json.get("finite").getAsString(), json.get("endless").getAsString());
+            if (presets.isEmpty()) throw new IllegalStateException("it lists no presets");
+            return new Index(List.copyOf(presets));
         } catch (RuntimeException e) {
             throw new IllegalStateException("The built-in preset index " + ROOT + "index.json is broken", e);
         }

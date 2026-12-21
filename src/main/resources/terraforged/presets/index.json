@@ -1,5 +1,3 @@
 {
-  "presets": ["standard", "amplified", "epic"],
-  "finite": "finite",
-  "endless": "standard"
+  "presets": ["standard", "epic"]
 }
