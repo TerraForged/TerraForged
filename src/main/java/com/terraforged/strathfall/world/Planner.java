@@ -1846,17 +1846,21 @@ public final class Planner {
     /** True for the sandstones and clays that desert sand weathers out of. */
     private static boolean sandstone(final Rock rock) {
         return switch (rock) {
-            case SANDSTONE, SANDSTONE_RED, SANDSTONE_WHITE, CLAY_RED, CLAY_SCARLET, CLAY_ORANGE, CLAY_YELLOW, CLAY_BEIGE,
+            case SANDSTONE, SANDSTONE_RED, SANDSTONE_WHITE, CLAY_RED, CLAY_SCARLET, CLAY_ORANGE, CLAY_YELLOW, CLAY_BROWN,
                  CLAY_WHITE, CLAY_GREY, CLAY_PURPLE -> true;
             default -> false;
         };
     }
 
-    /** Desert sand takes its colour from the rock it weathered out of. */
+    /**
+     * Desert sand takes its colour from the rock it weathered out of. The banded clays of badlands are all red
+     * country, so the sand round them is red whatever the colour of the band it lies on.
+     */
     private static Soil desertSand(final Rock rock) {
         return switch (rock) {
-            case SANDSTONE_RED, CLAY_RED, CLAY_SCARLET, CLAY_PURPLE -> Soil.SAND_RED;
-            case CHALK, SANDSTONE_WHITE, CLAY_WHITE, CLAY_BEIGE -> Soil.SAND_WHITE;
+            case SANDSTONE_RED, CLAY_RED, CLAY_SCARLET, CLAY_ORANGE, CLAY_YELLOW, CLAY_BROWN, CLAY_WHITE, CLAY_GREY,
+                 CLAY_PURPLE -> Soil.SAND_RED;
+            case CHALK, SANDSTONE_WHITE -> Soil.SAND_WHITE;
             default -> Soil.SAND;
         };
     }

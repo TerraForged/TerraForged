@@ -78,8 +78,16 @@ public final class Terrain {
      */
     private static final double MESA_HEIGHT = 34.0;
     private static final double MASSIF_HEIGHT = 74.0;
-    /** A mesa's side is broken by a ledge at every bed this thick. */
+    /**
+     * A mesa's side is broken by a ledge at every bed this thick. The face between two ledges takes up this share
+     * of the bed either side of its middle, so it is a steep slope and not a wall.
+     */
     private static final double MESA_BED = 8.5;
+    private static final double MESA_RISER = 0.32;
+    /** Mesas and badlands come down to the level of a river or lake over this many blocks from its water. */
+    private static final double TALL_FADE = 110.0;
+    /** Share of the rise of a mesa's side that its ledges take up gradually, so they tilt and are not level shelves. */
+    private static final double LEDGE_SLOPE = 0.4;
     /** A butte stands about this share of the height of the mesas beside it. */
     private static final double BUTTE_SHARE = 0.7;
     /**
@@ -629,13 +637,16 @@ public final class Terrain {
         final double burnt = cell.bilinear(map.broadVolcanic);
         final double zonal = Climate.zonalTemperature(settings, z, macro);
         final double regional = Climate.regional(settings, seed, x, z);
+        // Dunes, mesas and badlands stand tall enough that the fade to a river's bank alone would leave them
+        // ending in a wall over the water; they come down to it over a wider band.
+        final double waterDistance = cell.bilinear(rivers.waterDistance);
+        final double banks = Noise.smoothstep(8.0, TALL_FADE, waterDistance);
         final double badlands = badlands(x, z, wx, wz, macro, macroSlope, coast, moisture, burnt, zonal, regional, out)
-                * dry;
+                * dry * banks;
         final double towers = desert(x, z, wx, wz, macro, macroSlope, broadSlope, coast, moisture, burnt, zonal, regional,
-                out) * dry;
-        // Dunes stand tall enough that the fade to a river's bank alone would leave them ending in a step.
+                out) * dry * banks;
         final double dunes = out.dunes > 0.0
-                ? dunes(x, z, out) * dry * Noise.smoothstep(8.0, 64.0, cell.bilinear(rivers.waterDistance))
+                ? dunes(x, z, out) * dry * Noise.smoothstep(8.0, 64.0, waterDistance)
                 : 0.0;
         final double pinnacles = karst(x, z, wx, wz, macro, macroSlope, coast, moisture, burnt, zonal, regional, out)
                 * dry;
@@ -672,7 +683,7 @@ public final class Terrain {
                 * (1.0 - sands);
         final double floor = bench(macro + (detail - flattened - gullies) * river.detail, x, z, fields, stepped, crags,
                 scars, benching) + risen;
-        final double level = Noise.lerp(floor, macro, out.summit * dry);
+        final double level = Noise.lerp(floor, macro, out.summit * dry * banks);
         // Land standing above the sea's edge is eased down to meet it, except where a cliff is kept.
         final double standing = level + towers + dunes + pinnacles + karstTowers + badlands;
         final double shored = coast > -1.0 && coast < SHORE_BAND - 1.0
@@ -1018,7 +1029,7 @@ public final class Terrain {
                 * (1.0 - Noise.smoothstep(0.22, 0.32, moisture)) * Noise.smoothstep(0.0, 0.45, weather * inland * erg);
 
         // 3. Rock. It stands in tracts, with open desert between them; more of them in red country.
-        final double tracts = Noise.smoothstep(-0.12 - 0.15 * red, 0.2 - 0.15 * red,
+        final double tracts = Noise.smoothstep(-0.22 - 0.15 * red, 0.3 - 0.15 * red,
                 Noise.fbm(seed + 273, x / 900.0, z / 900.0, 2, 0.5));
         final double standing = open * climate * ground * tracts;
         if (standing <= 0.0) {
@@ -1029,13 +1040,15 @@ public final class Terrain {
         final double big = Noise.fbm(seed + 271, wx / 330.0, wz / 330.0, 3, 0.5);
         final double small = Noise.fbm(seed + 272, wx / 105.0, wz / 105.0, 2, 0.5);
         final double massive = red * driest;
-        // A canyon follows the line where this noise crosses zero, a few blocks wide and winding.
-        final double canyon = Noise.smoothstep(0.02, 0.07, Math.abs(Noise.simplex(seed + 275, wx / 170.0, wz / 170.0)));
+        // A canyon follows the line where this noise crosses zero, winding, its sides opening out from a narrow
+        // floor so they climb in slopes and not sheer walls.
+        final double canyon = Noise.smoothstep(0.02, 0.3, Math.abs(Noise.simplex(seed + 275, wx / 170.0, wz / 170.0)));
         final double cut = Noise.lerp(1.0, canyon, massive);
         final double shoulder = Noise.smoothstep(-0.15, 0.1, big);
-        final double wall = Noise.smoothstep(0.13, 0.16, big) * cut;
+        // A mesa's side runs down in ledges over a wide band, so it meets the country round it in steps, not a wall.
+        final double wall = Noise.smoothstep(0.06, 0.3, big) * cut;
         final double dome = Noise.lerp(1.0, 0.62 + 0.38 * Noise.smoothstep(0.13, 0.55, big), massive);
-        final double butte = Noise.smoothstep(0.33, 0.35, small) * shoulder;
+        final double butte = Noise.smoothstep(0.2, 0.42, small) * shoulder;
         final double apron = 0.12 * Noise.smoothstep(0.02, 0.13, big) * (1.0 - Math.max(wall, butte));
         final double tallest = Noise.lerp(MESA_HEIGHT, MASSIF_HEIGHT, massive)
                 * (0.8 + 0.2 * Noise.fbm(seed + 274, x / 700.0, z / 700.0, 2, 0.5));
@@ -1073,8 +1086,8 @@ public final class Terrain {
      * the level top. A massif's side is one face.
      */
     private static double ledges(final double raw, final double top, final double massive) {
-        final double stepped = Noise.lerp(Noise.step(raw, MESA_BED, 0.12), raw,
-                Noise.smoothstep(top - MESA_BED, top, raw));
+        final double ledged = Noise.lerp(Noise.step(raw, MESA_BED, MESA_RISER), raw, LEDGE_SLOPE);
+        final double stepped = Noise.lerp(ledged, raw, Noise.smoothstep(top - MESA_BED, top, raw));
         return Noise.lerp(stepped, raw, massive);
     }
 
@@ -1201,24 +1214,25 @@ public final class Terrain {
                 || volcanic >= 0.5 || macro < 4.0 || macroSlope >= 0.35 || coast <= 40.0) {
             return 0.0;
         }
-        // Red desert has badlands down into its driest ground; elsewhere they keep to semi-arid country.
-        final double temperature = Climate.temperature(settings, z, regional, macro);
-        final double redCountry = moisture < 0.21
-                ? (1.0 - Noise.smoothstep(-RED_BLEND, RED_BLEND, tint(x, z)))
-                        * Noise.smoothstep(DESERT_COOLEST, DESERT_COOLEST + 4.0, temperature)
-                : 0.0;
-        if (moisture <= 0.12 && redCountry <= 0.0) return 0.0;
+        if (moisture <= 0.12 && zonal + Climate.reach(settings) <= DESERT_COOLEST) return 0.0;
 
         // Bent, since the outline of such broad noise runs nearly straight for hundreds of blocks.
         final double tx = x + 220.0 * Noise.fbm(seed + 420, x / 450.0, z / 450.0, 2, 0.5);
         final double tz = z + 220.0 * Noise.fbm(seed + 421, x / 450.0, z / 450.0, 2, 0.5);
-        final double tract = Noise.smoothstep(0.14, 0.26, Noise.fbm(seed + 411, tx / 1100.0, tz / 1100.0, 2, 0.5));
+        final double tract = Noise.smoothstep(0.1, 0.32, Noise.fbm(seed + 411, tx / 1100.0, tz / 1100.0, 2, 0.5));
         if (tract <= 0.0) return 0.0;
 
+        // Badland clay is red country's. Red desert has badlands down into its driest ground; yellow desert has
+        // none, and the semi-arid country round the deserts has them whatever its colour.
+        final double temperature = Climate.temperature(settings, z, regional, macro);
+        final double desert = (1.0 - Noise.smoothstep(0.21, 0.3, moisture))
+                * Noise.smoothstep(DESERT_COOLEST, DESERT_COOLEST + 4.0, temperature);
+        final double red = desert > 0.0 ? 1.0 - Noise.smoothstep(-3.0 * RED_BLEND, 3.0 * RED_BLEND, tint(x, z)) : 0.0;
         // Moisture and slope are smooth across the map, so the edges they set are broken up, as in the desert.
         final double rough = 0.03 * Noise.fbm(seed + 418, x / 90.0, z / 90.0, 2, 0.5);
+        final double semiArid = Noise.smoothstep(0.15, 0.21, moisture + rough) * (1.0 - desert * (1.0 - red));
         final double weight = tract * clearOfLava(x, z, volcanic)
-                * Math.max(redCountry, Noise.smoothstep(0.15, 0.21, moisture + rough))
+                * Math.max(desert * red, semiArid)
                 * (1.0 - Noise.smoothstep(MARSH_DRIEST - 0.1, MARSH_DRIEST - 0.03, moisture + rough))
                 * Noise.smoothstep(BADLAND_COOLEST, BADLAND_COOLEST + 3.0, temperature)
                 * (1.0 - Noise.smoothstep(0.19, 0.32, macroSlope + rough)) * Noise.smoothstep(40.0, 150.0, coast);

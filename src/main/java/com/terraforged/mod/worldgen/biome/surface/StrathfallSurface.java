@@ -67,11 +67,12 @@ public final class StrathfallSurface {
         rock(Blocks.SMOOTH_BASALT, Rock.BASALT);
         rock(Blocks.TUFF, Rock.VOLCANIC);
         rock(Blocks.CALCITE, Rock.CALCITE, Rock.CHALK);
-        rock(Blocks.SANDSTONE, Rock.SANDSTONE, Rock.CLAY_BEIGE);
+        rock(Blocks.SANDSTONE, Rock.SANDSTONE);
         rock(Blocks.RED_SANDSTONE, Rock.SANDSTONE_RED);
         rock(Blocks.SMOOTH_SANDSTONE, Rock.SANDSTONE_WHITE);
         rock(Blocks.ANDESITE, Rock.SHALE);
         rock(Blocks.RED_TERRACOTTA, Rock.CLAY_RED);
+        rock(Blocks.BROWN_TERRACOTTA, Rock.CLAY_BROWN);
         rock(Blocks.TERRACOTTA, Rock.CLAY_SCARLET);
         rock(Blocks.ORANGE_TERRACOTTA, Rock.CLAY_ORANGE);
         rock(Blocks.YELLOW_TERRACOTTA, Rock.CLAY_YELLOW);
@@ -80,8 +81,8 @@ public final class StrathfallSurface {
         rock(Blocks.PURPLE_TERRACOTTA, Rock.CLAY_PURPLE);
 
         System.arraycopy(ROCK, 0, COOL_ROCK, 0, ROCK.length);
-        cool(Blocks.STONE, Rock.SANDSTONE, Rock.CLAY_BEIGE, Rock.CLAY_YELLOW, Rock.CLAY_ORANGE);
-        cool(Blocks.GRANITE, Rock.SANDSTONE_RED, Rock.CLAY_RED, Rock.CLAY_SCARLET);
+        cool(Blocks.STONE, Rock.SANDSTONE, Rock.CLAY_YELLOW, Rock.CLAY_ORANGE);
+        cool(Blocks.GRANITE, Rock.SANDSTONE_RED, Rock.CLAY_RED, Rock.CLAY_SCARLET, Rock.CLAY_BROWN);
         cool(Blocks.ANDESITE, Rock.SANDSTONE_WHITE, Rock.CLAY_WHITE, Rock.CLAY_GREY, Rock.CLAY_PURPLE);
 
         FROST[ChunkPlan.ICE] = Blocks.ICE.defaultBlockState();

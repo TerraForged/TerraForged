@@ -40,9 +40,9 @@ public final class Geology {
      * another of them or by a thin seam of pale, grey or purple clay. Purple is only ever a seam, so it never fills
      * a whole formation beside the reds.
      */
-    private static final Rock[] BAND_MAIN = {Rock.CLAY_SCARLET, Rock.CLAY_RED, Rock.CLAY_ORANGE, Rock.CLAY_BEIGE,
+    private static final Rock[] BAND_MAIN = {Rock.CLAY_SCARLET, Rock.CLAY_RED, Rock.CLAY_ORANGE, Rock.CLAY_BROWN,
             Rock.CLAY_RED, Rock.CLAY_SCARLET};
-    private static final Rock[] BAND_SEAM = {Rock.CLAY_WHITE, Rock.CLAY_YELLOW, Rock.CLAY_GREY, Rock.CLAY_BEIGE,
+    private static final Rock[] BAND_SEAM = {Rock.CLAY_WHITE, Rock.CLAY_YELLOW, Rock.CLAY_GREY, Rock.CLAY_BROWN,
             Rock.CLAY_PURPLE};
     /**
      * The rock of dry country is a set of shares, kept apart from the province, of eight bits each from these
@@ -126,10 +126,12 @@ public final class Geology {
     /**
      * The rock of dry country at a column, for {@link #rock}: how far it is desert sandstone, how far of that is
      * red rather than yellow, and how far it is the banded clay of badlands, each in [0, 1]. Where it is neither,
-     * the rock is the province's own. Sandstone and clay are the same however deep they are cut.
+     * the rock is the province's own. Sandstone and clay are the same however deep they are cut. Badland clay is
+     * red country's, so the sandstone between its tongues is red wherever there is clay.
      */
     public static int dry(final double sand, final double red, final double clay) {
-        return DRY_FLAG | quantise(red) << RED_SHIFT | quantise(clay) << CLAY_SHIFT | quantise(sand) << SAND_SHIFT;
+        final double redder = Math.max(red, Noise.smoothstep(0.0, 0.25, clay));
+        return DRY_FLAG | quantise(redder) << RED_SHIFT | quantise(clay) << CLAY_SHIFT | quantise(sand) << SAND_SHIFT;
     }
 
     private static int quantise(final double share) {
