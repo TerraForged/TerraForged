@@ -18,15 +18,15 @@ import java.util.Set;
 
 /**
  * The cave biomes the simulation's caves may take, and which one a tube takes from its site: one roll for each
- * region and level of the network, set against weights drawn from the country over the tube. A region's level is
- * one kind of cave, except where the country over it changes enough to tip the roll to another, so the kinds meet
- * along the lines the country changes on.
+ * region and level of the network, set against the share of regions each kind of cave takes in the country over the
+ * tube. A region's level is one kind of cave, except where the country over it changes enough to tip the roll to
+ * another, so the kinds meet along the lines the country changes on. Most regions take none: a cave biome is a find.
  */
 public final class CaveBiomes {
     private static final TagKey<Biome> IS_CAVE = TagKey.create(Registries.BIOME, Identifier.fromNamespaceAndPath("c", "is_cave"));
     private static final int SALT = 0x3c1b7a;
-    /** Share of a level's regions with no cave biome, where every kind of cave suits the country. */
-    private static final double PLAIN_SHARE = 0.3;
+    /** The most of a level's regions that take a cave biome, however many kinds suit the country. */
+    private static final double MAX_THEMED = 0.5;
     /** Above this volcanic weight the country is a volcano's, whose caves keep the look of their lava. */
     private static final double VOLCANIC = 0.5;
     private static final int HIGH = 0;
@@ -88,46 +88,39 @@ public final class CaveBiomes {
         if (site.volcanic() > VOLCANIC || kinds.isEmpty()) return null;
 
         double total = 0.0;
-        double[] weights = new double[kinds.size()];
+        double[] shares = new double[kinds.size()];
         for (int i = 0; i < kinds.size(); i++) {
             var kind = kinds.get(i);
-            if (!takes(kind.shape(), site.level(), levels - 1)) continue;
-
-            weights[i] = weight(kind.shape(), site);
-            total += weights[i];
+            shares[i] = share(kind.shape(), site, levels - 1);
+            total += shares[i];
         }
-        if (total <= 0.0) return null;
 
-        // Plain stone takes its share of a level's regions where the kinds of cave suit the country, and more where
-        // they suit it poorly.
-        double plain = PLAIN_SHARE / (1.0 - PLAIN_SHARE) * Math.max(total, 1.0);
-        double roll = Noise.hash01(SALT + 31 * site.level(), site.region(), 0x2f6e2b1) * (total + plain);
+        // The roll falls among the kinds' shares of the level's regions, or past them on plain stone.
+        double roll = Noise.hash01(SALT + 31 * site.level(), site.region(), 0x2f6e2b1) * Math.max(1.0, total / MAX_THEMED);
         for (int i = 0; i < kinds.size(); i++) {
-            roll -= weights[i];
-            if (weights[i] > 0.0 && roll < 0.0) return kinds.get(i).biome();
+            roll -= shares[i];
+            if (shares[i] > 0.0 && roll < 0.0) return kinds.get(i).biome();
         }
 
         return null;
     }
 
-    /** Lush caves keep out of the deepest level, deep dark keeps to it, and the others keep out of the highest. */
-    private static boolean takes(Shape shape, int level, int deepest) {
-        return switch (shape) {
-            case LUSH -> level < deepest;
-            case DRIPSTONE, OTHER -> level > HIGH;
-            case DEEP_DARK -> level == deepest;
-        };
-    }
-
-    /** How well a kind of cave suits a site: lush under wet country; dripstone under dry or steep country. */
-    private static double weight(Shape shape, Caves.Site site) {
-        double wet = Noise.smoothstep(0.3, 0.7, site.moisture());
+    /**
+     * The share of a level's regions a kind of cave takes at a site. Lush caves are rare, and only under wet
+     * country, in the upper two levels and fewest in the highest, whose tunnels are the ones most often found; dripstone takes any level, more under dry or steep country and less in the
+     * narrow highest tunnels; deep dark keeps to the deepest level; another mod's cave biome takes a small share of
+     * the lower two.
+     */
+    private static double share(Shape shape, Caves.Site site, int deepest) {
+        int level = site.level();
+        double wet = Noise.smoothstep(0.45, 0.85, site.moisture());
+        double dry = 1.0 - Noise.smoothstep(0.3, 0.6, site.moisture());
         double steep = Noise.smoothstep(0.2, 0.45, site.broadSlope());
         return switch (shape) {
-            case LUSH -> 0.25 + 1.2 * wet;
-            case DRIPSTONE -> 0.25 + 0.8 * (1.0 - wet) + 0.6 * steep;
-            case DEEP_DARK -> 0.9;
-            case OTHER -> 0.5;
+            case LUSH -> level == HIGH ? 0.06 * wet : level < deepest ? 0.12 * wet : 0.0;
+            case DRIPSTONE -> (0.1 + 0.12 * dry + 0.08 * steep) * (level == HIGH ? 0.5 : 1.0);
+            case DEEP_DARK -> level == deepest ? 0.3 : 0.0;
+            case OTHER -> level > HIGH ? 0.08 : 0.0;
         };
     }
 }

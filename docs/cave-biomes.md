@@ -8,19 +8,22 @@ The simulation's caves (`StrathfallCaves`, carved from `strathfall.world.Caves`)
 - The cave network has three levels: high (narrow tunnels near the surface), middle, and deep (tunnels about twice as wide and longer, below sea level minus 50).
 - Each region gets one roll for each level. A tube takes its biome from the node it starts from, and an entrance from the node it leads to. Every tube of a shaft volcano takes it from the volcano's first cavern. So a biome changes only at junctions, never partway along a tunnel.
 - A level is the level of a tube's node, not a band of heights. A tube that links a node down to the level below carries its biome down to that junction. Wide middle-level tubes also dip below the band. In the test world, about a third of the lush quarts lay below y 13, reaching y -56.
-- The roll is set against weights from the country over that node (`MacroMap` moisture and broad slope). Where the country changes, the kind of cave can change too, so the boundaries follow the land above.
+- The roll is set against each kind's share of regions in the country over that node (`MacroMap` moisture and broad slope). Where the country changes, the kind of cave can change too, so the boundaries follow the land above.
+- The shares are fractions of a level's regions, not relative weights, so adding a mod's cave biome does not crowd out the others. At most half of a level's regions take a cave biome. If the shares add up to more, they are scaled down.
 
 ## Which biomes
 
 The pool is the `c:is_cave` biome tag (both loaders ship it), without Nether or End biomes. It holds lush caves, dripstone caves and deep dark, plus any modded cave biomes.
 
-| Biome | Levels | Weight |
+| Biome | Levels | Share of a level's regions |
 | --- | --- | --- |
-| Lush caves | high, middle | 0.25 to 1.45, rising with moisture |
-| Dripstone caves | middle, deep | 0.25 to 1.65, rising with dryness and steep country |
-| Deep dark | deep only | 0.9 |
-| Any other cave biome | middle, deep | 0.5 each |
-| No cave biome | all | 30% of each level's regions, and more where the cave biomes suit the country poorly |
+| Lush caves | high, middle | 0 under country drier than moisture 0.45, rising at 0.85 and wetter to 12% on the middle level and 6% on the high level |
+| Dripstone caves | all | 10% to 30%, more under dry or steep country; half that on the high level |
+| Deep dark | deep only | 30% |
+| Any other cave biome | middle, deep | 8% each |
+| No cave biome | all | the rest, at least 50% |
+
+Lush caves were first weighted against the other kinds, with only lush caves on offer on the high level. In Rob's "New World (3)" they then reached 58% of chunks, mostly in the upper tunnels. Their share is now small and needs wet country, so they are a find.
 
 These caves get no cave biome:
 - Caves under volcanic country (volcanic weight over 0.5), including the lava caverns.
