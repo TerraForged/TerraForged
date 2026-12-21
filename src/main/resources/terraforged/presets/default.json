@@ -19,6 +19,8 @@
     "erosion": 1.0,
     "volcano_height": 128,
     "ocean_depth": 72,
+    "beach_frequency": 0.55,
+    "beach_width": 1.0,
     "river_density": 0.75,
     "river_width": 1.0,
     "tidal_reach": 14,

@@ -67,6 +67,10 @@ public final class StrathfallOptions {
     public static final Option EROSION = new Option("erosion", "heights", 0.0, 3.0, 0.05, false);
     public static final Option VOLCANO_HEIGHT = new Option("volcano_height", "heights", 0, 240, 4, true);
     public static final Option OCEAN_DEPTH = new Option("ocean_depth", "heights", 16, 112, 4, true);
+    /** About this share of the coast has a beach of sand built out into the sea at the foot of the land. */
+    public static final Option BEACH_FREQUENCY = new Option("beach_frequency", "heights", 0.0, 1.0, 0.05, false);
+    /** How wide those beaches are, as a share of the usual. */
+    public static final Option BEACH_WIDTH = new Option("beach_width", "heights", 0.25, 2.5, 0.05, false);
 
     public static final Option RIVER_DENSITY = new Option("river_density", "rivers", 0.25, 3.0, 0.05, false);
     public static final Option RIVER_WIDTH = new Option("river_width", "rivers", 0.5, 4.0, 0.1, false);
@@ -98,6 +102,7 @@ public final class StrathfallOptions {
     public static final List<Option> OPTIONS = List.of(
             ENDLESS, WORLD_SIZE, LAND_FRACTION, CONTINENT_SCALE, MOUNTAIN_SCALE, DETAIL_SCALE,
             MOUNTAIN_HEIGHT, MOUNTAIN_STEEPNESS, BASE_HEIGHT, PLATEAU_HEIGHT, HILL_HEIGHT, HILL_SHARE, PLAIN_HILLS, PLAIN_HILL_SHARE, DESERT_FLATS, EROSION, VOLCANO_HEIGHT, OCEAN_DEPTH,
+            BEACH_FREQUENCY, BEACH_WIDTH,
             RIVER_DENSITY, RIVER_WIDTH, TIDAL_REACH,
             TEMPERATURE_NORTH, TEMPERATURE_SOUTH, CLIMATE_WANDER, RAINFALL, FOREST_COVER,
             CAVE_DENSITY, CAVE_ENTRANCES,
@@ -224,6 +229,8 @@ public final class StrathfallOptions {
         settings.riverDensity = get(RIVER_DENSITY);
         settings.riverWidth = get(RIVER_WIDTH);
         settings.tidalReach = get(TIDAL_REACH);
+        settings.beachFrequency = get(BEACH_FREQUENCY);
+        settings.beachWidth = get(BEACH_WIDTH);
 
         settings.temperatureNorth = get(TEMPERATURE_NORTH);
         settings.temperatureSouth = get(TEMPERATURE_SOUTH);

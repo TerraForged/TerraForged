@@ -66,6 +66,8 @@
   "terraforged.option.erosion": "Erosion Gullies",
   "terraforged.option.volcano_height": "Volcano Height",
   "terraforged.option.ocean_depth": "Ocean Depth",
+  "terraforged.option.beach_frequency": "Beach Frequency",
+  "terraforged.option.beach_width": "Beach Width",
   "terraforged.option.river_density": "River Density",
   "terraforged.option.river_width": "River Width",
   "terraforged.option.tidal_reach": "Tidal Reach",
