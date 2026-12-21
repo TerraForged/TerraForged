@@ -148,8 +148,10 @@ public final class Tiles {
                     cells + margin * 2, parent, parent == null, lattice);
             final long made = System.nanoTime();
             erosion.simulate(grid, iterations[level], dt[level], tableTop);
-            spent[level * 2] += made - start;
-            spent[level * 2 + 1] += System.nanoTime() - made;
+            synchronized (spent) {
+                spent[level * 2] += made - start;
+                spent[level * 2 + 1] += System.nanoTime() - made;
+            }
             raw.levels[level] = grid;
             parent = grid;
         }
@@ -164,8 +166,30 @@ public final class Tiles {
         float[] heights = new float[0];
         int count = 0;
 
+        // The tiles are simulated side by side, each on a thread of its own: see Regions.prefetch.
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(tiles.length, runnable -> {
+            final Thread thread = new Thread(runnable, "TerraForged-Calibration");
+            thread.setDaemon(true);
+            return thread;
+        });
+        try {
+            final List<java.util.concurrent.Future<Raw>> made = new java.util.ArrayList<>();
+            for (final int[] tile : tiles) {
+                made.add(pool.submit(() -> nested(tile[0], tile[1], Double.NaN)));
+            }
+            for (int t = 0; t < tiles.length; t++) {
+                raws[t] = made.get(t).get();
+            }
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        } catch (final java.util.concurrent.ExecutionException e) {
+            throw new IllegalStateException(e.getCause());
+        } finally {
+            pool.shutdownNow();
+        }
+
         for (int t = 0; t < tiles.length; t++) {
-            raws[t] = nested(tiles[t][0], tiles[t][1], Double.NaN);
             final Grid grid = raws[t].levels[0];
             final int margin = margin(0);
             heights = Arrays.copyOf(heights, count + size * size);

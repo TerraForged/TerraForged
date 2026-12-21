@@ -26,7 +26,10 @@ public final class Regions {
     public static final int GRADE = 32;
 
     private static final int PATCHES = 200;
+    /** A window's patches, with the rings round them that its water and ice come in from, read a square of 4 by 4 coarse tiles. */
     private static final int TILES = 16;
+    /** Coarse tiles simulated side by side when a window wants several: half the cores, and no more than eight. */
+    private static final int BUILDERS = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() / 2));
     private static final int SEAMS = 24;
 
     public final int seed;
@@ -195,6 +198,8 @@ public final class Regions {
         final int n = CORE + MARGIN * 2;
         final int i0 = wx * CORE - MARGIN;
         final int j0 = wz * CORE - MARGIN;
+        prefetch(i0, j0, n);
+
         final float[] height = new float[n * n];
         final boolean[] ocean = new boolean[n * n];
         final float[] coast = new float[n * n];
@@ -352,6 +357,59 @@ public final class Regions {
         settleSummits(map);
 
         return map;
+    }
+
+    /**
+     * Simulates side by side the coarse tiles a window will read that are not in memory. Each is simulated alone
+     * from its place, so it comes out the same whichever thread makes it and in whatever order. The tiles are those
+     * under the window's patches and the rings of patches round them, with three cells more round each patch and
+     * a seam's width beyond, since a patch by a tile's border reads the seam there and the seam both its tiles.
+     */
+    private void prefetch(final int i0, final int j0, final int n) {
+        final int reach = Math.max(WATER_PASSES, ICE_PASSES);
+        final int unit = tiles.size >> 1;
+        final int cells = tiles.patch >> 1;
+        final int beyond = 3 + (tiles.seam >> 1);
+        final int tx0 = Math.floorDiv((Math.floorDiv(i0, tiles.patch) - reach) * cells - beyond, unit);
+        final int tx1 = Math.floorDiv((Math.floorDiv(i0 + n - 1, tiles.patch) + reach + 1) * cells + beyond - 1, unit);
+        final int tz0 = Math.floorDiv((Math.floorDiv(j0, tiles.patch) - reach) * cells - beyond, unit);
+        final int tz1 = Math.floorDiv((Math.floorDiv(j0 + n - 1, tiles.patch) + reach + 1) * cells + beyond - 1, unit);
+
+        if ((tx1 - tx0 + 1) * (tz1 - tz0 + 1) > TILES) return;
+
+        // Those already in memory are read first, so the ones made now push out others and not them.
+        final java.util.List<long[]> missing = new java.util.ArrayList<>();
+        for (int tz = tz0; tz <= tz1; tz++) {
+            for (int tx = tx0; tx <= tx1; tx++) {
+                if (coarse.get(key(tx, tz)) == null) missing.add(new long[] {tx, tz});
+            }
+        }
+        if (missing.size() < 2) return;
+
+        // Threads of their own: a pool worker waiting on the simulation's parallel streams could take up another
+        // tile's work, and these wait on nothing but their own.
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(
+                Math.min(BUILDERS, missing.size()), runnable -> {
+                    final Thread thread = new Thread(runnable, "TerraForged-Tiles");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+        try {
+            final java.util.List<java.util.concurrent.Future<Tiles.Coarse>> made = new java.util.ArrayList<>();
+            for (final long[] at : missing) {
+                made.add(pool.submit(() -> tiles.coarse((int) at[0], (int) at[1])));
+            }
+            for (int k = 0; k < missing.size(); k++) {
+                coarse.put(key((int) missing.get(k)[0], (int) missing.get(k)[1]), made.get(k).get());
+            }
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        } catch (final java.util.concurrent.ExecutionException e) {
+            throw new IllegalStateException(e.getCause());
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     /** Samples round a crater's rim, and the rim's distance from the centre in crater radii. */
