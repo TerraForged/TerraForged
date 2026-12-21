@@ -89,6 +89,8 @@ public final class Terrain {
     private static final double MARSH_SKIRT = 0.25;
     /** Pools, and marsh with them, keep this far out of a river's valley, as {@link RiverNetwork.Sample#detail} has it. */
     private static final double POND_DETAIL = 0.97;
+    /** Ground is kept up to hold pools in as far as this, further into the valley than any pool's neighbour lies. */
+    private static final double POND_HOLD = 0.75;
     /**
      * Basalt cools into six-sided columns. Each is this many blocks from its middle to a corner, which makes it
      * about four blocks across, and has a level top of its own.
@@ -822,7 +824,7 @@ public final class Terrain {
 
         // Marsh is level ground, with tussocks standing up from it. Like the benches it fades out toward
         // rivers. Hills are worn down on the way to it, whatever the ground there, and what still stands above it
-        // is left to stand. Mesas, dunes and the like are not worn.
+        // is left to stand.
         // Most columns are ruled out by what is already known of them here, which is what marshLie() would find.
         final boolean barred = macroSlope >= MARSH_SLOPE || macro < 3.5 || volcanic > 0.0
                 || coast <= 20.0 || moisture <= MARSH_DRIEST
@@ -1011,7 +1013,7 @@ public final class Terrain {
             if (clear && marsh > 0.5 && ponding > POND && levelRound(x, z, marshLevel, out)) {
                 pool = true;
                 surface = marshFloor - 1.0;
-            } else if (river.detail >= 0.9) {
+            } else if (river.detail >= POND_HOLD) {
                 surface = Math.max(surface, marshFloor);
             }
         }
