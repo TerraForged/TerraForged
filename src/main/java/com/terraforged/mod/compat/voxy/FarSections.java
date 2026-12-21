@@ -109,6 +109,7 @@ public final class FarSections implements FarTrees.Planter {
     private final Geology.Strata strata = new Geology.Strata();
     private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
     private final int[] biome = new int[BIOME_CELLS * BIOME_CELLS];
+    private final Holder<Biome>[] biomes = new Holder[BIOME_CELLS * BIOME_CELLS];
     private final boolean[] cold = new boolean[ChunkPlan.AREA];
     private final Reference2ObjectOpenHashMap<Holder<Biome>, Wood> woods = new Reference2ObjectOpenHashMap<>();
     private final Wood[] wood = new Wood[BIOME_CELLS * BIOME_CELLS];
@@ -144,6 +145,17 @@ public final class FarSections implements FarTrees.Planter {
     private Sink sink;
     private long[] data;
     private long air;
+    /** Whether only the trees of the plan's own chunks are grown, for the plans beside it to show. */
+    private boolean treesOnly;
+    /** The trees kept from each of the plan's four chunks by the last build, by {@link #chunk}. */
+    private final FarFlora.ChunkTrees[] keptHere = new FarFlora.ChunkTrees[4];
+    /** Grows the trees of a plan beside this one where they are not kept, with what this build was given. */
+    private FarSections beside;
+    private StrathfallNoise noise;
+    private StrathfallBiomeSampler sampler;
+    private int minY;
+    private int maxY;
+    private int seaLevel;
 
     FarSections() {}
 
@@ -157,57 +169,14 @@ public final class FarSections implements FarTrees.Planter {
      */
     int build(Sink sink, World world, StrathfallBiomeSampler sampler, FarFlora.Source source, StrathfallNoise noise, int seed, int planX, int planZ,
               boolean[] skip, int minY, int maxY, int seaLevel) throws Throwable {
-        if (source != grown) {
-            grown = source;
-            for (var known : florasOn) known.clear();
-        }
-        // Heights reach the game as parts of the world's top, and their gradient is scaled by the world's depth.
-        steepness = Surface.gradientNorm(maxY - minY) / maxY;
         this.sink = sink;
         air = sink.compose(SKY_LIGHT, 0, 0);
         data = sink.data();
-
-        columns.read(world, planX, planZ);
+        prepare(world, sampler, source, noise, seed, planX, planZ, minY, maxY, seaLevel);
         var plan = columns.plan;
         int originX = planX << 5;
         int originZ = planZ << 5;
-        cut(noise, seed, planX, planZ, maxY);
-
-        for (int cell = 0; cell < biome.length; cell++) {
-            int x = (cell % BIOME_CELLS) * BIOME_CELL;
-            int z = (cell / BIOME_CELLS) * BIOME_CELL;
-            int middle = ChunkPlan.index(x + BIOME_CELL / 2, z + BIOME_CELL / 2);
-            var holder = sampler.sampleBiome(seed, originX + x + BIOME_CELL / 2, originZ + z + BIOME_CELL / 2, plan, middle);
-
-            biome[cell] = sink.biome(holder);
-
-            var grown = woods.get(holder);
-            if (grown == null) {
-                grown = Wood.of(holder);
-                woods.put(holder, grown);
-            }
-            wood[cell] = grown;
-            bySelf[cell] = source.generator.getBiomeGenerator().getVegetation(holder).config == VegetationConfig.NONE;
-
-            for (int ground = 0; ground < FarFlora.GROUNDS; ground++) {
-                var known = florasOn.get(ground);
-                var read = known.get(holder);
-                if (read == null) {
-                    read = source.of(holder, ground);
-                    known.put(holder, read);
-                }
-                flora[ground][cell] = read;
-            }
-
-            for (int dz = 0; dz < BIOME_CELL; dz++) {
-                for (int dx = 0; dx < BIOME_CELL; dx++) {
-                    int index = ChunkPlan.index(x + dx, z + dz);
-                    cold[index] = holder.value().coldEnoughToSnow(pos.set(originX + x + dx, columns.top[index] + 1, originZ + z + dz), seaLevel);
-                }
-            }
-        }
-
-        plant(world, noise, sampler, seed, originX, originZ);
+        for (int cell = 0; cell < biome.length; cell++) biome[cell] = sink.biome(biomes[cell]);
 
         int sections = 0;
         for (int chunk = 0; chunk < 4; chunk++) {
@@ -236,6 +205,82 @@ public final class FarSections implements FarTrees.Planter {
         }
 
         return sections;
+    }
+
+    /**
+     * Reads a plan's columns, lowers them by the gullies, works out what grows in each square and grows its trees:
+     * all that its sections are made from.
+     */
+    private void prepare(World world, StrathfallBiomeSampler sampler, FarFlora.Source source, StrathfallNoise noise, int seed,
+                         int planX, int planZ, int minY, int maxY, int seaLevel) {
+        if (source != grown) {
+            grown = source;
+            for (var known : florasOn) known.clear();
+        }
+        this.noise = noise;
+        this.sampler = sampler;
+        this.minY = minY;
+        this.maxY = maxY;
+        this.seaLevel = seaLevel;
+        // Heights reach the game as parts of the world's top, and their gradient is scaled by the world's depth.
+        steepness = Surface.gradientNorm(maxY - minY) / maxY;
+
+        columns.read(world, planX, planZ);
+        var plan = columns.plan;
+        int originX = planX << 5;
+        int originZ = planZ << 5;
+        cut(noise, seed, planX, planZ, maxY);
+
+        for (int cell = 0; cell < biome.length; cell++) {
+            int x = (cell % BIOME_CELLS) * BIOME_CELL;
+            int z = (cell / BIOME_CELLS) * BIOME_CELL;
+            int middle = ChunkPlan.index(x + BIOME_CELL / 2, z + BIOME_CELL / 2);
+            var holder = sampler.sampleBiome(seed, originX + x + BIOME_CELL / 2, originZ + z + BIOME_CELL / 2, plan, middle);
+
+            biomes[cell] = holder;
+
+            var grown = woods.get(holder);
+            if (grown == null) {
+                grown = Wood.of(holder);
+                woods.put(holder, grown);
+            }
+            wood[cell] = grown;
+            bySelf[cell] = source.generator.getBiomeGenerator().getVegetation(holder).config == VegetationConfig.NONE;
+
+            for (int ground = 0; ground < FarFlora.GROUNDS; ground++) {
+                var known = florasOn.get(ground);
+                var read = known.get(holder);
+                if (read == null) {
+                    read = source.of(holder, ground);
+                    known.put(holder, read);
+                }
+                flora[ground][cell] = read;
+            }
+
+            for (int dz = 0; dz < BIOME_CELL; dz++) {
+                for (int dx = 0; dx < BIOME_CELL; dx++) {
+                    int index = ChunkPlan.index(x + dx, z + dz);
+                    cold[index] = holder.value().coldEnoughToSnow(pos.set(originX + x + dx, columns.top[index] + 1, originZ + z + dz), seaLevel);
+                }
+            }
+        }
+
+        plant(world, noise, sampler, seed, originX, originZ);
+    }
+
+    /**
+     * Grows the trees of a plan's own chunks, as its build would, and keeps those that reach over its edge for the
+     * plans beside it.
+     */
+    private void growTrees(FarFlora.Source source, StrathfallNoise noise, StrathfallBiomeSampler sampler, int seed,
+                           int planX, int planZ, int minY, int maxY, int seaLevel) {
+        treesOnly = true;
+        try {
+            var world = noise.region(seed, planX << 5, planZ << 5).world();
+            prepare(world, sampler, source, noise, seed, planX, planZ, minY, maxY, seaLevel);
+        } finally {
+            treesOnly = false;
+        }
     }
 
     /**
@@ -434,8 +479,19 @@ public final class FarSections implements FarTrees.Planter {
         if (!GROWN_TREES) return false;
 
         if (!inside) {
-            // The plan the chunk lies in may have grown its trees already, and those are the ones it shows.
+            // A chunk beside the plan shows the trees its own plan grows there. Grown here on the patch, they would
+            // stand on ground and biomes taken from this plan's edge, and differ with the order plans are made in.
+            if (treesOnly) return true;
             var known = grown.trees(chunkX, chunkZ);
+            if (known == null) {
+                // Beyond the edge of a world that has one there is only sea.
+                int blockX = chunkX << 4, blockZ = chunkZ << 4;
+                if (noise.local(blockX) != blockX || noise.local(blockZ) != blockZ) return true;
+                if (beside == null) beside = new FarSections();
+                beside.growTrees(grown, noise, sampler, seed, chunkX >> 1, chunkZ >> 1, minY, maxY, seaLevel);
+                // Taken from what it grew, as another thread may have emptied the kept trees since.
+                known = beside.keptHere[chunk(chunkX, chunkZ)];
+            }
             if (known != null) {
                 for (int i = 0; i < known.trees().length; i++) {
                     int at = i * 4;
@@ -470,7 +526,9 @@ public final class FarSections implements FarTrees.Planter {
             where[count * 4 + 3] = trees[at + 5];
             grownHere[count++] = kind;
         }
-        grown.keep(chunkX, chunkZ, new FarFlora.ChunkTrees(Arrays.copyOf(where, count * 4), Arrays.copyOf(grownHere, count)));
+        var kept = new FarFlora.ChunkTrees(Arrays.copyOf(where, count * 4), Arrays.copyOf(grownHere, count));
+        keptHere[chunk(chunkX, chunkZ)] = kept;
+        grown.keep(chunkX, chunkZ, kept);
     }
 
     @Override
