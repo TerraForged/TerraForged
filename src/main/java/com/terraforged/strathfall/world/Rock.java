@@ -18,7 +18,7 @@ public enum Rock {
     CLAY_SCARLET(0.18, 0xad523f),
     CLAY_ORANGE(0.18, 0xad7c40),
     CLAY_YELLOW(0.18, 0xcca055),
-    CLAY_BEIGE(0.18, 0xbea97d),
+    CLAY_BROWN(0.18, 0x5a3b29),
     CLAY_WHITE(0.18, 0xc9c6c1),
     CLAY_GREY(0.18, 0x96a4ab),
     CLAY_PURPLE(0.18, 0x60414b);
