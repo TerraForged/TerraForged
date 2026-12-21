@@ -624,10 +624,14 @@ public final class MacroBuilder {
         return grid;
     }
 
-    /** Turns enclosed water bodies too small to read as inland seas into land. */
+    /**
+     * Turns enclosed water bodies too small to read as inland seas into land: any under a few cells, and any that
+     * spans less than {@link Settings#inlandSeaFill}.
+     */
     private void drainPonds(final Grid grid) {
         final int n = grid.n;
         final int minimum = Math.max(4, n * n / 2500);
+        final double fill = settings.inlandSeaFill;
         final int[] component = new int[n * n];
         final int[] queue = new int[n * n];
         int label = 0;
@@ -640,11 +644,18 @@ public final class MacroBuilder {
             int tail = 0;
             queue[tail++] = start;
             component[start] = label;
+            boolean open = false;
+            int i0 = n, i1 = 0, j0 = n, j1 = 0;
 
             while (head < tail) {
                 final int index = queue[head++];
                 final int i = index % n;
                 final int j = index / n;
+                open |= i == 0 || j == 0 || i == n - 1 || j == n - 1;
+                i0 = Math.min(i0, i);
+                i1 = Math.max(i1, i);
+                j0 = Math.min(j0, j);
+                j1 = Math.max(j1, j);
 
                 for (int k = 0; k < 8; k += 2) {
                     final int ni = i + DX[k];
@@ -659,7 +670,8 @@ public final class MacroBuilder {
                 }
             }
 
-            if (tail >= minimum) continue;
+            final boolean narrow = !open && (Math.max(i1 - i0, j1 - j0) + 1) * grid.dx < fill;
+            if (tail >= minimum && !narrow) continue;
 
             // A strait shut in at both ends stays water: filled, it would join the island to the mainland.
             boolean strait = false;

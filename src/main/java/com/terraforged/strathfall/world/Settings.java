@@ -72,6 +72,11 @@ public final class Settings {
     public int bottom = 0;
 
     public double landFraction = 0.42;
+    /**
+     * Sea that the land field encloses and that spans less than this many blocks is made land, so rivers run on
+     * past it to the open sea or to a lake. Zero keeps every enclosed sea.
+     */
+    public double inlandSeaFill = 0.0;
     /** Horizontal multipliers on continent, mountain-range and local-detail feature sizes. */
     public double continentScale = 1.5;
     public double mountainScale = 1.25;
@@ -154,6 +159,7 @@ public final class Settings {
         copy.volcanoHeight = volcanoHeight;
         copy.bottom = bottom;
         copy.landFraction = landFraction;
+        copy.inlandSeaFill = inlandSeaFill;
         copy.continentScale = continentScale;
         copy.mountainScale = mountainScale;
         copy.detailScale = detailScale;
@@ -200,6 +206,10 @@ public final class Settings {
 
         if (landFraction < 0.05 || landFraction > 0.9) {
             throw new IllegalArgumentException("LandFraction must be 0.05..0.9");
+        }
+
+        if (!(inlandSeaFill >= 0.0 && inlandSeaFill <= 65536.0)) {
+            throw new IllegalArgumentException("InlandSeaFill must be 0..65536");
         }
 
         if (maxHeight - seaLevel > MAX_RELIEF) {

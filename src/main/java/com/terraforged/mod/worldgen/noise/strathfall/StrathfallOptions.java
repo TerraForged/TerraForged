@@ -48,6 +48,13 @@ public final class StrathfallOptions {
     public static final Option CONTINENT_SCALE = new Option("continent_scale", "continents", 0.5, 2.0, 0.05, false);
     public static final Option MOUNTAIN_SCALE = new Option("mountain_scale", "continents", 0.5, 2.0, 0.05, false);
     public static final Option DETAIL_SCALE = new Option("detail_scale", "continents", 0.5, 2.0, 0.05, false);
+    /**
+     * Blocks across below which a sea shut in by land is made land, so the rivers that ran into it go on to the
+     * open sea or end in a lake. Nothing keeps every such sea.
+     */
+    public static final Option INLAND_SEA_FILL = new Option("inland_sea_fill", "continents", 0, 32768, 512, true);
+    /** What a built-in preset that does not give {@link #INLAND_SEA_FILL} takes. */
+    private static final double INLAND_SEA_FILL_USUAL = 4096;
 
     /** Blocks from the sea to the highest peaks. Held below the top of the world when it is applied. */
     public static final Option MOUNTAIN_HEIGHT = new Option("mountain_height", "heights", 96, 512, 1, true);
@@ -100,7 +107,7 @@ public final class StrathfallOptions {
     public static final Option RARE_BIOMES = new Option("rare_biomes", "biomes", 0.0, 0.15, 0.01, false);
 
     public static final List<Option> OPTIONS = List.of(
-            ENDLESS, WORLD_SIZE, LAND_FRACTION, CONTINENT_SCALE, MOUNTAIN_SCALE, DETAIL_SCALE,
+            ENDLESS, WORLD_SIZE, LAND_FRACTION, CONTINENT_SCALE, MOUNTAIN_SCALE, DETAIL_SCALE, INLAND_SEA_FILL,
             MOUNTAIN_HEIGHT, MOUNTAIN_STEEPNESS, BASE_HEIGHT, PLATEAU_HEIGHT, HILL_HEIGHT, HILL_SHARE, PLAIN_HILLS, PLAIN_HILL_SHARE, DESERT_FLATS, EROSION, VOLCANO_HEIGHT, OCEAN_DEPTH,
             BEACH_FREQUENCY, BEACH_WIDTH,
             RIVER_DENSITY, RIVER_WIDTH, TIDAL_REACH,
@@ -125,6 +132,7 @@ public final class StrathfallOptions {
         double[] values = new double[OPTIONS.size()];
         for (int i = 0; i < values.length; i++) {
             Double value = given.get(OPTIONS.get(i).key);
+            if (value == null && OPTIONS.get(i) == INLAND_SEA_FILL) value = INLAND_SEA_FILL_USUAL;
             if (value == null) {
                 throw new IllegalStateException("The built-in preset '" + id + "' does not give " + OPTIONS.get(i).key);
             }
@@ -211,6 +219,7 @@ public final class StrathfallOptions {
         settings.mountainScale = get(MOUNTAIN_SCALE);
         settings.steepness = get(MOUNTAIN_STEEPNESS);
         settings.detailScale = get(DETAIL_SCALE);
+        settings.inlandSeaFill = get(INLAND_SEA_FILL);
 
         settings.seaLevel = levels.seaLevel;
         settings.bottom = levels.minY;

@@ -299,7 +299,8 @@ public final class Regions {
                     final double x = (i0 + i + 0.5) * cell;
                     final double z = (j0 + j + 0.5) * cell;
                     if (ocean[index] || Math.hypot(x - island.x(), z - island.z()) >= span
-                            || tiles.erosion.tectonics.landness(x, z) >= tiles.erosion.seaThreshold) continue;
+                            || tiles.erosion.tectonics.landness(x, z) >= tiles.erosion.seaThreshold
+                            || tiles.erosion.inland(x, z)) continue;
 
                     if (isle[index] == 0 || tiles.erosion.onCone(island, x, z) < 1.0) {
                         isle[index] = (byte) number;

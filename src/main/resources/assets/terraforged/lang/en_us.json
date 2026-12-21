@@ -54,6 +54,7 @@
   "terraforged.option.continent_scale": "Continent Scale",
   "terraforged.option.mountain_scale": "Mountain Range Scale",
   "terraforged.option.detail_scale": "Detail Scale",
+  "terraforged.option.inland_sea_fill": "Fill Inland Seas Under",
   "terraforged.option.mountain_height": "Mountain Height",
   "terraforged.option.mountain_steepness": "Mountain Steepness",
   "terraforged.option.base_height": "Lowland Height",

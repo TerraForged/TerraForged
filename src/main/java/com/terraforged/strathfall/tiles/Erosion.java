@@ -92,6 +92,7 @@ public final class Erosion {
     public final Tectonics tectonics;
     public final Geology geology;
     public final float seaThreshold;
+    private final InlandSeas inland;
 
     public Erosion(final int seed, final Settings settings) {
         this.seed = seed;
@@ -99,6 +100,12 @@ public final class Erosion {
         this.tectonics = new Tectonics(seed, settings, true);
         this.geology = new Geology(seed, settings, tectonics);
         this.seaThreshold = threshold();
+        this.inland = new InlandSeas(tectonics, seaThreshold, cell(Tiles.TOP), settings.inlandSeaFill);
+    }
+
+    /** True where the land field leaves sea but the water would be an enclosed basin small enough to fill. */
+    public boolean inland(final double x, final double z) {
+        return inland.filled(x, z);
     }
 
     /** Cell width of a level in blocks. */
@@ -176,6 +183,9 @@ public final class Erosion {
                 if (sea && !border && raised(x, z, landness)) {
                     sea = false;
                     isle[j * nx + i] = true;
+                }
+                if (sea && !border && inland.filled(x, z)) {
+                    sea = false;
                 }
 
                 grid.ocean[j * nx + i] = border || sea;
@@ -374,7 +384,8 @@ public final class Erosion {
         for (int attempt = 0; attempt < 8 && made.isEmpty(); attempt++) {
             double x = (cx + Noise.hash01(salt, attempt, 0)) * ARC_CELL;
             double z = (cz + Noise.hash01(salt, attempt, 1)) * ARC_CELL;
-            if (tectonics.landness(x, z) > seaThreshold - 0.1 || Climate.seaLevelTemperature(climate, z) < 4.0) continue;
+            if (tectonics.landness(x, z) > seaThreshold - 0.1 || Climate.seaLevelTemperature(climate, z) < 4.0
+                    || inland.filled(x, z)) continue;
 
             double heading = Noise.hash01(salt, attempt, 2) * Math.PI * 2.0;
             final double turn = (Noise.hash01(salt, attempt, 3) - 0.5) * 0.9;
@@ -383,7 +394,7 @@ public final class Erosion {
                 final double size = 1.0 - 0.14 * cone + 0.25 * (Noise.hash01(salt + 1, attempt, cone) - 0.5);
                 final double radius = Noise.clamp(430.0 * size, 180.0, 520.0);
                 final double rise = Math.min(radius * 0.5, tallest * (0.45 + 0.55 * size));
-                if (tectonics.landness(x, z) < seaThreshold - 0.04 && rise >= MIN_CONE) {
+                if (tectonics.landness(x, z) < seaThreshold - 0.04 && !inland.filled(x, z) && rise >= MIN_CONE) {
                     made.add(new MacroMap.Volcano(x, z, radius, rise, true, cone < 2, Noise.hash(salt + 2, attempt, cone),
                             rise, radius * SUMMIT_SHARE));
                 }
@@ -450,7 +461,8 @@ public final class Erosion {
             IntStream.range(0, n).parallel().forEach(j -> {
                 for (int i = 0; i < n; i++) {
                     final double landness = tectonics.landness(grid.x(i), grid.z(j));
-                    grid.ocean[j * n + i] = landness < seaThreshold && !raised(grid.x(i), grid.z(j), landness);
+                    grid.ocean[j * n + i] = landness < seaThreshold && !raised(grid.x(i), grid.z(j), landness)
+                            && !inland.filled(grid.x(i), grid.z(j));
                 }
             });
             coastDistance(grid);
@@ -838,7 +850,8 @@ public final class Erosion {
             landness = tectonics.landness(x, z);
         }
 
-        return landness < seaThreshold && !raised(x, z, landness) ? -1f : ringHeight(floor, gi, gj);
+        return landness < seaThreshold && !raised(x, z, landness) && !inland.filled(x, z) ? -1f
+                : ringHeight(floor, gi, gj);
     }
 
     /**
