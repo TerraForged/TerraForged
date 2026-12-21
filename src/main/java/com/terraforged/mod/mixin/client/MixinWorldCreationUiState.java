@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(WorldCreationUiState.class)
 public abstract class MixinWorldCreationUiState {
-    @Inject(method = "getPresetEditor", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "getPresetEditor()Lnet/minecraft/client/gui/screens/worldselection/PresetEditor;", at = @At("RETURN"), cancellable = true)
     private void onGetPresetEditor(CallbackInfoReturnable<PresetEditor> cir) {
         if (cir.getReturnValue() != null) return;
 

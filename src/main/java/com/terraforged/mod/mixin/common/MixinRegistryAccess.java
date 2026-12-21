@@ -67,7 +67,7 @@ public class MixinRegistryAccess implements RegistryContext {
         var access = provider instanceof RegistryAccess registries ? registries : RegistryAccessUtil.fromLookups(provider.listRegistries());
         ((RegistryContext) cir.getReturnValue()).terraforged$setRegistries(access);
     }
-    @Inject(method = "withParent", at = @At("RETURN"))
+    @Inject(method = "withParent(Lcom/mojang/serialization/DynamicOps;)Lnet/minecraft/resources/RegistryOps;", at = @At("RETURN"))
     private <T> void copyContext(DynamicOps<T> parent, CallbackInfoReturnable<RegistryOps<T>> cir) {
         ((RegistryContext) cir.getReturnValue()).terraforged$setRegistries(terraforged$getRegistries());
     }
