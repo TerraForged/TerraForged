@@ -31,7 +31,7 @@ public final class Regions {
     /** Coarse tiles and seams kept at the least. A window may read more; see {@link #tilesAcross}. */
     private static final int TILES = 6;
     private static final int SEAMS = 24;
-    /** Coarse tiles simulated side by side when a window wants several: half the cores, and no more than eight. */
+    /** Coarse tiles or patches simulated side by side when a window wants several: half the cores, and no more than eight. */
     private static final int BUILDERS = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() / 2));
 
     public final int seed;
