@@ -556,6 +556,7 @@ public final class TileRender {
         settings.maxHeight = settings.seaLevel + Integer.getInteger("mountainHeight", 275);
         settings.mountainScale = Double.parseDouble(System.getProperty("mountainScale", "1.0"));
         settings.steepness = Double.parseDouble(System.getProperty("steepness", "0.6"));
+        settings.inlandSeaFill = Double.parseDouble(System.getProperty("inlandSeaFill", "4096"));
         settings.bottom = -64;
         // As the game sets them: its own structures and caves stand in for the simulation's.
         settings.minorStructureSpacing = 0;
