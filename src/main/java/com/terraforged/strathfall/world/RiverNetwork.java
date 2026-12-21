@@ -183,6 +183,11 @@ public final class RiverNetwork {
     public static final double SWAMP_LOBES = 0.3;
     /** A swamp whose water would cover fewer cells than this has no room for its trees, and is not dug. */
     private static final int MIN_SWAMP_CELLS = 25;
+    /**
+     * At least this share of a lake's flooded cells have flooded cells on four or more of their eight sides. A
+     * narrow valley flooded to the rim is one cell across, and its water is the river's own course grown wider.
+     */
+    private static final double BROAD_SHARE = 0.5;
     /** A lake's water reaches no further out than where {@link Sample#lakeWeight} falls to this. */
     public static final double LAKE_SHORE = 0.5;
     private static final int LAKE_FIELDS = 7;
@@ -938,6 +943,27 @@ public final class RiverNetwork {
 
         // On level ground even the least rim can take in far more than was wanted.
         sound &= flooded >= (tarn ? 2 : 12) && flooded <= 3 * wanted + 4;
+
+        if (sound && !tarn && !swamp) {
+            int broad = 0;
+            for (int k = 0; k < cells; k++) {
+                final int cell = found[k];
+                if (map.height[cell] - level >= rim) continue;
+
+                int wet = 0;
+                for (int n = 0; n < 8; n++) {
+                    final int ni = cell % size + NEAR_X[n];
+                    final int nj = cell / size + NEAR_Z[n];
+                    if (ni < 0 || nj < 0 || ni >= size || nj >= size) continue;
+
+                    final int near = nj * size + ni;
+                    wet += lake[near] == number && map.height[near] - level < rim ? 1 : 0;
+                }
+                broad += wet >= 4 ? 1 : 0;
+            }
+
+            sound = broad >= BROAD_SHARE * flooded;
+        }
 
         // 3. Ground too high to be shore is given back.
         for (int k = 0; k < cells; k++) {
