@@ -1,5 +1,6 @@
 package com.terraforged.strathfall.tiles;
 
+import com.terraforged.strathfall.world.Noise;
 import com.terraforged.strathfall.world.Tectonics;
 
 import java.util.Map;
@@ -67,7 +68,7 @@ final class InlandSeas {
     private byte state(final long k, final long l) {
         final int bk = (int) Math.floorDiv(k, BLOCK);
         final int bl = (int) Math.floorDiv(l, BLOCK);
-        final long key = ((long) bk << 32) | (bl & 0xffffffffL);
+        final long key = Noise.key(bk, bl);
         byte[] block = blocks.get(key);
         if (block == null) {
             if (blocks.size() > CACHED) blocks.clear();

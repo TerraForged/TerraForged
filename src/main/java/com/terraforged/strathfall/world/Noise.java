@@ -25,6 +25,16 @@ public final class Noise {
 
     private Noise() {}
 
+    /**
+     * A map key for a cell of a lattice, unique to the cell. Packing the two coordinates into the halves of a long
+     * is not enough: a long's hash folds its halves together, so every cell (x, x) would share one bucket, and a
+     * concurrent map turns such buckets into trees that are slow to search. Multiplying by an odd number is
+     * undone by its inverse, so no two cells share a key.
+     */
+    public static long key(final int x, final int z) {
+        return (((long) x << 32) | (z & 0xffffffffL)) * 0x9e3779b97f4a7c15L;
+    }
+
     public static int hash(final int seed, final int x, final int y) {
         return mix(seed ^ (x * HASH_X) ^ (y * HASH_Y));
     }

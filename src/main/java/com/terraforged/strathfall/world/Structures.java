@@ -1033,7 +1033,7 @@ public final class Structures {
     }
 
     private Site site(final Grid grid, final int cellX, final int cellZ) {
-        final Site site = grid.cells.computeIfAbsent(((long) cellX << 32) | (cellZ & 0xffffffffL),
+        final Site site = grid.cells.computeIfAbsent(Noise.key(cellX, cellZ),
                 key -> find(grid, cellX, cellZ));
         return site == NONE ? null : site;
     }

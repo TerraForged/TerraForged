@@ -1,6 +1,7 @@
 package com.terraforged.strathfall.atlas;
 
 import com.terraforged.strathfall.world.ChunkPlan;
+import com.terraforged.strathfall.world.Noise;
 import com.terraforged.strathfall.world.Planner;
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,7 +24,7 @@ public final class PlanCache {
 
     /** The plan of the 32 by 32 columns whose lowest corner is at ({@code planX * 32}, {@code planZ * 32}). */
     public ChunkPlan get(final int planX, final int planZ) {
-        final Long key = ((long) planX << 32) | (planZ & 0xffffffffL);
+        final Long key = Noise.key(planX, planZ);
         final ConcurrentHashMap<Long, Entry> map = current;
         Entry entry = map.get(key);
 
