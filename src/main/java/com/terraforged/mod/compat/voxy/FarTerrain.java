@@ -1,7 +1,6 @@
 package com.terraforged.mod.compat.voxy;
 
 import com.terraforged.mod.TerraForged;
-import com.terraforged.mod.compat.FarBackend;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
@@ -52,14 +51,9 @@ public final class FarTerrain {
 
     private FarTerrain() {}
 
-    /** Whether there is anything to do this tick: Voxy is there and is the one chosen, and it is this tick's turn. */
+    /** Whether there is anything to do this tick: Voxy is there, and it is this tick's turn. */
     public static boolean due() {
-        if (!VoxyBridge.present()) return false;
-        if (FarBackend.active() != FarBackend.VOXY) {
-            if (session != null) stop();
-            return false;
-        }
-        return ticks++ % TICKS == 0;
+        return VoxyBridge.present() && ticks++ % TICKS == 0;
     }
 
     /** Stops the work, when the player is in no world it can be done for. */
