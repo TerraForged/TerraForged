@@ -46,6 +46,8 @@ public class StrathfallNoise implements INoiseGenerator {
     /** Gullies leave the ground alone this near water, and come to their full depth over the fade beyond. */
     private static final float GULLY_CLEAR = 2F;
     private static final float GULLY_FADE = 6F;
+    /** The most a gully cuts of what stands more than a block above the sea. */
+    private static final float GULLY_LOWLAND = 0.6F;
     /** The spacing of gullies and the blocks they cut on a steep slope, for the broad set and the fine one. */
     private static final float[] GULLY_SPACING = {46F};
     private static final float[] GULLY_DEPTH = {3F};
@@ -310,8 +312,8 @@ public class StrathfallNoise implements INoiseGenerator {
                     steep = steep * steep * (3F - 2F * steep);
                     if (steep > 0F) {
                         share = share * share * (3F - 2F * share);
-                        cut = gully(seed, startX + dx, startZ + dz, slopeX / slope, slopeZ / slope)
-                                * steep * share * gullies;
+                        cut = aboveSea(height[tile], gully(seed, startX + dx, startZ + dz, slopeX / slope, slopeZ / slope)
+                                * steep * share * gullies);
                     }
                 }
 
@@ -374,9 +376,18 @@ public class StrathfallNoise implements INoiseGenerator {
                 if (steep <= 0F) continue;
 
                 share = share * share * (3F - 2F * share);
-                cut[at] = gully(seed, originX + x, originZ + z, slopeX / slope, slopeZ / slope) * steep * share * gullies;
+                cut[at] = aboveSea(height[at], gully(seed, originX + x, originZ + z, slopeX / slope, slopeZ / slope)
+                        * steep * share * gullies);
             }
         }
+    }
+
+    /**
+     * A gully's cut into ground of the given height, held back near sea level: a cut below it would fill with water
+     * and leave a pool between a beach and the slope behind.
+     */
+    private float aboveSea(float height, float cut) {
+        return Math.min(cut, GULLY_LOWLAND * Math.max(0F, height - levels.seaLevel - 1F));
     }
 
     /**
