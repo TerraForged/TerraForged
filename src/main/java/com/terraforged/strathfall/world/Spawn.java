@@ -90,7 +90,8 @@ public record Spawn(int x, int z, Step step, double volcanoDistance, double fiel
     /** Finds where players start in a world; deterministic for its seed and settings. */
     static Spawn find(final int seed, final Settings settings, final MacroMap map, final Terrain terrain) {
         // 1. Every node of gentle, low land a little way inland, with its score and how far it lies from volcanoes
-        // and from volcanic ground.
+        // and from volcanic ground. Nearness counts from the map's middle: a window of an endless world lies far
+        // from the world's origin, and counting from there would pull spawn to the window's edge.
         final double reach = settings.worldSize * 0.3;
         final float[] fields = fieldDistances(map);
         final int[] nodes = new int[map.height.length];
@@ -106,6 +107,7 @@ public record Spawn(int x, int z, Step step, double volcanoDistance, double fiel
 
             final double x = map.positionX(index % map.size);
             final double z = map.positionZ(index / map.size);
+            if (!within(settings, x, z)) continue;
             final double volcano = volcanoDistance(map, x, z);
             final double temperature = Climate.temperature(settings, seed, x, z, height);
             final double warmth = Climate.seaLevelTemperature(settings, z) + Climate.regional(settings, seed, x, z);
@@ -115,7 +117,7 @@ public record Spawn(int x, int z, Step step, double volcanoDistance, double fiel
                     && map.moisture[index] <= WETTEST;
             scores[count] = -Math.abs(temperature - 13.0) / 6.0
                     - Math.abs(map.moisture[index] - 0.65) / 0.3
-                    - Math.sqrt(x * x + z * z) / reach
+                    - Math.hypot(x - settings.originX, z - settings.originZ) / reach
                     - map.slope[index] * 8.0
                     + 0.5 * Math.min(1.0, volcano / FAR_VOLCANO);
             count++;
@@ -161,7 +163,7 @@ public record Spawn(int x, int z, Step step, double volcanoDistance, double fiel
         if (far >= 0) return farthestSpawn(farthest[far], nodes, volcanoes, fields, map, terrain, column);
 
         // 4. Failing any, the gentlest land that is temperate, passing on the ground where any does.
-        final int[] gentlest = gentlest(map);
+        final int[] gentlest = gentlest(settings, map);
         final int gentle = temperate(gentlest, map, terrain, column);
         if (gentle >= 0) return gentlestSpawn(gentlest[gentle], fields, map, terrain, column);
 
@@ -230,11 +232,11 @@ public record Spawn(int x, int z, Step step, double volcanoDistance, double fiel
     }
 
     /** Every node of land, the gentlest first, the lower node first on a tie. */
-    private static int[] gentlest(final MacroMap map) {
+    private static int[] gentlest(final Settings settings, final MacroMap map) {
         final long[] keyed = new long[map.height.length];
         int size = 0;
         for (int index = 0; index < map.height.length; index++) {
-            if (map.height[index] > 2f) {
+            if (map.height[index] > 2f && within(settings, map.positionX(index % map.size), map.positionZ(index / map.size))) {
                 keyed[size++] = (long) Float.floatToIntBits(Math.max(0f, map.slope[index])) << 32 | index;
             }
         }
@@ -246,6 +248,12 @@ public record Spawn(int x, int z, Step step, double volcanoDistance, double fiel
         }
 
         return order;
+    }
+
+    /** Whether spawn may lie at (x, z): see {@link Settings#spawnReach}. */
+    private static boolean within(final Settings settings, final double x, final double z) {
+        return settings.spawnReach <= 0.0 || Math.abs(x - settings.originX) < settings.spawnReach
+                && Math.abs(z - settings.originZ) < settings.spawnReach;
     }
 
     private static Spawn spawn(final int x, final int z, final Step step, final double volcano, final double field,
