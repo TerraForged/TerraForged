@@ -45,6 +45,11 @@ public final class Erosion {
     private static final double RIDGE_CONTRAST = 0.34;
     /** Enclosed water smaller than this, in blocks squared, is made land. */
     private static final double POND_AREA = 107_000.0;
+    /**
+     * Enclosed water narrower than this, in blocks, is land on the finest level too, where the land field leaves
+     * scraps of sea a cell or two across beside the coast that would end a river short of it.
+     */
+    private static final double POND_SPAN = 320.0;
     /** Nodes in from a window's edge that are pinned to the level above. Two of them make one cell of that level. */
     public static final int RING = 2;
     public static final int OUTLET = -1;
@@ -83,6 +88,7 @@ public final class Erosion {
     public final Geology geology;
     public final float seaThreshold;
     private final InlandSeas inland;
+    private final InlandSeas ponds;
 
     public Erosion(final int seed, final Settings settings) {
         this.seed = seed;
@@ -91,11 +97,21 @@ public final class Erosion {
         this.geology = new Geology(seed, settings, tectonics);
         this.seaThreshold = threshold();
         this.inland = new InlandSeas(tectonics, seaThreshold, cell(Tiles.TOP), settings.inlandSeaFill);
+        // Islands and filled seas wall water in as the mainland does.
+        this.ponds = new InlandSeas((x, z) -> {
+            final double landness = tectonics.landness(x, z);
+            return landness < seaThreshold && !raised(x, z, landness) && !inland.filled(x, z);
+        }, cell(0), POND_SPAN);
     }
 
     /** True where the land field leaves sea but the water would be an enclosed basin small enough to fill. */
     public boolean inland(final double x, final double z) {
-        return inland.filled(x, z);
+        return filled(x, z, 0);
+    }
+
+    /** As {@link #inland}, for a node of a level: on the coarser levels a scrap is too small to be seen. */
+    private boolean filled(final double x, final double z, final int level) {
+        return inland.filled(x, z) || (level <= 1 && ponds.filled(x, z));
     }
 
     /** Cell width of a level in blocks. */
@@ -174,7 +190,7 @@ public final class Erosion {
                     sea = false;
                     isle[j * nx + i] = true;
                 }
-                if (sea && !border && inland.filled(x, z)) {
+                if (sea && !border && filled(x, z, level)) {
                     sea = false;
                 }
 
@@ -840,7 +856,7 @@ public final class Erosion {
             landness = tectonics.landness(x, z);
         }
 
-        return landness < seaThreshold && !raised(x, z, landness) && !inland.filled(x, z) ? -1f
+        return landness < seaThreshold && !raised(x, z, landness) && !filled(x, z, 0) ? -1f
                 : ringHeight(floor, gi, gj);
     }
 
@@ -1120,6 +1136,14 @@ public final class Erosion {
      * be cut away, so the channel goes round high ground where it can. False if there is no such ground.
      */
     private static boolean channel(final Grid grid, final int source) {
+        return channel(grid, source, false) || channel(grid, source, true);
+    }
+
+    /**
+     * {@code slack}: the way out may lie lower than the source by less than the cut gradient asks over the way to
+     * it, as across the level floor of a filled basin. The channel is then graded evenly from the source down to it.
+     */
+    private static boolean channel(final Grid grid, final int source, final boolean slack) {
         final int nx = grid.nx;
         final int count = nx * grid.nz;
         final double[] cost = new double[count];
@@ -1132,6 +1156,9 @@ public final class Erosion {
         cost[source] = 0.0;
         open.add(new double[] {0.0, source});
         int end = -1;
+        // Under slack: the height the channel comes down to at its end, and its length to there.
+        double bottom = Double.NaN;
+        double length = 0.0;
 
         while (!open.isEmpty() && end < 0) {
             final double[] entry = open.poll();
@@ -1149,22 +1176,28 @@ public final class Erosion {
                 final double along = run[index] + grid.dx * ((k & 1) == 0 ? 1.0 : DIAGONAL);
                 final double target = grid.h[source] - CUT_GRADIENT * along;
                 final double height = grid.ocean[neighbour] ? 0.0 : grid.h[neighbour];
+                final double low = slack ? grid.h[source] - 1e-3 : target;
                 final boolean fixed = grid.ocean[neighbour] || grid.pin[neighbour];
                 if (fixed) {
                     // Only the sea and nodes water leaves by will do, and only if they are low enough.
                     final boolean way = grid.ocean[neighbour] || (grid.exit != null && grid.exit[neighbour]);
-                    if (way && height <= target && index != source) {
+                    if (way && height <= low && index != source) {
                         end = index;
+                        bottom = height;
+                        length = along;
                         break;
                     }
                     continue;
                 }
 
-                if (target <= 0.0) continue;
+                if (!slack && target <= 0.0) continue;
 
-                if (height <= target) {
+                if (height <= low) {
                     back[neighbour] = index;
+                    run[neighbour] = along;
                     end = neighbour;
+                    bottom = height;
+                    length = along;
                     break;
                 }
 
@@ -1181,7 +1214,8 @@ public final class Erosion {
         if (end < 0) return false;
 
         for (int node = end; node != source && node >= 0; node = back[node]) {
-            final double target = grid.h[source] - CUT_GRADIENT * run[node];
+            final double target = slack ? grid.h[source] - (grid.h[source] - bottom) * run[node] / length
+                    : grid.h[source] - CUT_GRADIENT * run[node];
             if (run[node] > 0.0 && grid.h[node] > target) {
                 grid.h[node] = (float) target;
             }
