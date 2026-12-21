@@ -91,6 +91,10 @@ public final class Settings {
      * returns to its own profile. Zero leaves every river falling all the way to the shore.
      */
     public double tidalReach = 0.0;
+    /** About this share of the coast has a beach built out into the sea at the foot of the land; 0 builds none. */
+    public double beachFrequency = 0.55;
+    /** How wide those beaches are, as a share of the usual. */
+    public double beachWidth = 1.0;
 
     /** Sea-level temperature (deg C) at the northern (-Z) and southern (+Z) world edges. */
     public double temperatureNorth = -9.0;
@@ -157,6 +161,8 @@ public final class Settings {
         copy.riverDensity = riverDensity;
         copy.riverWidth = riverWidth;
         copy.tidalReach = tidalReach;
+        copy.beachFrequency = beachFrequency;
+        copy.beachWidth = beachWidth;
         copy.temperatureNorth = temperatureNorth;
         copy.temperatureSouth = temperatureSouth;
         copy.rainfall = rainfall;
