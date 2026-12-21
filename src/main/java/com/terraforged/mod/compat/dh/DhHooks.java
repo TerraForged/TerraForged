@@ -6,12 +6,15 @@ import com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiLevelLoadEvent;
 import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiEventParam;
 import com.terraforged.mod.TerraForged;
-import com.terraforged.mod.compat.FarBackend;
 import com.terraforged.mod.compat.voxy.FarGround;
+import com.terraforged.mod.compat.voxy.VoxyBridge;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 
-/** Binds a generator of TerraForged's far ground to each overworld that Distant Horizons loads on the server. */
+/**
+ * Binds a generator of TerraForged's far ground to each overworld that Distant Horizons loads on the server, but
+ * for a player's own world where Voxy is installed as well.
+ */
 final class DhHooks {
     private DhHooks() {}
 
@@ -27,8 +30,8 @@ final class DhHooks {
     private static void load(IDhApiLevelWrapper wrapper) {
         if (wrapper.getLevelType() != EDhApiLevelType.SERVER_LEVEL) return;
         if (!(wrapper.getWrappedMcObject() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
-        // The player's choice is known only where the player is; a server of its own has no Voxy to hand it to.
-        if (!level.getServer().isDedicatedServer() && FarBackend.active() != FarBackend.DISTANT_HORIZONS) return;
+        // Where Voxy is installed too, it is the one handed far ground. A server of its own has no Voxy to hand it to.
+        if (!level.getServer().isDedicatedServer() && VoxyBridge.present()) return;
 
         var ground = FarGround.of(level);
         if (ground == null) return;
