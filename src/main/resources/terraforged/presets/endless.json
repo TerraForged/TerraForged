@@ -7,7 +7,6 @@
     "continent_scale": 0.5,
     "mountain_scale": 1.0,
     "detail_scale": 1.0,
-    "inland_sea_fill": 4096,
     "mountain_height": 400,
     "mountain_steepness": 0.6,
     "base_height": 35,

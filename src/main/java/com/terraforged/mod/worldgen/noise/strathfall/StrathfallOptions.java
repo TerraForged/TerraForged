@@ -53,6 +53,8 @@ public final class StrathfallOptions {
      * open sea or end in a lake. Nothing keeps every such sea.
      */
     public static final Option INLAND_SEA_FILL = new Option("inland_sea_fill", "continents", 0, 32768, 512, true);
+    /** What a built-in preset that does not give {@link #INLAND_SEA_FILL} takes. */
+    private static final double INLAND_SEA_FILL_USUAL = 4096;
 
     /** Blocks from the sea to the highest peaks. Held below the top of the world when it is applied. */
     public static final Option MOUNTAIN_HEIGHT = new Option("mountain_height", "heights", 96, 512, 1, true);
@@ -130,6 +132,7 @@ public final class StrathfallOptions {
         double[] values = new double[OPTIONS.size()];
         for (int i = 0; i < values.length; i++) {
             Double value = given.get(OPTIONS.get(i).key);
+            if (value == null && OPTIONS.get(i) == INLAND_SEA_FILL) value = INLAND_SEA_FILL_USUAL;
             if (value == null) {
                 throw new IllegalStateException("The built-in preset '" + id + "' does not give " + OPTIONS.get(i).key);
             }
