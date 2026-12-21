@@ -35,6 +35,16 @@ public final class Noise {
         return (((long) x << 32) | (z & 0xffffffffL)) * 0x9e3779b97f4a7c15L;
     }
 
+    /** The X of the cell a {@link #key} was made for. */
+    public static int keyX(final long key) {
+        return (int) ((key * 0xf1de83e19937733dL) >> 32);
+    }
+
+    /** The Z of the cell a {@link #key} was made for. */
+    public static int keyZ(final long key) {
+        return (int) (key * 0xf1de83e19937733dL);
+    }
+
     public static int hash(final int seed, final int x, final int y) {
         return mix(seed ^ (x * HASH_X) ^ (y * HASH_Y));
     }
