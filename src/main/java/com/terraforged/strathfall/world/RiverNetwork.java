@@ -1079,16 +1079,6 @@ public final class RiverNetwork {
         return lake[cell];
     }
 
-    /** True where any of the four map cells around a position, given in map cells, belongs to a lake. */
-    public boolean lakeNear(final double gx, final double gz) {
-        final int i = Noise.floor(gx);
-        final int j = Noise.floor(gz);
-        if (i < 0 || j < 0 || i >= size - 1 || j >= size - 1) return false;
-
-        return lake[j * size + i] != 0 || lake[j * size + i + 1] != 0 || lake[(j + 1) * size + i] != 0
-                || lake[(j + 1) * size + i + 1] != 0;
-    }
-
     /** Looks up the lake at a position given in map cells, as {@link MacroMap#gridCoord} returns them. */
     public void lake(final double gx, final double gz, final Sample out) {
         out.lakeWeight = 0.0;
