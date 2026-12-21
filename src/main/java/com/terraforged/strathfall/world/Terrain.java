@@ -1368,7 +1368,8 @@ public final class Terrain {
             final double gained = -coastAt(x - ex / length * look, z - ez / length * look) - far;
             open *= Noise.smoothstep(0.2 * BEACH_ROOM, 0.6 * BEACH_ROOM, gained);
             if (inland > 0.0) {
-                final double step = inland + BEACH_NARROWEST;
+                // To the shoreline and no further: under a steep shore the sea is soon much deeper than at its edge.
+                final double step = Math.min(inland, 4.0 * coast / length);
                 shoreDepth = -heightAt(x - ex / length * step, z - ez / length * step);
             }
         }
