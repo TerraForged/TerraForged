@@ -194,7 +194,7 @@ final class FarFlora {
     /** The flora of the biomes of one world, read as each is first met, and the trees grown in its chunks. */
     static final class Source {
         /** Chunks whose trees are kept, enough for the plans being made at any one time and those beside them. */
-        private static final int KEPT = 4096;
+        private static final int KEPT = 65536;
         private final Map<Long, ChunkTrees> grown = new ConcurrentHashMap<>();
 
         final ServerLevel level;
