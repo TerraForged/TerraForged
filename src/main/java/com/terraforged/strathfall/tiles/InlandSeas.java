@@ -7,8 +7,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
 
 /**
- * Which water of an endless world's land field is an enclosed basin too small to keep, so is land instead. The
- * field is read on a fixed lattice in world coordinates, and the lattice is worked out in blocks of {@link #BLOCK}
+ * Which water of an endless world is an enclosed basin too small to keep, so is land instead. The water is read
+ * on a fixed lattice in world coordinates, and the lattice is worked out in blocks of {@link #BLOCK}
  * cells, each with a margin as wide as the largest basin that is filled. A basin narrower than that, seen from any
  * of its cells, lies wholly inside the block and its margin; a wider one, or one that runs off the margin, is kept.
  * So every block that holds a cell of a basin decides it alike, and the answer depends on the place alone.
@@ -20,8 +20,12 @@ final class InlandSeas {
     private static final byte FILLED = 2;
     private static final int CACHED = 1024;
 
-    private final Tectonics tectonics;
-    private final float threshold;
+    /** Whether the water's own field leaves a place as sea. */
+    interface Sea {
+        boolean at(double x, double z);
+    }
+
+    private final Sea sea;
     private final double cell;
     private final double fill;
     private final int margin;
@@ -29,8 +33,11 @@ final class InlandSeas {
 
     /** {@code fill} is the span in blocks below which an enclosed basin becomes land; zero fills none. */
     InlandSeas(final Tectonics tectonics, final float threshold, final double cell, final double fill) {
-        this.tectonics = tectonics;
-        this.threshold = threshold;
+        this((x, z) -> tectonics.landness(x, z) < threshold, cell, fill);
+    }
+
+    InlandSeas(final Sea sea, final double cell, final double fill) {
+        this.sea = sea;
         this.cell = cell;
         this.fill = fill;
         this.margin = (int) Math.ceil(fill / cell);
@@ -75,14 +82,14 @@ final class InlandSeas {
     }
 
     private byte[] block(final int bk, final int bl) {
-        // 1. The land field over the block and its margin.
+        // 1. The water over the block and its margin.
         final int m = BLOCK + 2 * margin;
         final long k0 = (long) bk * BLOCK - margin;
         final long l0 = (long) bl * BLOCK - margin;
-        final boolean[] sea = new boolean[m * m];
+        final boolean[] water = new boolean[m * m];
         IntStream.range(0, m).parallel().forEach(j -> {
             for (int i = 0; i < m; i++) {
-                sea[j * m + i] = tectonics.landness((k0 + i + 0.5) * cell, (l0 + j + 0.5) * cell) < threshold;
+                water[j * m + i] = sea.at((k0 + i + 0.5) * cell, (l0 + j + 0.5) * cell);
             }
         });
 
@@ -91,7 +98,7 @@ final class InlandSeas {
         final byte[] state = new byte[m * m];
         final int[] queue = new int[m * m];
         for (int start = 0; start < state.length; start++) {
-            if (!sea[start] || state[start] != LAND) continue;
+            if (!water[start] || state[start] != LAND) continue;
 
             int head = 0;
             int tail = 0;
@@ -114,7 +121,7 @@ final class InlandSeas {
                     if (ni < 0 || nj < 0 || ni >= m || nj >= m) continue;
 
                     final int next = nj * m + ni;
-                    if (!sea[next] || state[next] != LAND) continue;
+                    if (!water[next] || state[next] != LAND) continue;
 
                     state[next] = FILLED;
                     queue[tail++] = next;
