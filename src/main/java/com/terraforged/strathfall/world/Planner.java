@@ -389,6 +389,7 @@ public final class Planner {
         final Volcano[] volcano = new Volcano[ChunkPlan.AREA];
         final Volcano[] isle = new Volcano[ChunkPlan.AREA];
         final boolean[] columnar = new boolean[ChunkPlan.AREA];
+        final boolean[] beach = new boolean[ChunkPlan.AREA];
         final Niche[] niche = new Niche[ChunkPlan.AREA];
         final float[] latticeFold = new float[LATTICE * LATTICE];
         final float[] latticeGentle = new float[LATTICE * LATTICE];
@@ -540,6 +541,7 @@ public final class Planner {
                 s.volcano[index] = column.volcano;
                 s.isle[index] = column.isle;
                 s.columnar[index] = column.columnar;
+                s.beach[index] = column.beach;
                 s.temperature[index] = (float) column.temperature;
                 s.waterside[index] = (float) waterside;
                 s.moisture[index] = (float) (column.moisture + RIVER_MOISTURE * waterside
@@ -902,6 +904,8 @@ public final class Planner {
             final double bare = 1.0 + 0.3 * grain + grip - 0.3 * s.glacial[index] + ROCK_CLING * cling;
             final boolean columnar = s.columnar[index];
             final boolean beach = nearCoast && !columnar && aboveSea <= 2 + (int) Math.round(patch * 2.0) && slope < 0.6;
+            // The sand of a built beach runs right up to the foot of a cliff, however steep that makes the ground.
+            final boolean built = s.beach[index] && !columnar && aboveSea <= 0;
             final boolean bank = s.waterside[index] > Math.exp(-(2.2 + dither) / 9.0);
             final boolean erupting = volcano != null && volcano.active();
             // Streaks running down the cone, read around a circle so they have no seam.
@@ -954,11 +958,11 @@ public final class Planner {
                 depth = 5;
                 coverChance = 0.004;
                 plantable = true;
-            } else if (slope > bare) {
+            } else if (slope > bare && !built) {
                 top = Soil.ROCK;
                 under = Soil.ROCK;
                 depth = 0;
-            } else if (beach) {
+            } else if (beach || built) {
                 top = s.lavaBorder[centre(index)] ? Soil.SAND_ASH : shoreSand(temperature, Soil.PEBBLES);
                 under = top;
                 depth = 4;

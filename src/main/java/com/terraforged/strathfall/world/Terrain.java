@@ -272,6 +272,8 @@ public final class Terrain {
         public Volcano isle;
         /** True where the ground is the top of a basalt column. */
         public boolean columnar;
+        /** The sand of a beach built out from the shore, level with the water. */
+        public boolean beach;
         /**
          * True where a volcano's lava is the rock of the ground: on a cone, on a shelf out to its rim, and in the
          * fields round a cone.
@@ -690,10 +692,12 @@ public final class Terrain {
                 ? shoreline(x, z, coast, standing, macro, strata, macroSlope, dry)
                 : standing;
         final double settled = Math.min(offshore > 1.0 ? seabed : Double.MAX_VALUE, shored);
-        // Some shores have a beach built out into the sea at the foot of the land, which itself stays as it is.
-        final double natural = coast < 0.0 && settings.beachFrequency > 0.0 && dry > 0.0
+        // Some shores have a beach built out into the sea at the foot of the land. Of the land itself only hollows
+        // lower than the sea are filled, which the beach would close off as pools.
+        out.beach = false;
+        final double natural = coast < BEACH_REACH && settings.beachFrequency > 0.0 && dry > 0.0
                 ? beach(x, z, coast, settled, macro, macroSlope,
-                        dry * (1.0 - Noise.smoothstep(0.0, 0.05, cell.bilinear(map.basalt))))
+                        dry * (1.0 - Noise.smoothstep(0.0, 0.05, cell.bilinear(map.basalt))), out)
                 : settled;
         // A lava shelf is columns wherever a river has not worn them down.
         out.columnar = false;
@@ -1324,19 +1328,24 @@ public final class Terrain {
     }
 
     /**
-     * The floor of a sea column near the coast with a beach built over it: a strip of sand level with the water at
-     * the foot of the land, then a foreshore that shelves down until it meets the floor. The floor is only ever
-     * raised. {@code room} is how far the column may be built on.
+     * The floor of a column near the coast with a beach built over it: a strip of sand level with the water at the
+     * foot of the land, then a foreshore that shelves down until it meets the floor. Behind the shoreline the sand
+     * fills ground lower than the sea. The floor is only ever raised. {@code room} is how far the column may be
+     * built on. Sets the column's {@code beach}.
      */
     private double beach(final double x, final double z, final double coast, final double floor, final double macro,
-                         final double macroSlope, final double room) {
-        // Ground already out of the water is the land's own.
-        if (room <= 0.0 || floor >= 0.0) return floor;
+                         final double macroSlope, final double room, final Column out) {
+        // Ground a block or more out of the water is the land's own.
+        if (room <= 0.0 || floor >= 1.0) return floor;
 
-        // 1. Blocks offshore. Within BEACH_NEAR of the shore the coast's distance runs BEACH_PACE to the block.
-        final double far = -coast;
+        // 1. Blocks offshore, or inland. Within BEACH_NEAR of the shore the coast's distance runs BEACH_PACE to the
+        // block.
+        final double far = Math.max(0.0, -coast);
         if (far > BEACH_REACH) return floor;
-        final double offshore = far <= BEACH_NEAR ? far / BEACH_PACE : BEACH_NEAR / BEACH_PACE + (far - BEACH_NEAR) * 1.2;
+        final double away = Math.abs(coast);
+        final double blocks = away <= BEACH_NEAR ? away / BEACH_PACE : BEACH_NEAR / BEACH_PACE + (away - BEACH_NEAR) * 1.2;
+        final double offshore = coast < 0.0 ? blocks : 0.0;
+        final double inland = coast < 0.0 ? 0.0 : blocks;
 
         // 2. Where there is a beach: stretches of coast picked by a broad noise, and none where the sea is deep at
         // the shore, as in a fjord, or too narrow to build out into.
@@ -1345,36 +1354,54 @@ public final class Terrain {
                 Noise.simplex(seed + 271, x / BEACH_STRETCH, z / BEACH_STRETCH)
                         + 0.25 * Noise.simplex(seed + 272, x / 90.0, z / 90.0));
         if (picked <= 0.0) return floor;
-        double open = (1.0 - Noise.smoothstep(BEACH_DEEP * 0.5, BEACH_DEEP, -macro)) * room * picked;
-        if (open <= 0.0) return floor;
 
         // Water too narrow to build out into, such as an estuary or a strait, is found by looking BEACH_ROOM blocks
-        // out to sea: open water lies further from land there, and the far shore of a channel nearer.
+        // out to sea: open water lies further from land there, and the far shore of a channel nearer. A column
+        // behind the shoreline is judged by the sea in front of it.
+        double open = room * picked;
+        double shoreDepth = -macro;
         final double ex = coastAt(x + 2.0, z) - coastAt(x - 2.0, z);
         final double ez = coastAt(x, z + 2.0) - coastAt(x, z - 2.0);
         final double length = Math.hypot(ex, ez);
         if (length > 1e-6) {
-            final double gained = -coastAt(x - ex / length * BEACH_ROOM, z - ez / length * BEACH_ROOM) - far;
+            final double look = BEACH_ROOM + inland;
+            final double gained = -coastAt(x - ex / length * look, z - ez / length * look) - far;
             open *= Noise.smoothstep(0.2 * BEACH_ROOM, 0.6 * BEACH_ROOM, gained);
-            if (open <= 0.0) return floor;
+            if (inland > 0.0) {
+                final double step = inland + BEACH_NARROWEST;
+                shoreDepth = -heightAt(x - ex / length * step, z - ez / length * step);
+            }
         }
+        open *= 1.0 - Noise.smoothstep(BEACH_DEEP * 0.5, BEACH_DEEP, shoreDepth);
+        if (open <= 0.0) return floor;
 
         // 3. The sand runs wider on gentle shores than under steep ones.
         final double share = 0.5 + 0.5 * Noise.simplex(seed + 273, x / 60.0, z / 60.0);
         final double width = settings.beachWidth * Noise.lerp(BEACH_NARROWEST, BEACH_WIDEST, share)
                 * (1.0 - 0.5 * Noise.smoothstep(0.1, 0.4, macroSlope));
-        final double out = offshore - width;
-        final double profile = out <= 0.0
-                ? 0.3 + 0.6 * Math.pow(Math.max(0.0, -out) / Math.max(1.0, width), 2.0)
-                : 0.3 - 0.35 * out - 0.02 * out * out;
-        if (profile <= floor) return floor;
+        final double past = offshore - width;
+        final double profile = past <= 0.0
+                ? 0.3 + 0.6 * Math.pow(Math.max(0.0, -past) / Math.max(1.0, width), 2.0)
+                : 0.3 - 0.35 * past - 0.02 * past * past;
 
-        return floor + open * (profile - floor);
+        // 4. Toward the end of a stretch the sand sinks away. Next to the land it is held up for as long as the sand
+        // in front of it is out of the water, however deep the hollow under it.
+        final double held = 1.0 - Noise.smoothstep(0.0, Math.max(1.0, width), offshore);
+        final double built = Noise.lerp(open, Math.max(open, Noise.smoothstep(0.2, 0.6, open)), held);
+        final double raised = floor >= 0.0 || profile <= floor ? floor : floor + built * (profile - floor);
+
+        out.beach = past <= 0.0 && built >= 0.5 && raised >= 0.0;
+        return raised;
     }
 
     /** The coast's distance at a point, read through the warp as every column reads it. */
     private double coastAt(final double x, final double z) {
         return map.bilinear(map.coast, map.gridX(warpX(x, z)), map.gridZ(warpZ(x, z)));
+    }
+
+    /** The map's height at a point, read as {@link #coastAt} reads the coast. */
+    private double heightAt(final double x, final double z) {
+        return map.bilinear(map.height, map.gridX(warpX(x, z)), map.gridZ(warpZ(x, z)));
     }
 
     /**
