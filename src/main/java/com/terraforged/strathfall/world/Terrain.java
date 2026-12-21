@@ -61,18 +61,21 @@ public final class Terrain {
     private static final double MARSH_DRIEST = 0.38;
     /**
      * How marshy a place is runs on one scale, {@link #marshLie}, in the units of the tract noise. At nothing and
-     * above, the ground stands at the marsh's level; it comes to that level over MARSH_EASE below nothing, and
-     * hills are worn down on the way to it over MARSH_APRON. Marsh soil comes in over MARSH_SOIL above nothing, so
-     * that wherever there is marsh to see the ground can hold a pool.
+     * above, the ground stands at the marsh's level; it comes to that level over MARSH_EASE below nothing. Marsh
+     * soil comes in over MARSH_SOIL above nothing, so that wherever there is marsh to see the ground can hold a
+     * pool.
      */
-    private static final double MARSH_APRON = 0.2;
     private static final double MARSH_EASE = 0.06;
     private static final double MARSH_SOIL = 0.04;
     /** The strongest the tract counts for, and what any one thing that rules marsh out takes off: more than all of it. */
     private static final double MARSH_STRONGEST = 0.45;
     private static final double MARSH_RULED_OUT = 0.8;
-    /** Toward a marsh hills lose this share of what they stand above its level. */
+    /**
+     * Beside a marsh hills lose this share of their height, and less the further from it, out to this many map
+     * cells. A hill comes down to a marsh over that whole width, and so never as a bank steep enough to bare rock.
+     */
     private static final double MARSH_WEAR = 0.85;
+    private static final int MARSH_APRON = 7;
     /**
      * Marsh lies round the foot of a hill and not through it: ground still standing this far above the marsh's
      * level is no longer all marsh, and by MARSH_HILL it is left as it was.
@@ -239,6 +242,8 @@ public final class Terrain {
     private final double lakeHold;
     /** Per map cell: zero beside ground that marsh keeps clear of, rising to one MARSH_ROOM cells away. */
     private final float[] marshRoom;
+    /** Per map cell: how far hills are worn down for a marsh, from one in it to zero MARSH_APRON cells away. */
+    private final float[] marshWear;
 
     /** Reusable result of {@link #sample}. One instance per thread. */
     public static final class Column {
@@ -397,6 +402,7 @@ public final class Terrain {
         this.lakeHold = Noise.clamp(RiverNetwork.LAKE_SHORE - step, 0.06, 0.25);
         this.lakeShore = Math.min(0.95, Math.max(RiverNetwork.LAKE_SHORE, lakeHold + step));
         this.marshRoom = marshRoom();
+        this.marshWear = marshWear();
         rivers.land(this::land);
 
         // The sea's forms are sited by the floor as the columns have it without them, which the land-only sample
@@ -430,7 +436,7 @@ public final class Terrain {
                 + 0.2 * Noise.fbm(seed + 243, x / 130.0, z / 130.0, 2, 0.5);
     }
 
-    /** Works out {@link #marshRoom}. Distances are round, so the clearing has none of the cells' corners. */
+    /** Works out {@link #marshRoom}. */
     private float[] marshRoom() {
         final int size = map.size;
         final boolean[] barred = new boolean[size * size];
@@ -442,29 +448,57 @@ public final class Terrain {
         }
 
         // A point takes its room from the four cells round it, so all four are at nothing where one is barred.
-        final double least = Math.sqrt(2.0);
-        final float[] room = new float[size * size];
-        Arrays.fill(room, 1f);
-        for (int index = 0; index < barred.length; index++) {
-            if (!barred[index]) continue;
+        return distance(barred, Math.sqrt(2.0), MARSH_ROOM);
+    }
+
+    /** Works out {@link #marshWear}, from {@link #marshRoom}. */
+    private float[] marshWear() {
+        final int size = map.size;
+        final boolean[] marshy = new boolean[size * size];
+        final Column scratch = new Column();
+        for (int index = 0; index < marshy.length; index++) {
+            final int i = index % size;
+            final int j = index / size;
+            marshy[index] = map.isLand(index) && marshRoom[index] > 0f
+                    && marshLie(map.positionX(i), map.positionZ(j), i, j, scratch) > -MARSH_EASE;
+        }
+
+        final float[] wear = distance(marshy, 1.0, MARSH_APRON);
+        for (int index = 0; index < wear.length; index++) {
+            wear[index] = (float) (1.0 - Noise.smoothstep(0.0, 1.0, wear[index]));
+        }
+
+        return wear;
+    }
+
+    /**
+     * How far each map cell lies from the nearest of those marked, in a straight line: zero up to {@code near}
+     * cells away, one from {@code far} on.
+     */
+    private float[] distance(final boolean[] marked, final double near, final int far) {
+        final int size = map.size;
+        final float[] distance = new float[size * size];
+        Arrays.fill(distance, 1f);
+        for (int index = 0; index < marked.length; index++) {
+            if (!marked[index]) continue;
 
             final int i = index % size;
             final int j = index / size;
-            room[index] = 0f;
-            final boolean inside = i > 0 && j > 0 && i < size - 1 && j < size - 1 && barred[index - 1]
-                    && barred[index + 1] && barred[index - size] && barred[index + size];
+            distance[index] = 0f;
+            final boolean inside = i > 0 && j > 0 && i < size - 1 && j < size - 1 && marked[index - 1]
+                    && marked[index + 1] && marked[index - size] && marked[index + size];
             if (inside) continue;
 
-            for (int nj = Math.max(0, j - MARSH_ROOM); nj <= Math.min(size - 1, j + MARSH_ROOM); nj++) {
-                for (int ni = Math.max(0, i - MARSH_ROOM); ni <= Math.min(size - 1, i + MARSH_ROOM); ni++) {
-                    final double distance = Math.sqrt((ni - i) * (ni - i) + (nj - j) * (nj - j));
-                    final float share = (float) Noise.clamp((distance - least) / (MARSH_ROOM - least), 0.0, 1.0);
-                    room[nj * size + ni] = Math.min(room[nj * size + ni], share);
+            for (int nj = Math.max(0, j - far); nj <= Math.min(size - 1, j + far); nj++) {
+                for (int ni = Math.max(0, i - far); ni <= Math.min(size - 1, i + far); ni++) {
+                    final double cells = Math.sqrt((ni - i) * (ni - i) + (nj - j) * (nj - j));
+                    final float share = (float) Noise.clamp((cells - near) / (far - near), 0.0, 1.0);
+                    distance[nj * size + ni] = Math.min(distance[nj * size + ni], share);
                 }
             }
         }
 
-        return room;
+        return distance;
     }
 
     /**
@@ -477,25 +511,28 @@ public final class Terrain {
     }
 
     /**
-     * How marshy a point is, on the scale of {@link #MARSH_APRON}, going by the map and the climate alone, which
+     * How marshy a point is, on the scale of {@link #MARSH_EASE}, going by the map and the climate alone, which
      * makes it as cheap to ask of a column's neighbours as of the column. Whatever is against marsh takes from the
      * strength of the tract, so a marsh's edge wanders with that noise instead of following the map's cells. It
      * also sets {@link Column#marshLevel}: the Y of the top block of the marsh's ground there, which follows the
      * land in steps of a block.
      */
     private double marshLie(final double x, final double z, final Column scratch) {
+        return marshLie(x, z, map.gridX(warpX(x, z)), map.gridZ(warpZ(x, z)), scratch);
+    }
+
+    /** As above, for a caller that already has the point's place on the map, in map cells. */
+    private double marshLie(final double x, final double z, final double gx, final double gz, final Column scratch) {
         final double tract = Math.min(MARSH_STRONGEST, marshTract(seed, x, z) - MARSH_TRACT);
-        if (tract <= -MARSH_APRON) return -MARSH_APRON;
+        if (tract <= -MARSH_EASE) return -MARSH_EASE;
 
         // 1. Ground that is against marsh: steep, by the sea, or near what marsh keeps clear of.
-        final double gx = map.gridX(warpX(x, z));
-        final double gz = map.gridZ(warpZ(x, z));
         double lie = tract - against(map.bilinear(marshRoom, gx, gz));
-        if (lie <= -MARSH_APRON) return -MARSH_APRON;
+        if (lie <= -MARSH_EASE) return -MARSH_EASE;
 
         lie -= against((MARSH_SLOPE - map.bilinear(map.slope, gx, gz)) / 0.04);
         lie -= against((map.bilinear(map.coast, gx, gz) - 20.0) / 60.0);
-        if (lie <= -MARSH_APRON) return -MARSH_APRON;
+        if (lie <= -MARSH_EASE) return -MARSH_EASE;
 
         final double height = map.bicubic(map.height, gx, gz);
         scratch.marshLevel = Noise.floor(settings.seaLevel + height);
@@ -508,7 +545,7 @@ public final class Terrain {
                 * (1.0 - Noise.smoothstep(MARSH_WARMEST - 3.0, MARSH_WARMEST, temperature))
                 * Noise.smoothstep(MARSH_DRIEST, MARSH_DRIEST + 0.14, map.bilinear(map.moisture, gx, gz));
 
-        return Math.max(-MARSH_APRON, lie - against(climate));
+        return Math.max(-MARSH_EASE, lie - against(climate));
     }
 
     /**
@@ -784,22 +821,20 @@ public final class Terrain {
                 : natural;
 
         // Marsh is level ground, with tussocks standing up from it. Like the benches it fades out toward
-        // rivers. Hills are worn down on the way to it, and what still stands above it is left to stand.
+        // rivers. Hills are worn down on the way to it, whatever the ground there, and what still stands above it
+        // is left to stand. Mesas, dunes and the like are not worn.
         // Most columns are ruled out by what is already known of them here, which is what marshLie() would find.
         final boolean barred = macroSlope >= MARSH_SLOPE || macro < 3.5 || volcanic > 0.0
                 || coast <= 20.0 || moisture <= MARSH_DRIEST
                 || zonal + Climate.reach(settings) < MARSH_COLDEST || zonal - Climate.reach(settings) > MARSH_WARMEST;
-        final double marshLie = barred ? -MARSH_APRON : marshLie(x, z, out);
+        final double marshLie = barred ? -MARSH_EASE : marshLie(x, z, gx, gz, out);
         final int marshLevel = out.marshLevel;
         final double marshFloor = marshLevel - settings.seaLevel + 0.5;
-        double shaped = formed;
+        final double wear = MARSH_WEAR * cell.bilinear(marshWear) * river.detail * (1.0 - sheer);
+        double shaped = formed - wear * Math.max(0.0, Math.min(formed, level) - macro);
         double marsh = 0.0;
         double ponding = 0.0;
-        if (marshLie > -MARSH_APRON) {
-            // The wear is measured from the map's own smooth height, as the marsh's level goes up in steps.
-            final double wear = MARSH_WEAR * Noise.smoothstep(-MARSH_APRON, 0.0, marshLie) * river.detail;
-            shaped -= wear * Math.max(0.0, formed - macro);
-
+        if (marshLie > -MARSH_EASE) {
             final double low = (1.0 - Noise.smoothstep(MARSH_KNOLL, MARSH_HILL, shaped - marshFloor)) * river.detail;
             final double tussock = 0.9 * Math.max(0.0, Noise.fbm(seed + 244, x / 9.0, z / 9.0, 2, 0.5) - 0.2);
             shaped = Noise.lerp(shaped, marshFloor + tussock, low * Noise.smoothstep(-MARSH_EASE, 0.0, marshLie));
