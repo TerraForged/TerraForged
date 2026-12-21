@@ -106,7 +106,7 @@ public class ChunkUtil {
         for (int z = 0, i = 0; z < 16; z++) {
             for (int x = 0; x < 16; x++, i++) {
                 int floor = terrainData.getHeight(x, z);
-                int surface = Math.max(seaLevel, floor);
+                int surface = Math.max(floor, TerrainLevels.getWaterLevel(x, z, seaLevel, terrainData));
                 var surfaceBlock = filler.getState(surface, floor);
                 oceanFloor.update(x, floor, z, solid);
                 worldSurface.update(x, surface, z, surfaceBlock);
