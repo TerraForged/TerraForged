@@ -15,6 +15,7 @@
     "common.MixinRegistryOps",
     "common.MixinRandomState",
     "common.MixinTreeFeature",
+    "common.MixinWorldDimensions",
     "common.RegistryLoaderAccessor"
   ],
   "injectors": {

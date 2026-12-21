@@ -21,7 +21,7 @@ public class MixinTreeFeature {
      * goes by and which nothing far off shows. Most of the time a tree takes to grow is spent working that out.
      * The shape given back is empty and of no size, so that the blocks round the tree are not gone over either.
      */
-    @Inject(method = "updateLeaves", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "updateLeaves(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/world/level/levelgen/structure/BoundingBox;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;)Lnet/minecraft/world/phys/shapes/DiscreteVoxelShape;", at = @At("HEAD"), cancellable = true)
     private static void terraforged$farLeaves(LevelAccessor level, BoundingBox box, Set<BlockPos> logs, Set<BlockPos> decorations,
                                               Set<BlockPos> roots, CallbackInfoReturnable<DiscreteVoxelShape> result) {
         if (level instanceof FarScratch) result.setReturnValue(new BitSetDiscreteVoxelShape(0, 0, 0));

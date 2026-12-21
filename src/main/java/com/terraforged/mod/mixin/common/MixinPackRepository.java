@@ -24,6 +24,7 @@
 
 package com.terraforged.mod.mixin.common;
 
+import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.worldgen.datapack.DataPackExporter;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.packs.PackLocationInfo;
@@ -44,14 +45,23 @@ import java.util.function.Consumer;
 
 @Mixin(BuiltInPackSource.class)
 public class MixinPackRepository {
-    @Inject(method = "loadPacks", at = @At("RETURN"))
+    @Inject(method = "loadPacks(Ljava/util/function/Consumer;)V", at = @At("RETURN"))
     private void addDefaultPack(Consumer<Pack> consumer, CallbackInfo ci) {
         if (!((Object) this instanceof ServerPacksSource)) return;
-        var path = DataPackExporter.getDefaultsPath();
-        var root = path.getLeft().resolve(path.getRight());
-        var location = new PackLocationInfo("terraforged:default", Component.literal("TerraForged"), PackSource.BUILT_IN, Optional.empty());
-        var selection = new PackSelectionConfig(true, Pack.Position.BOTTOM, false);
-        var pack = Pack.readMetaAndCreate(location, new PathPackResources.PathResourcesSupplier(root), PackType.SERVER_DATA, selection);
-        if (pack != null) consumer.accept(pack);
+        // Thrown here, it would stop every other built-in pack from being listed, the game's own among them.
+        try {
+            var path = DataPackExporter.getDefaultsPath();
+            var root = path.getLeft().resolve(path.getRight());
+            var location = new PackLocationInfo("terraforged:default", Component.literal("TerraForged"), PackSource.BUILT_IN, Optional.empty());
+            var selection = new PackSelectionConfig(true, Pack.Position.BOTTOM, false);
+            var pack = Pack.readMetaAndCreate(location, new PathPackResources.PathResourcesSupplier(root), PackType.SERVER_DATA, selection);
+            if (pack != null) {
+                consumer.accept(pack);
+            } else {
+                TerraForged.LOG.error("The TerraForged defaults pack could not be read from {}", root);
+            }
+        } catch (Exception e) {
+            TerraForged.LOG.error("Failed to add the TerraForged defaults pack", e);
+        }
     }
 }

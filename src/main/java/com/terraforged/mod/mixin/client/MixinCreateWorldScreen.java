@@ -74,9 +74,14 @@ public abstract class MixinCreateWorldScreen implements SettingsPackHost {
 
     @Inject(target = @Desc(value = "init"), at = @At("RETURN"))
     private void onInit(CallbackInfo ci) {
-        if (!terraforged$initialized) {
-            terraforged$initialized = true;
+        if (terraforged$initialized) return;
+        terraforged$initialized = true;
+
+        // Only picks the world type the screen opens on, so a failure leaves the screen as the game made it.
+        try {
             DatapackHook.selectPreset(this);
+        } catch (Exception e) {
+            TerraForged.LOG.error("Failed to select the TerraForged world type", e);
         }
     }
 
