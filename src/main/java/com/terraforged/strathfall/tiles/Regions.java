@@ -398,7 +398,7 @@ public final class Regions {
         }
         if (missing.size() < 2) return;
 
-        final List<Tiles.Coarse> made = side(missing, at -> tiles.coarse((int) at[0], (int) at[1]));
+        final List<Tiles.Coarse> made = Tiles.side(BUILDERS, missing, at -> tiles.coarse((int) at[0], (int) at[1]));
         for (int k = 0; k < missing.size(); k++) {
             coarse.put(key((int) missing.get(k)[0], (int) missing.get(k)[1]), made.get(k));
         }
@@ -419,7 +419,7 @@ public final class Regions {
     /**
      * Makes side by side the patches a window will read that are not in memory. The tiles and seams under them
      * are made first, one after another in the order the patches would ask for them; the patches then only read
-     * them, through a lock since the caches are not safe to share. Each patch is made alone from its place, as
+     * them. Each patch is made alone from its place, as
      * when made in turn.
      */
     private void patches(final int i0, final int j0, final int n) {
@@ -437,67 +437,47 @@ public final class Regions {
             tiles.gather(world, (int) at[0], (int) at[1]);
         }
 
+        // Everything the patches read is in memory now, so they read it from maps of their own that no one changes.
+        // Anything missing after all is made through the shared caches, under a lock.
+        final Map<Long, Tiles.Coarse> tilesHeld = new java.util.HashMap<>(coarse);
+        final Map<String, Tiles.Piece> seamsHeld = new java.util.HashMap<>(seams);
         final Object lock = new Object();
         final Tiles.World shared = new Tiles.World() {
             public Tiles.Coarse coarse(final int tx, final int tz) {
+                final Tiles.Coarse held = tilesHeld.get(key(tx, tz));
+                if (held != null) return held;
                 synchronized (lock) {
                     return world.coarse(tx, tz);
                 }
             }
 
             public Tiles.Piece west(final int tx, final int tz) {
+                final Tiles.Piece held = seamsHeld.get("w" + tx + "," + tz);
+                if (held != null) return held;
                 synchronized (lock) {
                     return world.west(tx, tz);
                 }
             }
 
             public Tiles.Piece north(final int tx, final int tz) {
+                final Tiles.Piece held = seamsHeld.get("n" + tx + "," + tz);
+                if (held != null) return held;
                 synchronized (lock) {
                     return world.north(tx, tz);
                 }
             }
 
             public Tiles.Piece corner(final int bx, final int bz) {
+                final Tiles.Piece held = seamsHeld.get("c" + bx + "," + bz);
+                if (held != null) return held;
                 synchronized (lock) {
                     return world.corner(bx, bz);
                 }
             }
         };
-        final List<Tiles.Piece> made = side(missing, at -> tiles.patch(shared, (int) at[0], (int) at[1]));
+        final List<Tiles.Piece> made = Tiles.side(BUILDERS, missing, at -> tiles.patch(shared, (int) at[0], (int) at[1]));
         for (int k = 0; k < missing.size(); k++) {
             patches.put(key((int) missing.get(k)[0], (int) missing.get(k)[1]), made.get(k));
-        }
-    }
-
-    /**
-     * Makes one thing for each place, up to {@link #BUILDERS} at once, and gives them back in the same order. The
-     * threads are their own: a pool worker waiting on the simulation's parallel streams could take up another
-     * place's work, and these wait on nothing but their own.
-     */
-    private static <T> List<T> side(final List<long[]> places, final java.util.function.Function<long[], T> make) {
-        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(
-                Math.min(BUILDERS, places.size()), runnable -> {
-                    final Thread thread = new Thread(runnable, "TerraForged-Tiles");
-                    thread.setDaemon(true);
-                    return thread;
-                });
-        try {
-            final List<java.util.concurrent.Future<T>> futures = new ArrayList<>();
-            for (final long[] at : places) {
-                futures.add(pool.submit(() -> make.apply(at)));
-            }
-            final List<T> made = new ArrayList<>();
-            for (final java.util.concurrent.Future<T> future : futures) {
-                made.add(future.get());
-            }
-            return made;
-        } catch (final InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        } catch (final java.util.concurrent.ExecutionException e) {
-            throw new IllegalStateException(e.getCause());
-        } finally {
-            pool.shutdownNow();
         }
     }
 
