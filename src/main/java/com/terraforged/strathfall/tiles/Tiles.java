@@ -148,8 +148,10 @@ public final class Tiles {
                     cells + margin * 2, parent, parent == null, lattice);
             final long made = System.nanoTime();
             erosion.simulate(grid, iterations[level], dt[level], tableTop);
-            spent[level * 2] += made - start;
-            spent[level * 2 + 1] += System.nanoTime() - made;
+            synchronized (spent) {
+                spent[level * 2] += made - start;
+                spent[level * 2 + 1] += System.nanoTime() - made;
+            }
             raw.levels[level] = grid;
             parent = grid;
         }
@@ -164,8 +166,30 @@ public final class Tiles {
         float[] heights = new float[0];
         int count = 0;
 
+        // The tiles are simulated side by side, each on a thread of its own: see Regions.prefetch.
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(tiles.length, runnable -> {
+            final Thread thread = new Thread(runnable, "TerraForged-Calibration");
+            thread.setDaemon(true);
+            return thread;
+        });
+        try {
+            final List<java.util.concurrent.Future<Raw>> made = new java.util.ArrayList<>();
+            for (final int[] tile : tiles) {
+                made.add(pool.submit(() -> nested(tile[0], tile[1], Double.NaN)));
+            }
+            for (int t = 0; t < tiles.length; t++) {
+                raws[t] = made.get(t).get();
+            }
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        } catch (final java.util.concurrent.ExecutionException e) {
+            throw new IllegalStateException(e.getCause());
+        } finally {
+            pool.shutdownNow();
+        }
+
         for (int t = 0; t < tiles.length; t++) {
-            raws[t] = nested(tiles[t][0], tiles[t][1], Double.NaN);
             final Grid grid = raws[t].levels[0];
             final int margin = margin(0);
             heights = Arrays.copyOf(heights, count + size * size);
@@ -553,8 +577,6 @@ public final class Tiles {
      * that tile alone, and one near a border needs the tiles across it too.
      */
     public Piece patch(final World world, final int px, final int pz) {
-        final int unit = size >> 1;
-        final int band = seam >> 1;
         final int cells = patch >> 1;
         final int i0 = px * cells - 3;
         final int j0 = pz * cells - 3;
@@ -567,23 +589,9 @@ public final class Tiles {
             for (int i = 0; i < n; i++) {
                 final int gi = i0 + i;
                 final int gj = j0 + j;
-                final int bx = Math.floorDiv(gi + unit / 2, unit);
-                final int bz = Math.floorDiv(gj + unit / 2, unit);
-                final boolean nearX = gi - bx * unit >= -band && gi - bx * unit < band;
-                final boolean nearZ = gj - bz * unit >= -band && gj - bz * unit < band;
-                final Grid from;
-                final Grid under;
-                if (nearX || nearZ) {
-                    final Piece piece = nearX && nearZ ? world.corner(bx, bz)
-                            : nearX ? world.west(bx, Math.floorDiv(gj, unit))
-                            : world.north(Math.floorDiv(gi, unit), bz);
-                    from = piece.grid;
-                    under = piece.floor;
-                } else {
-                    final Coarse tile = world.coarse(Math.floorDiv(gi, unit), Math.floorDiv(gj, unit));
-                    from = tile.grid;
-                    under = tile.floor;
-                }
+                final Object source = source(world, gi, gj);
+                final Grid from = source instanceof Piece piece ? piece.grid : ((Coarse) source).grid;
+                final Grid under = source instanceof Piece piece ? piece.floor : ((Coarse) source).floor;
 
                 final int at = (gj - from.j0) * from.nx + gi - from.i0;
                 final int index = j * n + i;
@@ -604,6 +612,38 @@ public final class Tiles {
         erosion.route(floor);
 
         return patch(parent, floor, home, px, pz);
+    }
+
+    /** The tile or seam that holds a cell of level 1 for the patches: a seam within its width of a border, else the tile. */
+    private Object source(final World world, final int gi, final int gj) {
+        final int unit = size >> 1;
+        final int band = seam >> 1;
+        final int bx = Math.floorDiv(gi + unit / 2, unit);
+        final int bz = Math.floorDiv(gj + unit / 2, unit);
+        final boolean nearX = gi - bx * unit >= -band && gi - bx * unit < band;
+        final boolean nearZ = gj - bz * unit >= -band && gj - bz * unit < band;
+        if (nearX && nearZ) return world.corner(bx, bz);
+        if (nearX) return world.west(bx, Math.floorDiv(gj, unit));
+        if (nearZ) return world.north(Math.floorDiv(gi, unit), bz);
+
+        return world.coarse(Math.floorDiv(gi, unit), Math.floorDiv(gj, unit));
+    }
+
+    /**
+     * Asks a world for every tile and seam a patch will read, in the order the patch asks for them, so that they
+     * are made now and the patch itself only reads them.
+     */
+    public void gather(final World world, final int px, final int pz) {
+        final int cells = patch >> 1;
+        final int i0 = px * cells - 3;
+        final int j0 = pz * cells - 3;
+        final int n = cells + 6;
+        world.coarse(Math.floorDiv(px * patch, size), Math.floorDiv(pz * patch, size));
+        for (int j = 0; j < n; j++) {
+            for (int i = 0; i < n; i++) {
+                source(world, i0 + i, j0 + j);
+            }
+        }
     }
 
     /** A receiver of one window as an index into another, or the outlet mark if it lies beyond that one. */

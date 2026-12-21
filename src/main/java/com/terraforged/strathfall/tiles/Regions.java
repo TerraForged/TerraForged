@@ -5,8 +5,10 @@ import com.terraforged.strathfall.world.MacroMap;
 import com.terraforged.strathfall.world.Settings;
 import com.terraforged.strathfall.world.World;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -26,8 +28,12 @@ public final class Regions {
     public static final int GRADE = 32;
 
     private static final int PATCHES = 200;
-    private static final int TILES = 6;
-    private static final int SEAMS = 24;
+    /** A window's patches, with the rings round them that its water and ice come in from, read a square of 4 by 4 coarse tiles. */
+    private static final int TILES = 16;
+    /** Coarse tiles simulated side by side when a window wants several: half the cores, and no more than eight. */
+    private static final int BUILDERS = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() / 2));
+    /** The seams along the borders of a window's coarse tiles, and the corners where they meet. */
+    private static final int SEAMS = 64;
 
     public final int seed;
     public final Settings settings;
@@ -195,6 +201,9 @@ public final class Regions {
         final int n = CORE + MARGIN * 2;
         final int i0 = wx * CORE - MARGIN;
         final int j0 = wz * CORE - MARGIN;
+        prefetch(i0, j0, n);
+        patches(i0, j0, n);
+
         final float[] height = new float[n * n];
         final boolean[] ocean = new boolean[n * n];
         final float[] coast = new float[n * n];
@@ -259,7 +268,7 @@ public final class Regions {
         final double cell = tiles.erosion.cell(0);
         final double tile = tiles.size * cell;
         final double reach = 520.0;
-        final java.util.List<MacroMap.Volcano> volcanoes = new java.util.ArrayList<>();
+        final List<MacroMap.Volcano> volcanoes = new ArrayList<>();
         for (int tz = (int) Math.floor((j0 * cell - reach) / tile); tz <= (int) Math.floor(((j0 + n) * cell + reach) / tile); tz++) {
             for (int tx = (int) Math.floor((i0 * cell - reach) / tile); tx <= (int) Math.floor(((i0 + n) * cell + reach) / tile); tx++) {
                 for (final MacroMap.Volcano volcano : world.coarse(tx, tz).volcanoes) {
@@ -352,6 +361,124 @@ public final class Regions {
         settleSummits(map);
 
         return map;
+    }
+
+    /**
+     * Simulates side by side the coarse tiles a window will read that are not in memory. Each is simulated alone
+     * from its place, so it comes out the same whichever thread makes it and in whatever order. The tiles are those
+     * under the window's patches and the rings of patches round them, with three cells more round each patch and
+     * a seam's width beyond, since a patch by a tile's border reads the seam there and the seam both its tiles.
+     */
+    private void prefetch(final int i0, final int j0, final int n) {
+        final int reach = Math.max(WATER_PASSES, ICE_PASSES);
+        final int unit = tiles.size >> 1;
+        final int cells = tiles.patch >> 1;
+        final int beyond = 3 + (tiles.seam >> 1);
+        final int tx0 = Math.floorDiv((Math.floorDiv(i0, tiles.patch) - reach) * cells - beyond, unit);
+        final int tx1 = Math.floorDiv((Math.floorDiv(i0 + n - 1, tiles.patch) + reach + 1) * cells + beyond - 1, unit);
+        final int tz0 = Math.floorDiv((Math.floorDiv(j0, tiles.patch) - reach) * cells - beyond, unit);
+        final int tz1 = Math.floorDiv((Math.floorDiv(j0 + n - 1, tiles.patch) + reach + 1) * cells + beyond - 1, unit);
+
+        if ((tx1 - tx0 + 1) * (tz1 - tz0 + 1) > TILES) return;
+
+        // Those already in memory are read first, so the ones made now push out others and not them.
+        final List<long[]> missing = new ArrayList<>();
+        for (int tz = tz0; tz <= tz1; tz++) {
+            for (int tx = tx0; tx <= tx1; tx++) {
+                if (coarse.get(key(tx, tz)) == null) missing.add(new long[] {tx, tz});
+            }
+        }
+        if (missing.size() < 2) return;
+
+        final List<Tiles.Coarse> made = side(missing, at -> tiles.coarse((int) at[0], (int) at[1]));
+        for (int k = 0; k < missing.size(); k++) {
+            coarse.put(key((int) missing.get(k)[0], (int) missing.get(k)[1]), made.get(k));
+        }
+    }
+
+    /**
+     * Makes side by side the patches a window will read that are not in memory. The tiles and seams under them
+     * are made first, one after another in the order the patches would ask for them; the patches then only read
+     * them, through a lock since the caches are not safe to share. Each patch is made alone from its place, as
+     * when made in turn.
+     */
+    private void patches(final int i0, final int j0, final int n) {
+        final int reach = Math.max(WATER_PASSES, ICE_PASSES);
+        final int size = tiles.patch;
+        final List<long[]> missing = new ArrayList<>();
+        for (int pz = Math.floorDiv(j0, size) - reach; pz <= Math.floorDiv(j0 + n - 1, size) + reach; pz++) {
+            for (int px = Math.floorDiv(i0, size) - reach; px <= Math.floorDiv(i0 + n - 1, size) + reach; px++) {
+                if (patches.get(key(px, pz)) == null) missing.add(new long[] {px, pz});
+            }
+        }
+        if (missing.size() < 2 || missing.size() > PATCHES) return;
+
+        for (final long[] at : missing) {
+            tiles.gather(world, (int) at[0], (int) at[1]);
+        }
+
+        final Object lock = new Object();
+        final Tiles.World shared = new Tiles.World() {
+            public Tiles.Coarse coarse(final int tx, final int tz) {
+                synchronized (lock) {
+                    return world.coarse(tx, tz);
+                }
+            }
+
+            public Tiles.Piece west(final int tx, final int tz) {
+                synchronized (lock) {
+                    return world.west(tx, tz);
+                }
+            }
+
+            public Tiles.Piece north(final int tx, final int tz) {
+                synchronized (lock) {
+                    return world.north(tx, tz);
+                }
+            }
+
+            public Tiles.Piece corner(final int bx, final int bz) {
+                synchronized (lock) {
+                    return world.corner(bx, bz);
+                }
+            }
+        };
+        final List<Tiles.Piece> made = side(missing, at -> tiles.patch(shared, (int) at[0], (int) at[1]));
+        for (int k = 0; k < missing.size(); k++) {
+            patches.put(key((int) missing.get(k)[0], (int) missing.get(k)[1]), made.get(k));
+        }
+    }
+
+    /**
+     * Makes one thing for each place, up to {@link #BUILDERS} at once, and gives them back in the same order. The
+     * threads are their own: a pool worker waiting on the simulation's parallel streams could take up another
+     * place's work, and these wait on nothing but their own.
+     */
+    private static <T> List<T> side(final List<long[]> places, final java.util.function.Function<long[], T> make) {
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(
+                Math.min(BUILDERS, places.size()), runnable -> {
+                    final Thread thread = new Thread(runnable, "TerraForged-Tiles");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+        try {
+            final List<java.util.concurrent.Future<T>> futures = new ArrayList<>();
+            for (final long[] at : places) {
+                futures.add(pool.submit(() -> make.apply(at)));
+            }
+            final List<T> made = new ArrayList<>();
+            for (final java.util.concurrent.Future<T> future : futures) {
+                made.add(future.get());
+            }
+            return made;
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        } catch (final java.util.concurrent.ExecutionException e) {
+            throw new IllegalStateException(e.getCause());
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     /** Samples round a crater's rim, and the rim's distance from the centre in crater radii. */

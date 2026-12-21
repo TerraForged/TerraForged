@@ -378,7 +378,7 @@ public final class Erosion {
 
     /** The cones of the island arc that starts in one cell of the lattice of arcs, in order along it; often none. */
     public List<MacroMap.Volcano> arc(final int cx, final int cz) {
-        final long key = ((long) cx << 32) | (cz & 0xffffffffL);
+        final long key = Noise.key(cx, cz);
         List<MacroMap.Volcano> made = arcs.get(key);
         if (made != null) return made;
 
@@ -437,7 +437,7 @@ public final class Erosion {
 
     /** The trench of the arc of one cell, if it has one, laid on a grid of its own round the arc. */
     private List<MacroMap.Trench> trench(final int cx, final int cz) {
-        final long key = ((long) cx << 32) | (cz & 0xffffffffL);
+        final long key = Noise.key(cx, cz);
         List<MacroMap.Trench> made = trenchCells.get(key);
         if (made != null) return made;
 
@@ -564,7 +564,7 @@ public final class Erosion {
      * Like the islands they are found from the land field alone, so everyone finds the same ones.
      */
     public List<double[]> holds(final int cx, final int cz) {
-        final long key = ((long) cx << 32) | (cz & 0xffffffffL);
+        final long key = Noise.key(cx, cz);
         List<double[]> found = holdCells.get(key);
         if (found != null) return found;
 

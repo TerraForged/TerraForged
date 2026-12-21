@@ -1,6 +1,7 @@
 package com.terraforged.strathfall.preview;
 
 import com.terraforged.strathfall.tiles.Preview;
+import com.terraforged.strathfall.world.Noise;
 import com.terraforged.strathfall.world.Settings;
 
 import java.util.ArrayList;
@@ -87,7 +88,7 @@ public final class TilePreview extends WorldPreview {
         final List<CompletableFuture<Void>> work = new ArrayList<>();
         for (final Long key : nearest.subList(0, Math.min(BATCH, nearest.size()))) {
             work.add(CompletableFuture.runAsync(() -> {
-                tiles.put(key, preview.tile((int) (key >> 32), (int) (long) key));
+                tiles.put(key, preview.tile(Noise.keyX(key), Noise.keyZ(key)));
                 wanted.remove(key);
             }, WORKERS));
         }
@@ -98,8 +99,8 @@ public final class TilePreview extends WorldPreview {
 
     /** How far the middle of a tile lies from the middle of the last drawing, squared. */
     private double away(final long key) {
-        final double dx = ((int) (key >> 32) + 0.5) * tile - middleX;
-        final double dz = ((int) key + 0.5) * tile - middleZ;
+        final double dx = (Noise.keyX(key) + 0.5) * tile - middleX;
+        final double dz = (Noise.keyZ(key) + 0.5) * tile - middleZ;
 
         return dx * dx + dz * dz;
     }
@@ -119,7 +120,7 @@ public final class TilePreview extends WorldPreview {
     }
 
     private static long key(final int tx, final int tz) {
-        return ((long) tx << 32) | (tz & 0xffffffffL);
+        return Noise.key(tx, tz);
     }
 
     /** The tile a node of the world's endless lattice lies in, or null and noted as wanted. */

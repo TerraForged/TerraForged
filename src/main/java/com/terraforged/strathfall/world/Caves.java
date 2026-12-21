@@ -1144,7 +1144,7 @@ public final class Caves {
 
     /** The entrance of a cell of the entrance grid, found once. */
     Entrance entrance(final int cellX, final int cellZ) {
-        final long key = ((long) cellX << 32) | (cellZ & 0xffffffffL);
+        final long key = Noise.key(cellX, cellZ);
         final Entrance known = entrances.get(key);
         if (known != null) return known;
 
