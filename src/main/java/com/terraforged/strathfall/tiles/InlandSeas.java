@@ -20,6 +20,8 @@ final class InlandSeas {
     private static final byte KEPT = 1;
     private static final byte FILLED = 2;
     private static final int CACHED = 1024;
+    /** Squares of the water's own field kept, a block's worth of cells apiece; a block's margin reads its neighbours'. */
+    private static final int WATERS = 4096;
 
     /** Whether the water's own field leaves a place as sea. */
     interface Sea {
@@ -31,6 +33,7 @@ final class InlandSeas {
     private final double fill;
     private final int margin;
     private final Map<Long, byte[]> blocks = new ConcurrentHashMap<>();
+    private final Map<Long, boolean[]> waters = new ConcurrentHashMap<>();
 
     /** {@code fill} is the span in blocks below which an enclosed basin becomes land; zero fills none. */
     InlandSeas(final Tectonics tectonics, final float threshold, final double cell, final double fill) {
@@ -82,17 +85,47 @@ final class InlandSeas {
         return block[(int) Math.floorMod(l, BLOCK) * BLOCK + (int) Math.floorMod(k, BLOCK)];
     }
 
+    /** Where the water's own field leaves sea over one square of {@link #BLOCK} cells, row by row. */
+    private boolean[] water(final int tk, final int tl) {
+        final long key = Noise.key(tk, tl);
+        boolean[] square = waters.get(key);
+        if (square != null) return square;
+
+        if (waters.size() > WATERS) waters.clear();
+        final long k0 = (long) tk * BLOCK;
+        final long l0 = (long) tl * BLOCK;
+        final boolean[] made = new boolean[BLOCK * BLOCK];
+        IntStream.range(0, BLOCK).parallel().forEach(j -> {
+            for (int i = 0; i < BLOCK; i++) {
+                made[j * BLOCK + i] = sea.at((k0 + i + 0.5) * cell, (l0 + j + 0.5) * cell);
+            }
+        });
+        // As for blocks: not computeIfAbsent, since the work inside is parallel.
+        square = waters.putIfAbsent(key, made);
+
+        return square != null ? square : made;
+    }
+
     private byte[] block(final int bk, final int bl) {
         // 1. The water over the block and its margin.
         final int m = BLOCK + 2 * margin;
         final long k0 = (long) bk * BLOCK - margin;
         final long l0 = (long) bl * BLOCK - margin;
+        // The margins of neighbouring blocks overlap, so the field is read in squares of a block each, once apiece.
         final boolean[] water = new boolean[m * m];
-        IntStream.range(0, m).parallel().forEach(j -> {
-            for (int i = 0; i < m; i++) {
-                water[j * m + i] = sea.at((k0 + i + 0.5) * cell, (l0 + j + 0.5) * cell);
+        for (long tl = Math.floorDiv(l0, BLOCK); tl <= Math.floorDiv(l0 + m - 1, BLOCK); tl++) {
+            for (long tk = Math.floorDiv(k0, BLOCK); tk <= Math.floorDiv(k0 + m - 1, BLOCK); tk++) {
+                final boolean[] square = water((int) tk, (int) tl);
+                final long sk = tk * BLOCK;
+                final long sl = tl * BLOCK;
+                for (int j = (int) Math.max(0, sl - l0); j < Math.min(m, sl + BLOCK - l0); j++) {
+                    final int from = (int) (l0 + j - sl) * BLOCK;
+                    final int i0 = (int) Math.max(0, sk - k0);
+                    final int i1 = (int) Math.min(m, sk + BLOCK - k0);
+                    System.arraycopy(square, from + (int) (k0 + i0 - sk), water, j * m + i0, i1 - i0);
+                }
             }
-        });
+        }
 
         // 2. Each body of water, joined side to side as the simulation joins it, kept if it runs off the margin
         // or spans the limit.
