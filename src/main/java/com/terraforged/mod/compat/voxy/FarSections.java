@@ -14,7 +14,6 @@ import com.terraforged.strathfall.world.Noise;
 import com.terraforged.strathfall.world.Soil;
 import com.terraforged.strathfall.world.Terrain;
 import com.terraforged.strathfall.world.World;
-import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -33,7 +32,7 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
- * Turns the columns of one plan into the sections Voxy keeps, and hands them over: the ground with the blocks the
+ * Turns the columns of one plan into sections of 16 blocks each way, and hands them to a {@link Sink}: the ground with the blocks the
  * game would lay on it, filled as far down as any slope beside it shows, the water, ice and lava on it, each
  * column's biome, and snow where the biome is cold enough for it. Trees stand where the game will grow its own,
  * grown as the game grows them ({@link FarTrees}), and grass and fern stand here and there on open turf. Caves,
@@ -41,7 +40,29 @@ import java.util.stream.Stream;
  *
  * <p>One is kept by each thread that builds.
  */
-final class FarSections implements FarTrees.Planter {
+public final class FarSections implements FarTrees.Planter {
+    /** The light of a block under the open sky with no lamp near. */
+    public static final int SKY_LIGHT = 15;
+
+    /**
+     * Where the sections go, and what numbers their blocks are held as: Voxy's store, or the columns Distant
+     * Horizons is handed. Block number 0 is air, and each section is handed over in the array {@link #data} gives.
+     */
+    public interface Sink {
+        /** The array of 4096 numbers, y then z then x, that sections are filled in before each is handed over. */
+        long[] data() throws Throwable;
+
+        int block(BlockState state) throws Throwable;
+
+        int biome(Holder<Biome> biome) throws Throwable;
+
+        /** The number a block is held as, from its light and the numbers {@link #block} and {@link #biome} gave. */
+        long compose(int light, int block, int biome) throws Throwable;
+
+        /** Takes the filled section at a place counted in sections, of which {@code solid} blocks are not air. */
+        void section(int x, int y, int z, int solid) throws Throwable;
+    }
+
     private static final BlockState WATER = Blocks.WATER.defaultBlockState();
     private static final BlockState LAVA = Blocks.LAVA.defaultBlockState();
     private static final BlockState ICE = Blocks.ICE.defaultBlockState();
@@ -87,8 +108,6 @@ final class FarSections implements FarTrees.Planter {
     private final float[] cuts = new float[ChunkPlan.AREA];
     private final Geology.Strata strata = new Geology.Strata();
     private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-    private final Reference2IntOpenHashMap<BlockState> blockIds = new Reference2IntOpenHashMap<>();
-    private final Reference2IntOpenHashMap<Holder<Biome>> biomeIds = new Reference2IntOpenHashMap<>();
     private final int[] biome = new int[BIOME_CELLS * BIOME_CELLS];
     private final boolean[] cold = new boolean[ChunkPlan.AREA];
     private final Reference2ObjectOpenHashMap<Holder<Biome>, Wood> woods = new Reference2ObjectOpenHashMap<>();
@@ -122,24 +141,21 @@ final class FarSections implements FarTrees.Planter {
     private final Terrain.Column column = new Terrain.Column();
     /** Y of the highest block of anything in each column, trees among it. */
     private final int[] cover = new int[ChunkPlan.AREA];
-    private Object mapper;
-    private Object section;
+    private Sink sink;
     private long[] data;
     private long air;
 
-    FarSections() {
-        blockIds.defaultReturnValue(-1);
-        biomeIds.defaultReturnValue(-1);
-    }
+    FarSections() {}
 
     /**
      * Builds and hands over the chunks of one plan, but for those of its four that {@code skip} marks, in the
-     * order of {@link #chunk}. Returns how many sections went to Voxy.
+     * order of {@link #chunk}. Returns how many sections went to the sink. The sections of one chunk are handed
+     * over one after another from the lowest up.
      *
      * @param minY the lowest block of the world, and {@code maxY} the one above its highest
      * @param seaLevel the level's sea level, above which the air grows colder
      */
-    int build(Object engine, World world, StrathfallBiomeSampler sampler, FarFlora.Source source, StrathfallNoise noise, int seed, int planX, int planZ,
+    int build(Sink sink, World world, StrathfallBiomeSampler sampler, FarFlora.Source source, StrathfallNoise noise, int seed, int planX, int planZ,
               boolean[] skip, int minY, int maxY, int seaLevel) throws Throwable {
         if (source != grown) {
             grown = source;
@@ -147,18 +163,9 @@ final class FarSections implements FarTrees.Planter {
         }
         // Heights reach the game as parts of the world's top, and their gradient is scaled by the world's depth.
         steepness = Surface.gradientNorm(maxY - minY) / maxY;
-        Object current = VoxyBridge.mapper(engine);
-        if (current != mapper) {
-            // Another world's store numbers blocks and biomes its own way.
-            mapper = current;
-            blockIds.clear();
-            biomeIds.clear();
-            air = VoxyBridge.compose(VoxyBridge.SKY_LIGHT, 0, 0);
-        }
-        if (section == null) {
-            section = VoxyBridge.section();
-            data = VoxyBridge.data(section);
-        }
+        this.sink = sink;
+        air = sink.compose(SKY_LIGHT, 0, 0);
+        data = sink.data();
 
         columns.read(world, planX, planZ);
         var plan = columns.plan;
@@ -172,12 +179,7 @@ final class FarSections implements FarTrees.Planter {
             int middle = ChunkPlan.index(x + BIOME_CELL / 2, z + BIOME_CELL / 2);
             var holder = sampler.sampleBiome(seed, originX + x + BIOME_CELL / 2, originZ + z + BIOME_CELL / 2, plan, middle);
 
-            int id = biomeIds.getInt(holder);
-            if (id == -1) {
-                id = VoxyBridge.biomeId(mapper, holder);
-                biomeIds.put(holder, id);
-            }
-            biome[cell] = id;
+            biome[cell] = sink.biome(holder);
 
             var grown = woods.get(holder);
             if (grown == null) {
@@ -228,7 +230,7 @@ final class FarSections implements FarTrees.Planter {
             int last = Math.min(maxY - 1, high + 2) >> 4;
             for (int sectionY = first; sectionY <= last; sectionY++) {
                 int solid = fill(originX, originZ, startX, startZ, sectionY << 4);
-                VoxyBridge.insert(engine, mapper, section, (originX + startX) >> 4, sectionY, (originZ + startZ) >> 4, solid);
+                sink.section((originX + startX) >> 4, sectionY, (originZ + startZ) >> 4, solid);
                 sections++;
             }
         }
@@ -359,13 +361,7 @@ final class FarSections implements FarTrees.Planter {
     }
 
     private long id(BlockState state, int biomeId) throws Throwable {
-        int blockId = blockIds.getInt(state);
-        if (blockId == -1) {
-            blockId = VoxyBridge.blockId(mapper, state);
-            blockIds.put(state, blockId);
-        }
-
-        return VoxyBridge.compose(VoxyBridge.SKY_LIGHT, blockId, biomeId);
+        return sink.compose(SKY_LIGHT, sink.block(state), biomeId);
     }
 
     /**

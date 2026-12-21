@@ -17,6 +17,9 @@
     ],
     "client": [
       "com.terraforged.mod.platform.fabric.client.TFClient"
+    ],
+    "modmenu": [
+      "com.terraforged.mod.platform.fabric.client.TFModMenu"
     ]
   },
   "mixins": [
@@ -27,6 +30,9 @@
     "fabric": "*",
     "minecraft": "1.21.11",
     "java": ">=21"
+  },
+  "suggests": {
+    "modmenu": "*"
   },
   "accessWidener": "terraforged.accesswidener"
 }
