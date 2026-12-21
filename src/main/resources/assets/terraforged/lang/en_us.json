@@ -26,6 +26,7 @@
   "terraforged.settings.preset.save_failed": "Could not save the preset: %s",
   "terraforged.settings.preset.delete_failed": "Could not delete the preset: %s",
   "terraforged.preset.standard": "Standard",
+  "terraforged.preset.amplified": "Amplified",
   "terraforged.preset.epic": "Epic",
   "terraforged.layer.world": "World",
   "terraforged.layer.elevation": "Elevation",
