@@ -1,15 +1,12 @@
 package com.terraforged.mod.compat.voxy;
 
 import com.terraforged.mod.TerraForged;
-import com.terraforged.mod.worldgen.GeneratorPreset;
-import com.terraforged.mod.worldgen.Seeds;
-import com.terraforged.mod.worldgen.biome.Source;
-import com.terraforged.mod.worldgen.biome.StrathfallBiomeSampler;
-import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
+import com.terraforged.mod.compat.FarBackend;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.storage.LevelResource;
 
@@ -55,9 +52,14 @@ public final class FarTerrain {
 
     private FarTerrain() {}
 
-    /** Whether there is anything to do this tick: Voxy is there, and it is this tick's turn. */
+    /** Whether there is anything to do this tick: Voxy is there and is the one chosen, and it is this tick's turn. */
     public static boolean due() {
-        return VoxyBridge.present() && ticks++ % TICKS == 0;
+        if (!VoxyBridge.present()) return false;
+        if (FarBackend.active() != FarBackend.VOXY) {
+            if (session != null) stop();
+            return false;
+        }
+        return ticks++ % TICKS == 0;
     }
 
     /** Stops the work, when the player is in no world it can be done for. */
@@ -98,20 +100,14 @@ public final class FarTerrain {
     private static final class Session {
         final Level level;
         final ServerChunkCache chunks;
-        final StrathfallNoise noise;
-        final StrathfallBiomeSampler sampler;
-        final int seed;
+        final FarGround ground;
         final int radius;
-        final FarFlora.Source flora;
-        final int minY;
-        final int maxY;
-        final int seaLevel;
         final boolean endless;
         final int windowSize;
         final FarDone done;
         final ExecutorService pool;
         final int limit;
-        final ThreadLocal<FarSections> builders = ThreadLocal.withInitial(FarSections::new);
+        final ThreadLocal<VoxySink> sinks = ThreadLocal.withInitial(VoxySink::new);
         final AtomicInteger working = new AtomicInteger();
         final AtomicInteger failures = new AtomicInteger();
         final AtomicLong plans = new AtomicLong();
@@ -122,7 +118,6 @@ public final class FarTerrain {
         boolean scanned;
         int originX;
         int originZ;
-        int exclude;
         final List<int[]> windows = new ArrayList<>();
         int window;
         long[] order = {};
@@ -130,21 +125,14 @@ public final class FarTerrain {
         int sinceSave;
         long reported;
 
-        private Session(Level level, ServerLevel serverLevel, StrathfallNoise noise, StrathfallBiomeSampler sampler,
-                        int radius, FarDone done) {
-            var generator = GeneratorPreset.getGenerator(serverLevel);
+        private Session(Level level, ServerLevel serverLevel, FarGround ground, int radius, FarDone done) {
+            var noise = ground.noise;
             this.level = level;
             this.chunks = serverLevel.getChunkSource();
-            this.noise = noise;
-            this.sampler = sampler;
-            this.seed = Seeds.get(serverLevel.getSeed());
+            this.ground = ground;
             this.radius = radius;
-            this.flora = new FarFlora.Source(serverLevel, generator);
-            this.minY = generator.getLevels().minY;
-            this.maxY = generator.getLevels().maxY;
-            this.seaLevel = serverLevel.getSeaLevel();
             this.endless = noise.local(1 << 28) == 1 << 28;
-            this.windowSize = endless ? noise.atlas(seed).regionSize() : noise.getSettings().worldSize;
+            this.windowSize = endless ? noise.atlas(ground.seed).regionSize() : noise.getSettings().worldSize;
             this.done = done;
 
             int threads = Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors() / 4));
@@ -160,16 +148,13 @@ public final class FarTerrain {
         }
 
         static Session open(Level level, ServerLevel serverLevel, java.nio.file.Path root, int radius) {
-            var generator = GeneratorPreset.getGenerator(serverLevel);
-            if (generator == null || !(generator.getNoiseGenerator() instanceof StrathfallNoise noise)) return null;
-            if (!(generator.getBiomeSource() instanceof Source source)) return null;
-            if (!(source.getBiomeSampler() instanceof StrathfallBiomeSampler sampler)) return null;
-
             if (radius <= 0) return null;
+            var ground = FarGround.of(serverLevel);
+            if (ground == null) return null;
 
             TerraForged.LOG.info("Making distant ground for Voxy out to {} blocks", radius);
             var done = new FarDone(root.resolve("data").resolve("terraforged").resolve("far"));
-            return new Session(level, serverLevel, noise, sampler, radius, done);
+            return new Session(level, serverLevel, ground, radius, done);
         }
 
         void tick(int playerX, int playerZ, int viewChunks) {
@@ -205,9 +190,6 @@ public final class FarTerrain {
             scanned = true;
             originX = playerX;
             originZ = playerZ;
-            // Only the plans the player stands among are left out here: whether the game has made a chunk already
-            // is asked of each as its turn comes, so that the far ground runs right up to the chunks the game shows.
-            exclude = 48;
             windows.clear();
             window = 0;
             order = new long[0];
@@ -246,7 +228,10 @@ public final class FarTerrain {
                     long dx = ((window[2] + x) << 5) + 16 - originX;
                     long dz = ((window[3] + z) << 5) + 16 - originZ;
                     long distance = dx * dx + dz * dz;
-                    if (distance > reach || Math.max(Math.abs(dx), Math.abs(dz)) <= exclude) continue;
+                    // Plans the player stands among are listed too: far ground shows sooner than the game's chunks,
+                    // which take its place as they come. Whether the game has made a chunk already is asked of each
+                    // as its turn comes.
+                    if (distance > reach) continue;
                     if (done.done(window[2] + x, window[3] + z)) continue;
 
                     found[count++] = (distance << 32) | ((long) x << 16) | z;
@@ -278,7 +263,7 @@ public final class FarTerrain {
         private void build(int planX, int planZ) throws Throwable {
             int blockX = planX << 5;
             int blockZ = planZ << 5;
-            if (noise.local(blockX) != blockX || noise.local(blockZ) != blockZ) {
+            if (!ground.inside(planX, planZ)) {
                 // Beyond the edge of a world that has one there is only sea.
                 done.mark(planX, planZ);
                 return;
@@ -291,9 +276,10 @@ public final class FarTerrain {
                 int chunkX = (blockX >> 4) + (chunk & 1);
                 int chunkZ = (blockZ >> 4) + (chunk >> 1);
                 if (chunks.hasChunk(chunkX, chunkZ)) {
-                    // The game holds it now. Whole, it is Voxy's to show as the player sees it, or was a moment
-                    // ago. In part, as in the fringe round what the player sees, it shows nothing till it is given.
-                    if (chunks.getChunk(chunkX, chunkZ, ChunkStatus.FULL, false) != null) {
+                    // The game holds it now. Whole, it is handed to Voxy as it is, which is sooner than the player
+                    // is sent it. In part, as in the fringe round what the player sees, far ground stands in for it.
+                    if (chunks.getChunk(chunkX, chunkZ, ChunkStatus.FULL, false) instanceof LevelChunk whole) {
+                        VoxyBridge.ingest(level, whole);
                         skip[chunk] = true;
                         unsettled = true;
                         continue;
@@ -313,13 +299,31 @@ public final class FarTerrain {
                 Object engine = VoxyBridge.engine(level);
                 if (engine == null) return;
 
-                var world = noise.region(seed, blockX, blockZ).world();
-                int made = builders.get().build(engine, world, sampler, flora, noise, seed, planX, planZ, skip, minY, maxY, seaLevel);
+                int made = ground.build(sinks.get().use(engine), planX, planZ, skip);
                 sections.addAndGet(made);
                 plans.incrementAndGet();
+                unsettled |= reingest(blockX, blockZ, skip);
             }
 
             if (!unsettled) done.mark(planX, planZ);
+        }
+
+        /**
+         * Hands Voxy again each chunk of the plan that the game finished while its far ground was being built, since
+         * Voxy may have taken the chunk in before the far ground and had it written over. Returns whether there was any.
+         */
+        private boolean reingest(int blockX, int blockZ, boolean[] skip) {
+            boolean any = false;
+            for (int chunk = 0; chunk < 4; chunk++) {
+                if (skip[chunk]) continue;
+
+                var made = chunks.getChunk((blockX >> 4) + (chunk & 1), (blockZ >> 4) + (chunk >> 1), ChunkStatus.FULL, false);
+                if (made instanceof LevelChunk whole) {
+                    VoxyBridge.ingest(level, whole);
+                    any = true;
+                }
+            }
+            return any;
         }
 
         /** Whether a saved chunk was finished by the game, and so is Voxy's to show as it saw it. */

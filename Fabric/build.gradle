@@ -5,8 +5,17 @@ plugins {
 
 apply from: rootProject.file("common.gradle")
 
+repositories {
+	exclusiveContent {
+		forRepository { maven { url "https://maven.terraformersmc.com/releases" } }
+		filter { includeGroup "com.terraformersmc" }
+	}
+}
+
 dependencies {
 	compileOnly "com.google.code.findbugs:jsr305:3.0.2"
+	// ModMenu is optional: it opens the mod's options where it is installed.
+	modCompileOnly("com.terraformersmc:modmenu:17.0.1") { transitive = false }
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings loom.officialMojangMappings()
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"

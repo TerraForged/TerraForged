@@ -19,7 +19,16 @@ configurations {
     implementation.extendsFrom library
 }
 
+repositories {
+    exclusiveContent {
+        forRepository { maven { url "https://api.modrinth.com/maven" } }
+        filter { includeGroup "maven.modrinth" }
+    }
+}
+
 dependencies {
+    // Distant Horizons is optional: its API is compiled against, and only touched where it is installed.
+    compileOnly "maven.modrinth:distanthorizonsapi:7.3.0"
     library project(":Engine")
     library project(":Noise2D")
     library project(":Cereal")

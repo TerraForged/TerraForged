@@ -30,6 +30,7 @@ import net.fabricmc.api.ClientModInitializer;
 public class TFClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
+        TFClientConfig.load();
         ClientSetup.STAGE.run();
     }
 }

@@ -5,6 +5,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -37,6 +38,9 @@ public final class VoxyBridge {
     private static MethodHandle mip;
     private static MethodHandle insert;
     private static MethodHandle live;
+    private static MethodHandle identifierOf;
+    private static MethodHandle ingest;
+    private static final java.util.concurrent.atomic.AtomicBoolean INGEST_WARNED = new java.util.concurrent.atomic.AtomicBoolean();
     private static Field sectionData;
     private static Field sectionCount;
     private static Field limiter;
@@ -72,6 +76,15 @@ public final class VoxyBridge {
                     .asType(MethodType.methodType(void.class, Object.class, Object.class));
             sectionData = section.getField("section");
             sectionCount = section.getField("lvl0NonAirCount");
+            try {
+                var service = Class.forName("me.cortex.voxy.common.world.service.VoxelIngestService");
+                identifierOf = lookup.unreflect(identifier.getMethod("of", Level.class)).asType(object);
+                ingest = lookup.unreflect(service.getMethod("tryIngestChunk", identifier, LevelChunk.class))
+                        .asType(MethodType.methodType(boolean.class, Object.class, LevelChunk.class));
+            } catch (ReflectiveOperationException missing) {
+                identifierOf = null;
+                ingest = null;
+            }
             try {
                 limiter = Class.forName("me.cortex.voxy.commonImpl.VoxyInstance").getField("savingServiceRateLimiter");
             } catch (ReflectiveOperationException missing) {
@@ -117,6 +130,23 @@ public final class VoxyBridge {
             return limiter.get(voxy) instanceof java.util.function.BooleanSupplier free && !free.getAsBoolean();
         } catch (Throwable failed) {
             return false;
+        }
+    }
+
+    /** Has Voxy take in a chunk the game made, as it does by itself when one is loaded, over any far ground there. */
+    public static void ingest(Level level, LevelChunk chunk) {
+        if (ingest == null) {
+            if (!INGEST_WARNED.getAndSet(true)) TerraForged.LOG.warn("This Voxy cannot be handed the game's chunks, so near far ground waits for the chunks the player is sent");
+            return;
+        }
+
+        try {
+            Object identifier = identifierOf.invokeExact((Object) level);
+            boolean taken = identifier != null && (boolean) ingest.invokeExact(identifier, chunk);
+            if (!taken && !INGEST_WARNED.getAndSet(true)) TerraForged.LOG.warn("Voxy would not take a chunk at {} from the game", chunk.getPos());
+        } catch (Throwable failed) {
+            // Left as it was; Voxy takes the chunk in again when the player is sent it.
+            if (!INGEST_WARNED.getAndSet(true)) TerraForged.LOG.warn("Voxy could not be handed a chunk at {}", chunk.getPos(), failed);
         }
     }
 

@@ -26,6 +26,7 @@ package com.terraforged.mod.lifecycle;
 
 import com.terraforged.mod.Environment;
 import com.terraforged.mod.TerraForged;
+import com.terraforged.mod.compat.dh.DhBridge;
 import com.terraforged.mod.worldgen.Generator;
 import com.terraforged.mod.worldgen.biome.Source;
 import com.terraforged.mod.worldgen.datapack.DataPackExporter;
@@ -47,6 +48,7 @@ public class CommonSetup extends Stage {
 
         if (!Environment.DATA_GEN) {
             DataPackExporter.extractDefaultPack();
+            DhBridge.init();
         }
     }
 }
