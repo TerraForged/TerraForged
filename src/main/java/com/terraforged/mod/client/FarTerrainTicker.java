@@ -1,21 +1,16 @@
-package com.terraforged.mod.mixin.client;
+package com.terraforged.mod.client;
 
 import com.terraforged.mod.compat.voxy.FarTerrain;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.Level;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Gives the maker of distant ground its turn each tick, on either loader. */
-@Mixin(Minecraft.class)
-public class MixinMinecraft {
-    @Inject(method = "tick", at = @At("TAIL"))
-    private void terraforged$farTerrain(CallbackInfo ci) {
+/** Gives the maker of distant ground its turn at the end of each client tick, called by each loader's tick event. */
+public final class FarTerrainTicker {
+    private FarTerrainTicker() {}
+
+    public static void tick(Minecraft minecraft) {
         if (!FarTerrain.due()) return;
 
-        var minecraft = (Minecraft) (Object) this;
         var level = minecraft.level;
         var server = minecraft.getSingleplayerServer();
         var player = minecraft.player;

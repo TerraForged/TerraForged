@@ -24,16 +24,20 @@
 
 package com.terraforged.mod.platform.neoforge;
 
+import com.terraforged.mod.client.FarTerrainTicker;
 import com.terraforged.mod.lifecycle.ClientSetup;
 import com.terraforged.mod.lifecycle.Stage;
 import com.terraforged.mod.compat.voxy.FarTerrain;
+import net.minecraft.client.Minecraft;
 import net.neoforged.fml.ModLoadingContext;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.common.NeoForge;
 
 public class TFClient extends Stage {
     public static final TFClient STAGE = new TFClient();
@@ -55,6 +59,7 @@ public class TFClient extends Stage {
     @Override
     protected void doInit() {
         TFMain.EVENT_BUS.addListener(this::onClientInit);
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> FarTerrainTicker.tick(Minecraft.getInstance()));
 
         // The player's own options, kept apart from any world and shown on the mod's entry in the list of mods.
         var container = ModLoadingContext.get().getActiveContainer();

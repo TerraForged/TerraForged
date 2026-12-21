@@ -24,13 +24,16 @@
 
 package com.terraforged.mod.platform.fabric.client;
 
+import com.terraforged.mod.client.FarTerrainTicker;
 import com.terraforged.mod.lifecycle.ClientSetup;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 
 public class TFClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         TFClientConfig.load();
         ClientSetup.STAGE.run();
+        ClientTickEvents.END_CLIENT_TICK.register(FarTerrainTicker::tick);
     }
 }
