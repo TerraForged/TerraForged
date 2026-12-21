@@ -120,7 +120,7 @@ public class TerrainLevels {
     public static class Defaults {
         public static final float SCALE = 1;
         public static final int MIN_Y = -64;
-        public static final int MAX_Y = 480;
+        public static final int MAX_Y = 512;
         public static final int MAX_BASE_HEIGHT = 128;
         public static final int SEA_LEVEL = 62;
         public static final int SEA_FLOOR = SEA_LEVEL - 40;
