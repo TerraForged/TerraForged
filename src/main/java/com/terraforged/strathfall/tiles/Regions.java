@@ -26,7 +26,7 @@ public final class Regions {
     public static final int GRADE = 32;
 
     private static final int PATCHES = 200;
-    private static final int TILES = 6;
+    private static final int TILES = 16;
     private static final int SEAMS = 24;
 
     public final int seed;
