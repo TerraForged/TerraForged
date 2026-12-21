@@ -73,13 +73,13 @@ An endless world is read through windows of 4096 blocks (`Regions`). A window is
 
 How a window is built, and what keeps it fast:
 
-- A window's patches, with the three rings round them that its water and ice are passed in from, read a square of 4 by 4 coarse tiles and about 48 seams. `Regions` keeps 16 coarse tiles (about 13 MB each) and 64 seams. Fewer made the same window rebuild its own tiles: the first window of a world built 27 coarse tiles for its 16.
+- A window's patches, with the three rings round them that its water and ice are passed in from, read a square of coarse tiles: 4 by 4 at a world size of 8192 (about 13 MB a tile), 3 by 3 at 16384, 2 by 2 at 32768, where a tile is about 150 MB. `Regions` keeps that square, at least six tiles, and four seams to a tile. Six tiles at 8192 made the same window rebuild its own tiles: the first window of a world built 27 coarse tiles for its 16.
 - The coarse tiles a window will read are worked out from its patches (`Regions.prefetch`) and the missing ones are simulated side by side, up to eight at once (half the cores). Then the seams are made in the order the patches would ask for them (`Tiles.gather`), and the missing patches are made up to eight at once, reading tiles and seams through a lock (`Regions.patches`). The four calibration tiles are also simulated side by side.
 - Every tile, seam and patch is simulated alone from its place, so none depends on which thread made it or in what order. The parallel builds run on threads of their own, not pool workers: a worker that waits on the simulation's parallel streams may take up other work of the pool, which could need the very thing it is waiting for.
 - Lattice-cell map keys go through `Noise.key`. Packing two coordinates into the halves of a long is not enough: a long's hash folds the halves together, and a concurrent map turns the colliding buckets into trees that are slow to search.
 - `InlandSeas` reads the water's field once over each square of cells and puts each block's margin together from those squares. Margins of neighbouring blocks overlap, and the field of the small basins asks the island volcanoes at every cell.
 
-Measured on 24 cores with the Standard (Endless) preset, seed 1, while other work ran on the machine. The standalone timing harness builds `Regions` from the simulation sources and fastutil alone and checks a digest of every field of each window's map and of 256 plans; every map came out the same to the bit as before these changes, on seeds 1, 77 and 1939395792, with the windows built in either order. `OverlapCheck` gives the same figures as before.
+Measured on 24 cores with the Standard preset (as of fa745182, and the earlier Standard (Endless) before it, with the same results), seed 1, while other work ran on the machine. The standalone timing harness builds `Regions` from the simulation sources and fastutil alone and checks a digest of every field of each window's map and of 256 plans; every map came out the same to the bit as before these changes, on seeds 1, 77 and 1939395792, with the windows built in either order. `OverlapCheck` gives the same figures as before.
 
 | Stage | Before | After |
 | --- | ---: | ---: |
@@ -88,6 +88,10 @@ Measured on 24 cores with the Standard (Endless) preset, seed 1, while other wor
 | Next windows | 2.6-8.7 s | 0.9-1.2 s |
 | Processor time over five windows | 440 s | 120 s |
 | Settings map, whole view, four times zoomed out (100 tiles) | 4.8-5.3 s | 3.7 s |
+| World size 16384: calibration, first window | 10.1 s, 9.9 s | 4.2 s, 3.3 s |
+| World size 32768: calibration, first window | 32.9 s, 25.9 s | 10.7 s, 7.6 s |
+
+Retained heap after five windows at 8192 is about 320 MB more (475 MB to 797 MB in the harness), the larger tile and seam caches; about 85 MB more at 16384 and the same at 32768.
 
 On a Fabric dedicated server (seed 1, endless, view distance 8, `-Xmx6G`, two runs each), with 16 by 16 chunks force-loaded in turn:
 

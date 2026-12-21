@@ -28,12 +28,11 @@ public final class Regions {
     public static final int GRADE = 32;
 
     private static final int PATCHES = 200;
-    /** A window's patches, with the rings round them that its water and ice come in from, read a square of 4 by 4 coarse tiles. */
-    private static final int TILES = 16;
-    /** Coarse tiles simulated side by side when a window wants several: half the cores, and no more than eight. */
+    /** Coarse tiles and seams kept at the least. A window may read more; see {@link #tilesAcross}. */
+    private static final int TILES = 6;
+    private static final int SEAMS = 24;
+    /** Coarse tiles or patches simulated side by side when a window wants several: half the cores, and no more than eight. */
     private static final int BUILDERS = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() / 2));
-    /** The seams along the borders of a window's coarse tiles, and the corners where they meet. */
-    private static final int SEAMS = 64;
 
     public final int seed;
     public final Settings settings;
@@ -48,9 +47,11 @@ public final class Regions {
     private static final int ICE_PASSES = 3;
     @SuppressWarnings("unchecked")
     private final Map<Long, float[]>[] iceCaches = new Map[ICE_PASSES];
-    private final Map<Long, Tiles.Coarse> coarse = lru(TILES);
-    private final Map<Long, Tiles.Tile> joinable = lru(TILES);
-    private final Map<String, Tiles.Piece> seams = lru(SEAMS);
+    private final Map<Long, Tiles.Coarse> coarse;
+    private final Map<Long, Tiles.Tile> joinable;
+    private final Map<String, Tiles.Piece> seams;
+    /** The most coarse tiles a window reads along either side. */
+    private final int tilesAcross;
     private final Tiles.World world;
     private boolean calibrated;
 
@@ -60,6 +61,19 @@ public final class Regions {
         this.tiles = new Tiles(seed, this.settings);
         this.tiles.seamLevel = 1;
         this.blocks = (int) Math.round(CORE * tiles.erosion.cell(0));
+
+        // A window's patches, with the rings round them that its water and ice come in from, read a square of
+        // coarse tiles: 4 by 4 in a world of 8192 blocks, fewer where tiles are larger. All of them are kept, and the
+        // seams between them, so a window never makes one of its own tiles twice; a tile of 8192 blocks is about 13 MB.
+        int across = 1;
+        for (int w = 0; w < 8; w++) {
+            final int[] range = tileRange(w * CORE - MARGIN, CORE + MARGIN * 2);
+            across = Math.max(across, range[1] - range[0] + 1);
+        }
+        this.tilesAcross = across;
+        this.coarse = lru(Math.max(TILES, across * across));
+        this.joinable = lru(Math.max(TILES, across * across));
+        this.seams = lru(Math.max(SEAMS, 4 * across * across));
 
         final Tiles.Source source = (tx, tz) -> {
             final Tiles.Tile tile = joinable.get(key(tx, tz));
@@ -370,16 +384,10 @@ public final class Regions {
      * a seam's width beyond, since a patch by a tile's border reads the seam there and the seam both its tiles.
      */
     private void prefetch(final int i0, final int j0, final int n) {
-        final int reach = Math.max(WATER_PASSES, ICE_PASSES);
-        final int unit = tiles.size >> 1;
-        final int cells = tiles.patch >> 1;
-        final int beyond = 3 + (tiles.seam >> 1);
-        final int tx0 = Math.floorDiv((Math.floorDiv(i0, tiles.patch) - reach) * cells - beyond, unit);
-        final int tx1 = Math.floorDiv((Math.floorDiv(i0 + n - 1, tiles.patch) + reach + 1) * cells + beyond - 1, unit);
-        final int tz0 = Math.floorDiv((Math.floorDiv(j0, tiles.patch) - reach) * cells - beyond, unit);
-        final int tz1 = Math.floorDiv((Math.floorDiv(j0 + n - 1, tiles.patch) + reach + 1) * cells + beyond - 1, unit);
-
-        if ((tx1 - tx0 + 1) * (tz1 - tz0 + 1) > TILES) return;
+        final int[] xs = tileRange(i0, n);
+        final int[] zs = tileRange(j0, n);
+        final int tx0 = xs[0], tx1 = xs[1], tz0 = zs[0], tz1 = zs[1];
+        if (tx1 - tx0 + 1 > tilesAcross || tz1 - tz0 + 1 > tilesAcross) return;
 
         // Those already in memory are read first, so the ones made now push out others and not them.
         final List<long[]> missing = new ArrayList<>();
@@ -390,16 +398,28 @@ public final class Regions {
         }
         if (missing.size() < 2) return;
 
-        final List<Tiles.Coarse> made = side(missing, at -> tiles.coarse((int) at[0], (int) at[1]));
+        final List<Tiles.Coarse> made = Tiles.side(BUILDERS, missing, at -> tiles.coarse((int) at[0], (int) at[1]));
         for (int k = 0; k < missing.size(); k++) {
             coarse.put(key((int) missing.get(k)[0], (int) missing.get(k)[1]), made.get(k));
         }
     }
 
+    /** The first and last coarse tile, along one axis, that a window starting at a cell and this many cells wide reads. */
+    private int[] tileRange(final int start, final int n) {
+        final int reach = Math.max(WATER_PASSES, ICE_PASSES);
+        final int unit = tiles.size >> 1;
+        final int cells = tiles.patch >> 1;
+        final int beyond = 3 + (tiles.seam >> 1);
+
+        return new int[] {
+                Math.floorDiv((Math.floorDiv(start, tiles.patch) - reach) * cells - beyond, unit),
+                Math.floorDiv((Math.floorDiv(start + n - 1, tiles.patch) + reach + 1) * cells + beyond - 1, unit)};
+    }
+
     /**
      * Makes side by side the patches a window will read that are not in memory. The tiles and seams under them
      * are made first, one after another in the order the patches would ask for them; the patches then only read
-     * them, through a lock since the caches are not safe to share. Each patch is made alone from its place, as
+     * them. Each patch is made alone from its place, as
      * when made in turn.
      */
     private void patches(final int i0, final int j0, final int n) {
@@ -417,67 +437,47 @@ public final class Regions {
             tiles.gather(world, (int) at[0], (int) at[1]);
         }
 
+        // Everything the patches read is in memory now, so they read it from maps of their own that no one changes.
+        // Anything missing after all is made through the shared caches, under a lock.
+        final Map<Long, Tiles.Coarse> tilesHeld = new java.util.HashMap<>(coarse);
+        final Map<String, Tiles.Piece> seamsHeld = new java.util.HashMap<>(seams);
         final Object lock = new Object();
         final Tiles.World shared = new Tiles.World() {
             public Tiles.Coarse coarse(final int tx, final int tz) {
+                final Tiles.Coarse held = tilesHeld.get(key(tx, tz));
+                if (held != null) return held;
                 synchronized (lock) {
                     return world.coarse(tx, tz);
                 }
             }
 
             public Tiles.Piece west(final int tx, final int tz) {
+                final Tiles.Piece held = seamsHeld.get("w" + tx + "," + tz);
+                if (held != null) return held;
                 synchronized (lock) {
                     return world.west(tx, tz);
                 }
             }
 
             public Tiles.Piece north(final int tx, final int tz) {
+                final Tiles.Piece held = seamsHeld.get("n" + tx + "," + tz);
+                if (held != null) return held;
                 synchronized (lock) {
                     return world.north(tx, tz);
                 }
             }
 
             public Tiles.Piece corner(final int bx, final int bz) {
+                final Tiles.Piece held = seamsHeld.get("c" + bx + "," + bz);
+                if (held != null) return held;
                 synchronized (lock) {
                     return world.corner(bx, bz);
                 }
             }
         };
-        final List<Tiles.Piece> made = side(missing, at -> tiles.patch(shared, (int) at[0], (int) at[1]));
+        final List<Tiles.Piece> made = Tiles.side(BUILDERS, missing, at -> tiles.patch(shared, (int) at[0], (int) at[1]));
         for (int k = 0; k < missing.size(); k++) {
             patches.put(key((int) missing.get(k)[0], (int) missing.get(k)[1]), made.get(k));
-        }
-    }
-
-    /**
-     * Makes one thing for each place, up to {@link #BUILDERS} at once, and gives them back in the same order. The
-     * threads are their own: a pool worker waiting on the simulation's parallel streams could take up another
-     * place's work, and these wait on nothing but their own.
-     */
-    private static <T> List<T> side(final List<long[]> places, final java.util.function.Function<long[], T> make) {
-        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(
-                Math.min(BUILDERS, places.size()), runnable -> {
-                    final Thread thread = new Thread(runnable, "TerraForged-Tiles");
-                    thread.setDaemon(true);
-                    return thread;
-                });
-        try {
-            final List<java.util.concurrent.Future<T>> futures = new ArrayList<>();
-            for (final long[] at : places) {
-                futures.add(pool.submit(() -> make.apply(at)));
-            }
-            final List<T> made = new ArrayList<>();
-            for (final java.util.concurrent.Future<T> future : futures) {
-                made.add(future.get());
-            }
-            return made;
-        } catch (final InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        } catch (final java.util.concurrent.ExecutionException e) {
-            throw new IllegalStateException(e.getCause());
-        } finally {
-            pool.shutdownNow();
         }
     }
 
