@@ -1,16 +1,11 @@
 package com.terraforged.strathfall.tiles;
 
-import com.terraforged.strathfall.world.Settings;
+import com.terraforged.strathfall.world.*;
 
 import java.util.ArrayList;
-import java.util.List;
-import com.terraforged.strathfall.world.Glaciers;
-import com.terraforged.strathfall.world.MacroBuilder;
-import com.terraforged.strathfall.world.MacroMap;
-import com.terraforged.strathfall.world.Noise;
-import java.util.stream.IntStream;
-import com.terraforged.strathfall.world.Climate;
 import java.util.Arrays;
+import java.util.List;
+import java.util.stream.IntStream;
 
 /**
  * An endless world cut into square tiles of {@link Settings#worldSize} blocks, each simulated on its own.

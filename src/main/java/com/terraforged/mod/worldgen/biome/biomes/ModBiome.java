@@ -26,9 +26,8 @@ package com.terraforged.mod.worldgen.biome.biomes;
 
 import com.terraforged.mod.CommonAPI;
 import com.terraforged.mod.TerraForged;
-import net.minecraft.core.Registry;
-import net.minecraft.core.registries.Registries;
 import com.terraforged.mod.hooks.BuiltinBiomes;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
 

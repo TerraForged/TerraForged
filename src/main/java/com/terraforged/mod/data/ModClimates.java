@@ -26,15 +26,14 @@ package com.terraforged.mod.data;
 
 import com.terraforged.engine.world.biome.type.BiomeType;
 import com.terraforged.mod.TerraForged;
+import com.terraforged.mod.hooks.BuiltinBiomes;
 import com.terraforged.mod.worldgen.asset.ClimateType;
 import com.terraforged.mod.worldgen.biome.util.BiomeUtil;
 import it.unimi.dsi.fastutil.objects.Object2FloatOpenHashMap;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
-import com.terraforged.mod.hooks.BuiltinBiomes;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 

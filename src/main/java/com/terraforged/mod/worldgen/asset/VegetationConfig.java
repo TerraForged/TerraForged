@@ -30,7 +30,6 @@ import com.terraforged.mod.registry.lazy.LazyTag;
 import com.terraforged.mod.util.seed.ContextSeedable;
 import com.terraforged.mod.worldgen.biome.viability.Viability;
 import com.terraforged.mod.worldgen.biome.viability.ViabilityCodec;
-import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.biome.Biome;

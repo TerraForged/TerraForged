@@ -30,7 +30,6 @@ import com.terraforged.mod.compat.dh.DhBridge;
 import com.terraforged.mod.worldgen.Generator;
 import com.terraforged.mod.worldgen.biome.Source;
 import com.terraforged.mod.worldgen.datapack.DataPackExporter;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 

@@ -25,8 +25,9 @@
 package com.terraforged.mod.registry.lazy;
 
 import com.terraforged.mod.TerraForged;
-import java.util.function.Supplier;
 import net.minecraft.resources.Identifier;
+
+import java.util.function.Supplier;
 
 public abstract class LazyValue<T> implements Supplier<T> {
     protected static final Identifier UNDEFINED = TerraForged.location("undefined");

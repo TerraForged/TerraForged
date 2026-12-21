@@ -24,8 +24,8 @@
 
 package com.terraforged.mod.util;
 
-import net.minecraft.util.Util;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
 
 public class TranslationUtil {
     public static String key(String type, Identifier location) {

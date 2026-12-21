@@ -26,7 +26,9 @@ package com.terraforged.mod.lifecycle;
 
 import com.terraforged.mod.CommonAPI;
 import com.terraforged.mod.TerraForged;
-import com.terraforged.mod.worldgen.asset.*;
+import com.terraforged.mod.worldgen.asset.ClimateType;
+import com.terraforged.mod.worldgen.asset.TerrainType;
+import com.terraforged.mod.worldgen.asset.VegetationConfig;
 import com.terraforged.mod.worldgen.noise.NoiseCodec;
 import net.minecraft.world.level.biome.Biome;
 

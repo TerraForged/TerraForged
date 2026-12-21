@@ -5,11 +5,7 @@ import com.terraforged.strathfall.world.MacroMap.Seamount;
 import com.terraforged.strathfall.world.MacroMap.Trench;
 import com.terraforged.strathfall.world.MacroMap.Volcano;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
-import java.util.PriorityQueue;
+import java.util.*;
 import java.util.stream.IntStream;
 
 /**

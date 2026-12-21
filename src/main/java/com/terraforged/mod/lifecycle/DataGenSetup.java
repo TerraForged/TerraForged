@@ -25,7 +25,10 @@
 package com.terraforged.mod.lifecycle;
 
 import com.terraforged.mod.TerraForged;
-import com.terraforged.mod.data.*;
+import com.terraforged.mod.data.ModBiomes;
+import com.terraforged.mod.data.ModClimates;
+import com.terraforged.mod.data.ModTerrainTypes;
+import com.terraforged.mod.data.ModVegetations;
 
 public class DataGenSetup extends Stage {
     public static final Stage STAGE = new DataGenSetup();

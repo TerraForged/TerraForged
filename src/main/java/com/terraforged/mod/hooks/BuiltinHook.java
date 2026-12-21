@@ -26,10 +26,11 @@ package com.terraforged.mod.hooks;
 
 import com.terraforged.mod.CommonAPI;
 import com.terraforged.mod.registry.DataRegistry;
-import java.util.ArrayList;
-import java.util.List;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.RegistryDataLoader;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class BuiltinHook {
     public static List<RegistryDataLoader.RegistryData<?>> extend(List<RegistryDataLoader.RegistryData<?>> input) {

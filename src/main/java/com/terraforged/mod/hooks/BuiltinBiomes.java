@@ -1,14 +1,9 @@
 package com.terraforged.mod.hooks;
 
 import com.mojang.serialization.Lifecycle;
-import com.terraforged.mod.util.TagLoader;
 import com.terraforged.mod.CommonAPI;
-import java.util.ArrayList;
-import net.minecraft.server.packs.PackResources;
+import com.terraforged.mod.util.TagLoader;
 import com.terraforged.mod.worldgen.datapack.DataPackExporter;
-import java.util.List;
-import java.util.Optional;
-import java.util.stream.Stream;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.RegistrationInfo;
 import net.minecraft.core.Registry;
@@ -19,6 +14,7 @@ import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.RegistryDataLoader;
 import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
 import net.minecraft.server.packs.repository.PackSource;
@@ -26,6 +22,11 @@ import net.minecraft.server.packs.repository.ServerPacksSource;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.validation.DirectoryValidator;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 public final class BuiltinBiomes {
     public static final Registry<Biome> REGISTRY = create();

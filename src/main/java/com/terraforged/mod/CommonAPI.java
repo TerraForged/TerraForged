@@ -24,13 +24,13 @@
 
 package com.terraforged.mod;
 
-import net.minecraft.world.level.biome.Biome;
 import com.terraforged.mod.registry.RegistryManager;
 import com.terraforged.mod.util.ApiHolder;
 import com.terraforged.mod.worldgen.biome.util.matcher.BiomeMatcher;
 import com.terraforged.mod.worldgen.biome.util.matcher.BiomeTagMatcher;
-import net.minecraft.tags.BiomeTags;
 import net.minecraft.server.packs.PackResources;
+import net.minecraft.tags.BiomeTags;
+import net.minecraft.world.level.biome.Biome;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;

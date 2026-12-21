@@ -1,11 +1,11 @@
 package com.terraforged.mod.worldgen.biome;
 
 import com.terraforged.mod.TerraForged;
-import com.terraforged.mod.worldgen.biome.StrathfallBiomeTable.Placement;
+import com.terraforged.mod.worldgen.biome.StrathfallBiomeTable.*;
 import com.terraforged.strathfall.world.ChunkPlan.Habitat;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.biome.Biome;
 

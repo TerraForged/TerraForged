@@ -26,10 +26,11 @@ package com.terraforged.mod.registry.key;
 
 import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.registry.lazy.LazyValue;
-import java.util.function.Supplier;
 import net.minecraft.core.Registry;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+
+import java.util.function.Supplier;
 
 public class EntryKey<T> extends LazyValue<ResourceKey<T>> {
     protected final Supplier<ResourceKey<Registry<T>>> registry;

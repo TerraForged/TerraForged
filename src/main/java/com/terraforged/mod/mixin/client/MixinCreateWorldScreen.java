@@ -30,10 +30,6 @@ import com.terraforged.mod.hooks.DatapackHook;
 import com.terraforged.mod.hooks.SettingsPackHost;
 import com.terraforged.mod.worldgen.datapack.SettingsPack;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
@@ -49,6 +45,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Desc;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 
 @Mixin(CreateWorldScreen.class)
 public abstract class MixinCreateWorldScreen implements SettingsPackHost {

@@ -1,13 +1,7 @@
 package com.terraforged.strathfall.world;
 
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Random;
 
 /**
  * Sites for structures, on three grids: small ruins and challenges on a dense one, outposts, temples, camps and

@@ -1,9 +1,8 @@
 package com.terraforged.strathfall.world;
 
-import java.util.concurrent.ConcurrentHashMap;
-
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Natural caves: a network of winding tubes through the rock, a pure function of the seed and the block position,

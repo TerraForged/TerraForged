@@ -26,13 +26,12 @@ package com.terraforged.mod.worldgen;
 
 import com.terraforged.mod.worldgen.biome.BiomeGenerator;
 import com.terraforged.mod.worldgen.biome.Source;
+import com.terraforged.mod.worldgen.noise.ContinentMode;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions;
-import com.terraforged.mod.worldgen.noise.ContinentMode;
 import com.terraforged.mod.worldgen.terrain.TerrainLevels;
-import net.minecraft.core.Registry;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.chunk.ChunkGenerator;

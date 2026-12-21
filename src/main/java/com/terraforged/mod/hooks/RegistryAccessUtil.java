@@ -27,15 +27,12 @@ package com.terraforged.mod.hooks;
 import com.mojang.serialization.DynamicOps;
 import com.terraforged.mod.Environment;
 import com.terraforged.mod.TerraForged;
+import net.minecraft.core.*;
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.MappedRegistry;
-import net.minecraft.core.Registry;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.WritableRegistry;
 
 public class RegistryAccessUtil {
     public static Optional<RegistryAccess> getRegistryAccess(DynamicOps<?> ops) {

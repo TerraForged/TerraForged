@@ -1,11 +1,11 @@
 package com.terraforged.mod.worldgen.biome;
 
-import com.terraforged.mod.worldgen.biome.util.BiomeUtil;
 import com.terraforged.mod.CommonAPI;
 import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomeClassifier.Candidate;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomeClassifier.Verdict;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomeTable.Placement;
+import com.terraforged.mod.worldgen.biome.util.BiomeUtil;
 import net.minecraft.core.Registry;
 import net.minecraft.world.level.biome.Biome;
 

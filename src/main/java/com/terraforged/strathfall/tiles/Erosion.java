@@ -1,19 +1,9 @@
 package com.terraforged.strathfall.tiles;
 
-import com.terraforged.strathfall.world.Climate;
-import com.terraforged.strathfall.world.Geology;
-import com.terraforged.strathfall.world.MacroBuilder;
-import com.terraforged.strathfall.world.MacroMap;
-import com.terraforged.strathfall.world.Noise;
-import com.terraforged.strathfall.world.Settings;
-import com.terraforged.strathfall.world.Tectonics;
+import com.terraforged.strathfall.world.*;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.PriorityQueue;
 import java.util.stream.IntStream;
 
 /**

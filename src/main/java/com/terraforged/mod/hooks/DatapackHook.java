@@ -26,10 +26,11 @@ package com.terraforged.mod.hooks;
 
 import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.worldgen.datapack.DataPackExporter;
+import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
+import net.minecraft.server.packs.repository.PackRepository;
+
 import java.nio.file.Path;
 import java.util.ArrayList;
-import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
-import net.minecraft.server.packs.repository.*;
 
 public class DatapackHook {
     private static final String PACK_FILE_ID = "file/" + DataPackExporter.PACK_FILE_NAME;

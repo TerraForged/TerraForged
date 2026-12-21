@@ -29,17 +29,13 @@ import com.terraforged.mod.CommonAPI;
 import com.terraforged.mod.hooks.BuiltinHook;
 import com.terraforged.mod.hooks.RegistryAccessUtil;
 import com.terraforged.mod.hooks.RegistryLookupContext;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Stream;
-import net.minecraft.core.RegistrationInfo;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.RegistrationInfo;
 import net.minecraft.core.WritableRegistry;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.RegistryDataLoader;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -47,6 +43,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 @Mixin(RegistryDataLoader.class)
 public class MixinRegistryOps {
