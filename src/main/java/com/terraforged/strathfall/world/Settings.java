@@ -38,6 +38,11 @@ public final class Settings {
      * pieces, or zero. A stream that follows such a line runs dead straight, so the river network bends it.
      */
     public int edgeCells;
+    /**
+     * How far from the map's middle along either axis, in blocks, spawn may lie; zero for anywhere on the map. A
+     * window of an endless world keeps spawn off its margin, whose ground the next window simulates anew.
+     */
+    public double spawnReach;
     /** Simulation cells per side. Must be a multiple of 4. Memory and build time grow with its square. */
     public int mapResolution = 1024;
 
@@ -133,6 +138,7 @@ public final class Settings {
         copy.climateWander = climateWander;
         copy.gradeCells = gradeCells;
         copy.edgeCells = edgeCells;
+        copy.spawnReach = spawnReach;
         copy.mapResolution = mapResolution;
         copy.seaLevel = seaLevel;
         copy.baseHeight = baseHeight;

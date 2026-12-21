@@ -178,6 +178,7 @@ public final class Regions {
         window.climateSpan = settings.worldSize;
         window.gradeCells = GRADE;
         window.edgeCells = tiles.patch;
+        window.spawnReach = blocks * 0.5;
 
         return window;
     }
