@@ -276,9 +276,10 @@ public final class FarTerrain {
                 int chunkX = (blockX >> 4) + (chunk & 1);
                 int chunkZ = (blockZ >> 4) + (chunk >> 1);
                 if (chunks.hasChunk(chunkX, chunkZ)) {
-                    // The game holds it now. Whole, it is Voxy's to show as the player sees it, or was a moment
-                    // ago. In part, as in the fringe round what the player sees, it shows nothing till it is given.
-                    if (chunks.getChunk(chunkX, chunkZ, ChunkStatus.FULL, false) != null) {
+                    // The game holds it now. Whole, it is handed to Voxy as it is, which is sooner than the player
+                    // is sent it. In part, as in the fringe round what the player sees, far ground stands in for it.
+                    if (chunks.getChunk(chunkX, chunkZ, ChunkStatus.FULL, false) instanceof LevelChunk whole) {
+                        VoxyBridge.ingest(level, whole);
                         skip[chunk] = true;
                         unsettled = true;
                         continue;

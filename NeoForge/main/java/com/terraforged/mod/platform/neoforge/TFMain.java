@@ -45,6 +45,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import com.terraforged.mod.compat.dh.DhBridge;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.loading.FMLLoader;
 
@@ -80,6 +81,7 @@ public class TFMain extends TerraForged implements CommonAPI {
     void onInit(FMLCommonSetupEvent event) {
         if (!Environment.DATA_GEN) {
             event.enqueueWork(DataPackExporter::extractDefaultPack);
+            event.enqueueWork(DhBridge::init);
         }
     }
 

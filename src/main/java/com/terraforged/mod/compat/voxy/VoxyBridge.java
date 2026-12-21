@@ -40,6 +40,7 @@ public final class VoxyBridge {
     private static MethodHandle live;
     private static MethodHandle identifierOf;
     private static MethodHandle ingest;
+    private static final java.util.concurrent.atomic.AtomicBoolean INGEST_WARNED = new java.util.concurrent.atomic.AtomicBoolean();
     private static Field sectionData;
     private static Field sectionCount;
     private static Field limiter;
@@ -134,15 +135,18 @@ public final class VoxyBridge {
 
     /** Has Voxy take in a chunk the game made, as it does by itself when one is loaded, over any far ground there. */
     public static void ingest(Level level, LevelChunk chunk) {
-        if (ingest == null) return;
+        if (ingest == null) {
+            if (!INGEST_WARNED.getAndSet(true)) TerraForged.LOG.warn("This Voxy cannot be handed the game's chunks, so near far ground waits for the chunks the player is sent");
+            return;
+        }
 
         try {
             Object identifier = identifierOf.invokeExact((Object) level);
-            if (identifier != null) {
-                boolean taken = (boolean) ingest.invokeExact(identifier, chunk);
-            }
+            boolean taken = identifier != null && (boolean) ingest.invokeExact(identifier, chunk);
+            if (!taken && !INGEST_WARNED.getAndSet(true)) TerraForged.LOG.warn("Voxy would not take a chunk at {} from the game", chunk.getPos());
         } catch (Throwable failed) {
-            // Left as it was; Voxy takes the chunk in again when it next changes.
+            // Left as it was; Voxy takes the chunk in again when the player is sent it.
+            if (!INGEST_WARNED.getAndSet(true)) TerraForged.LOG.warn("Voxy could not be handed a chunk at {}", chunk.getPos(), failed);
         }
     }
 
