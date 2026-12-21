@@ -159,7 +159,7 @@ public class DataGen {
                 .build();
 
         var json = net.minecraft.world.level.biome.Biome.DIRECT_CODEC.encodeStart(ops, bare).getOrThrow().getAsJsonObject();
-        var source = biome.getGenerationSettings();
+        var source = com.terraforged.mod.data.VanillaFeatureOrder.sort(biome.getGenerationSettings());
 
         var features = new com.google.gson.JsonArray();
         for (var step : source.features()) {

@@ -43,17 +43,16 @@
       "minecraft:underwater_magma",
       "minecraft:disk_sand",
       "minecraft:disk_clay",
-      "minecraft:disk_gravel",
-      "minecraft:disk_clay"
+      "minecraft:disk_gravel"
     ],
     [],
     ["minecraft:spring_water", "minecraft:spring_lava"],
     [
       "minecraft:glow_lichen",
-      "minecraft:trees_snowy",
       "minecraft:patch_large_fern",
-      "minecraft:patch_grass_taiga_2",
       "minecraft:patch_tall_grass_2",
+      "minecraft:trees_snowy",
+      "minecraft:patch_grass_taiga_2",
       "minecraft:brown_mushroom_swamp",
       "minecraft:patch_sugar_cane_swamp",
       "minecraft:seagrass_swamp"

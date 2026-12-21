@@ -52,9 +52,9 @@
       "minecraft:trees_snowy",
       "minecraft:patch_grass_taiga",
       "minecraft:patch_dead_bush",
-      "minecraft:patch_berry_rare",
       "minecraft:brown_mushroom_normal",
-      "minecraft:red_mushroom_normal"
+      "minecraft:red_mushroom_normal",
+      "minecraft:patch_berry_rare"
     ],
     ["minecraft:freeze_top_layer"]
   ],
