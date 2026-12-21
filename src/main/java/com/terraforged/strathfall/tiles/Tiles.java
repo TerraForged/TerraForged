@@ -577,8 +577,6 @@ public final class Tiles {
      * that tile alone, and one near a border needs the tiles across it too.
      */
     public Piece patch(final World world, final int px, final int pz) {
-        final int unit = size >> 1;
-        final int band = seam >> 1;
         final int cells = patch >> 1;
         final int i0 = px * cells - 3;
         final int j0 = pz * cells - 3;
@@ -591,23 +589,9 @@ public final class Tiles {
             for (int i = 0; i < n; i++) {
                 final int gi = i0 + i;
                 final int gj = j0 + j;
-                final int bx = Math.floorDiv(gi + unit / 2, unit);
-                final int bz = Math.floorDiv(gj + unit / 2, unit);
-                final boolean nearX = gi - bx * unit >= -band && gi - bx * unit < band;
-                final boolean nearZ = gj - bz * unit >= -band && gj - bz * unit < band;
-                final Grid from;
-                final Grid under;
-                if (nearX || nearZ) {
-                    final Piece piece = nearX && nearZ ? world.corner(bx, bz)
-                            : nearX ? world.west(bx, Math.floorDiv(gj, unit))
-                            : world.north(Math.floorDiv(gi, unit), bz);
-                    from = piece.grid;
-                    under = piece.floor;
-                } else {
-                    final Coarse tile = world.coarse(Math.floorDiv(gi, unit), Math.floorDiv(gj, unit));
-                    from = tile.grid;
-                    under = tile.floor;
-                }
+                final Object source = source(world, gi, gj);
+                final Grid from = source instanceof Piece piece ? piece.grid : ((Coarse) source).grid;
+                final Grid under = source instanceof Piece piece ? piece.floor : ((Coarse) source).floor;
 
                 final int at = (gj - from.j0) * from.nx + gi - from.i0;
                 final int index = j * n + i;
@@ -628,6 +612,38 @@ public final class Tiles {
         erosion.route(floor);
 
         return patch(parent, floor, home, px, pz);
+    }
+
+    /** The tile or seam that holds a cell of level 1 for the patches: a seam within its width of a border, else the tile. */
+    private Object source(final World world, final int gi, final int gj) {
+        final int unit = size >> 1;
+        final int band = seam >> 1;
+        final int bx = Math.floorDiv(gi + unit / 2, unit);
+        final int bz = Math.floorDiv(gj + unit / 2, unit);
+        final boolean nearX = gi - bx * unit >= -band && gi - bx * unit < band;
+        final boolean nearZ = gj - bz * unit >= -band && gj - bz * unit < band;
+        if (nearX && nearZ) return world.corner(bx, bz);
+        if (nearX) return world.west(bx, Math.floorDiv(gj, unit));
+        if (nearZ) return world.north(Math.floorDiv(gi, unit), bz);
+
+        return world.coarse(Math.floorDiv(gi, unit), Math.floorDiv(gj, unit));
+    }
+
+    /**
+     * Asks a world for every tile and seam a patch will read, in the order the patch asks for them, so that they
+     * are made now and the patch itself only reads them.
+     */
+    public void gather(final World world, final int px, final int pz) {
+        final int cells = patch >> 1;
+        final int i0 = px * cells - 3;
+        final int j0 = pz * cells - 3;
+        final int n = cells + 6;
+        world.coarse(Math.floorDiv(px * patch, size), Math.floorDiv(pz * patch, size));
+        for (int j = 0; j < n; j++) {
+            for (int i = 0; i < n; i++) {
+                source(world, i0 + i, j0 + j);
+            }
+        }
     }
 
     /** A receiver of one window as an index into another, or the outlet mark if it lies beyond that one. */
