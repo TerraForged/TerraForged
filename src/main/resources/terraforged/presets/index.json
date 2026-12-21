@@ -1,5 +1,5 @@
 {
-  "presets": ["default", "endless"],
-  "finite": "default",
-  "endless": "endless"
+  "presets": ["standard_infinite", "standard_finite", "epic_finite"],
+  "finite": "standard_finite",
+  "endless": "standard_infinite"
 }
