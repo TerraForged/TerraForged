@@ -80,6 +80,7 @@ public class BiomeGenerator {
         strathfallCaves.decorate(chunk, region, generator);
 
         Surface.smoothWater(chunk, region, terrain.join());
-        Surface.applyPost(chunk, terrain.join(), generator);
+        var clearance = com.terraforged.mod.worldgen.biome.surface.StructureClearance.of(chunk.getPos(), region, structures);
+        Surface.applyPost(chunk, terrain.join(), generator, clearance);
     }
 }

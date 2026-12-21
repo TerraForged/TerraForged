@@ -76,7 +76,12 @@ public class Surface {
         return 70 * (genDepth / 255F);
     }
 
-    public static void applyPost(ChunkAccess chunk, TerrainData terrainData, ChunkGenerator generator) {
+    /**
+     * Sets how deep snow lies from the terrain's height between levels, and clears it from slopes too steep to hold it.
+     * Both fade out towards surface structures, by {@code clearance} when it is not null, so the snow on a village's
+     * paths and plots stays as the game laid it.
+     */
+    public static void applyPost(ChunkAccess chunk, TerrainData terrainData, ChunkGenerator generator, StructureClearance clearance) {
         float norm = gradientNorm(generator.getGenDepth());
         var pos = new BlockPos.MutableBlockPos();
 
@@ -87,10 +92,11 @@ public class Surface {
 
                 var state = chunk.getBlockState(pos);
                 float gradient = terrainData.getGradient(dx, dz, norm);
+                float weight = clearance == null ? 1F : clearance.weight(dx, dz);
 
-                if (gradient < SNOW_SLOPE) {
-                    if (state.getBlock() instanceof SnowLayerBlock) {
-                        smoothSnow(pos, state, chunk, terrainData);
+                if (gradient * weight < SNOW_SLOPE) {
+                    if (state.getBlock() instanceof SnowLayerBlock && weight > 0F) {
+                        smoothSnow(pos, state, chunk, terrainData, weight);
                     }
                 } else {
                     if (state.isAir()) {
@@ -159,12 +165,13 @@ public class Surface {
         return (terrain.isRiver() || terrain.isLake() || terrain.isWetland()) && river == 0;
     }
 
-    protected static void smoothSnow(BlockPos.MutableBlockPos pos, BlockState state, ChunkAccess chunk, TerrainData terrain) {
+    protected static void smoothSnow(BlockPos.MutableBlockPos pos, BlockState state, ChunkAccess chunk, TerrainData terrain, float weight) {
         float height = terrain.getHeight().get(pos.getX(), pos.getZ());
         float delta = height - terrain.getLevels().getHeight(height);
 
-        int layers = 1 + NoiseUtil.floor(delta * 7.9999F);
-        state = state.setValue(SnowLayerBlock.LAYERS, layers);
+        int laid = state.getValue(SnowLayerBlock.LAYERS);
+        float layers = 1 + NoiseUtil.floor(delta * 7.9999F);
+        state = state.setValue(SnowLayerBlock.LAYERS, NoiseUtil.round(NoiseUtil.lerp(laid, layers, weight)));
         chunk.setBlockState(pos, state);
     }
 
