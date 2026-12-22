@@ -78,6 +78,16 @@ public final class RiverNetwork {
 
     /** How far past a brink the ground beside the lip holds the water going over it. */
     private static final double LIP_HOLD = 1.0;
+    /**
+     * How far out from the lip a fall's water comes down: this far at its edges, and further toward the middle of the
+     * river by up to SPILL_MIDDLE as the drop grows to SPILL_DROP, and by SPILL_WIDE more on the greatest falls of a
+     * wide river.
+     */
+    private static final double SPILL = 1.0;
+    private static final double SPILL_MIDDLE = 1.0;
+    private static final double SPILL_WIDE = 1.0;
+    private static final double SPILL_DROP = 8.0;
+    private static final double SPILL_GREAT_DROP = 24.0;
     /** How far downstream of a piece's end a brink is looked for, past which no bank could reach it. */
     private static final float BRINK_LOOKAHEAD = 64f;
     /**
@@ -327,6 +337,8 @@ public final class RiverNetwork {
         public double fall;
         /** True in the plunge pool right under a waterfall. */
         public boolean foot;
+        /** Water level of the river above, where its water comes down onto this channel over a fall; else NaN. */
+        public double spill;
         /** Direction the channel runs in, in radians from +X toward +Z. */
         public double flow;
         /** Blocks the water level falls per block along the channel here; zero over a waterfall's lip. */
@@ -1216,6 +1228,13 @@ public final class RiverNetwork {
         return retreat((int) records.falls[index * FALL_RECORD + 7]);
     }
 
+    /** How far out from the lip a fall's water comes down, at a share of the way from mid river to its edge. */
+    private static double spill(final double drop, final double halfWidth, final double aside) {
+        final double great = Noise.smoothstep(SPILL_DROP, SPILL_GREAT_DROP, drop) * Noise.smoothstep(1.5, 4.0, halfWidth);
+        final double most = SPILL_MIDDLE * Noise.smoothstep(MIN_FALL, SPILL_DROP, drop) + SPILL_WIDE * great;
+        return SPILL + most * (1.0 - aside * aside);
+    }
+
     private static long point(final float x, final float z) {
         return ((long) Float.floatToIntBits(x) << 32) | (Float.floatToIntBits(z) & 0xffffffffL);
     }
@@ -1453,6 +1472,7 @@ public final class RiverNetwork {
         out.detail = 1.0;
         out.fall = 0.0;
         out.foot = false;
+        out.spill = Double.NaN;
         out.flow = 0.0;
         out.gradient = 0.0;
         out.candidates = 0;
@@ -1526,7 +1546,7 @@ public final class RiverNetwork {
                 deepest = Math.min(deepest, level - 1.0 - depth(halfWidth) * Math.pow(1.0 - deep * deep, 0.8));
                 if (relative < nearest) {
                     final double length = Math.sqrt(lengthSq);
-                    final double fromFoot = plunge[s] > 0f ? t * length : Double.MAX_VALUE;
+                    final double fromFoot = plunge[s] > 0f ? t * length + retreat(s - 1) : Double.MAX_VALUE;
                     final double toBrink = lipPiece[s] < 0 ? Double.MAX_VALUE : -pastLip(s, x, z);
                     final double pool = Math.max(0.0, 1.0 - fromFoot / (5.0 + halfWidth));
 
@@ -1541,6 +1561,50 @@ public final class RiverNetwork {
                     out.flow = Math.atan2(dz, dx);
                     out.gradient = length > 1e-6 ? Math.max(0.0, (level0[s] - level1[s]) / length) : 0.0;
                     out.fall = fromFoot < FALL_ZONE ? plunge[s] : toBrink < FALL_ZONE ? brink[lipPiece[s]] : 0.0;
+                }
+            }
+
+            // The river below a fall begins right under where the water truly goes over: from there to the brink on
+            // the map, and as far out as the water comes down, the course of the river above is the lower river's.
+            final int brinkPiece = lipPiece[s];
+            final double past = brinkPiece < 0 ? 0.0 : pastLip(s, x, z);
+            if (wet && past > 0.0) {
+                final double run = Math.sqrt(lengthSq);
+                final double across = s == brinkPiece && along > 1.0
+                        ? Math.abs(dx * (z - z1[s]) - dz * (x - x1[s])) / run : outside + halfWidth;
+                final double relative = across / halfWidth;
+                final double back = retreat(brinkPiece);
+                final double foot = level0[brinkPiece + 1];
+                final double spill = relative < 1.0 ? spill(brink[brinkPiece], halfWidth, relative) : 0.0;
+                if (relative < 1.0 && past <= back + spill
+                        && Math.hypot(x - lipX[s], z - lipZ[s]) < back + spill + halfWidth) {
+                    final double deep = Math.min(1.0, across / Math.max(1e-3, halfWidth - SHELF));
+                    final double bed = foot - 1.0 - depth(halfWidth) * Math.pow(1.0 - deep * deep, 0.8);
+
+                    if (past <= spill) out.spill = Math.max(level1[brinkPiece], Double.isNaN(out.spill) ? -1e6 : out.spill);
+                    out.inset = Math.max(out.inset, halfWidth - across);
+                    deepest = Math.min(deepest, bed);
+                    if (relative < nearest) {
+                        final double pool = Math.max(0.0, 1.0 - past / (5.0 + halfWidth));
+
+                        nearest = relative;
+                        out.channel = true;
+                        out.level = foot;
+                        out.halfWidth = halfWidth;
+                        out.piece = brinkPiece + 1;
+                        out.bed = bed - pool * Math.min(4.0, brink[brinkPiece] * 0.3);
+                        out.foot = past < FALL_ZONE;
+                        out.flow = Math.atan2(dz, dx);
+                        out.gradient = 0.0;
+                        out.fall = out.foot ? brink[brinkPiece] : 0.0;
+                    }
+                } else if (relative >= 1.0 && across - halfWidth < LEVEE_REACH && past <= back
+                        && Math.hypot(x - lipX[s], z - lipZ[s]) < back + halfWidth + LEVEE_REACH
+                        && foot >= TIDAL_LEVEL && foot > drowned) {
+                    // Its banks hold it where the land beside it is lower.
+                    out.levee = Math.max(out.levee, Math.floor(foot));
+                    out.bank = Math.max(out.bank, Math.floor(foot));
+                    out.leveeWater = Math.max(out.leveeWater, foot);
                 }
             }
 

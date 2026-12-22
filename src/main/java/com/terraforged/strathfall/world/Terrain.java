@@ -273,6 +273,8 @@ public final class Terrain {
         public double fall;
         /** True in the plunge pool right under a waterfall. */
         public boolean foot;
+        /** Y of the highest block of the water coming down onto this river column over a fall, or {@link #NO_WATER}. */
+        public int spill;
         /** Direction a river column's water runs in, in radians from +X toward +Z. */
         public double flow;
         /** Blocks a river column's water level falls per block downstream; zero off a river. */
@@ -1061,6 +1063,7 @@ public final class Terrain {
         out.river = river.channel && out.water != NO_WATER && !out.lake;
         out.fall = out.river ? river.fall : 0.0;
         out.foot = out.river && river.foot;
+        out.spill = out.river && !Double.isNaN(river.spill) ? Noise.floor(settings.seaLevel + river.spill) : NO_WATER;
         out.flow = river.flow;
         out.riverGradient = out.river ? river.gradient : 0.0;
         out.banked = banked;

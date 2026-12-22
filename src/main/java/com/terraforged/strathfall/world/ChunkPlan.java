@@ -86,6 +86,8 @@ public final class ChunkPlan {
     public final boolean[] river = new boolean[AREA];
     /** True in the plunge pool right under a waterfall. */
     public final boolean[] foot = new boolean[AREA];
+    /** Y of the highest block of the water coming down onto a river column over a fall, or {@link Terrain#NO_WATER}. */
+    public final int[] spill = new int[AREA];
     /** True where a steep reach of river breaks white over rapids. */
     public final boolean[] rapids = new boolean[AREA];
     /** Direction a river column's water runs in: -128..127 for -pi..pi radians from +X toward +Z. */

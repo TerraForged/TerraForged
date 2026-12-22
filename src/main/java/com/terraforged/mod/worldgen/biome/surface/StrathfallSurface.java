@@ -149,36 +149,58 @@ public final class StrathfallSurface {
     private static final int[] SIDE_Z = {0, 1, 0, -1};
     /** A river standing this far above the column beside it pours down onto it. */
     private static final int FALL_MIN = 2;
+    /** The furthest a fall's water comes down from the river it runs off, in steps from one column to the next. */
+    private static final int FALL_STEPS = 5;
 
     /**
      * Water going over a drop. A river keeps its level to the brink of a waterfall and takes it up again at the foot,
      * and water laid while a world is made never runs by itself, so the face between the two would stand dry. Each
      * column that a river stands well above, right beside it, is filled with falling water from its own top to the
-     * river's level. It is worked out from the plans alone, so the two sides of a chunk border agree.
+     * river's level, and so is each that the plan has the river's water come down on further out from the lip. It is
+     * worked out from the plans alone, so the two sides of a chunk border agree.
      */
     private static void falls(ChunkAccess chunk, int seed, StrathfallNoise noise, BlockPos.MutableBlockPos pos,
                               int x, int z, int dx, int dz) {
         int brink = Integer.MIN_VALUE;
         for (int side = 0; side < 4; side++) {
-            int nx = x + SIDE_X[side];
-            int nz = z + SIDE_Z[side];
-            var plan = noise.plan(seed, nx, nz);
-            int index = noise.planIndex(seed, nx, nz);
-            int water = plan.water[index];
-            if (plan.river[index] && water != com.terraforged.strathfall.world.Terrain.NO_WATER) {
-                brink = Math.max(brink, water);
-            }
+            brink = Math.max(brink, riverLevel(seed, noise, x + SIDE_X[side], z + SIDE_Z[side]));
         }
 
+        brink = Math.max(brink, noise.plan(seed, x, z).spill[noise.planIndex(seed, x, z)]);
+
         int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, dx, dz);
-        if (brink - top < FALL_MIN) return;
+        if (brink < top + FALL_MIN) return;
 
         // As the game itself would leave them: water running off the river at the top, and falling below it.
         var falling = net.minecraft.world.level.material.Fluids.FLOWING_WATER.getFlowing(8, true).createLegacyBlock();
-        var running = net.minecraft.world.level.material.Fluids.FLOWING_WATER.getFlowing(7, false).createLegacyBlock();
+        int steps = stepsFromRiver(seed, noise, x, z, brink);
+        var running = net.minecraft.world.level.material.Fluids.FLOWING_WATER.getFlowing(8 - steps, false).createLegacyBlock();
         for (int y = top + 1; y <= brink; y++) {
             chunk.setBlockState(pos.set(dx, y, dz), y == brink ? running : falling);
         }
+    }
+
+    /** The level of the river on a column, or the least of all numbers where none runs. */
+    private static int riverLevel(int seed, StrathfallNoise noise, int x, int z) {
+        var plan = noise.plan(seed, x, z);
+        int index = noise.planIndex(seed, x, z);
+        return plan.river[index] ? plan.water[index] : Integer.MIN_VALUE;
+    }
+
+    /**
+     * How many columns water at the given level has run across to a column since it left the river. The game thins it
+     * by one at each, and keeps it as it was laid only where it is as thin as that.
+     */
+    private static int stepsFromRiver(int seed, StrathfallNoise noise, int x, int z, int level) {
+        for (int steps = 1; steps < FALL_STEPS; steps++) {
+            for (int ox = -steps; ox <= steps; ox++) {
+                int oz = steps - Math.abs(ox);
+                if (riverLevel(seed, noise, x + ox, z + oz) >= level || riverLevel(seed, noise, x + ox, z - oz) >= level) {
+                    return steps;
+                }
+            }
+        }
+        return FALL_STEPS;
     }
 
     /** The block of one height of a column's ground: its top, the soil under that, or the rock at {@code strataY}. */
