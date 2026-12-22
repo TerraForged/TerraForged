@@ -6,14 +6,18 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "client.MixinCreateWorldScreen",
+    "client.MixinWeatherEffectRenderer",
     "client.MixinWorldCreationUiState"
   ],
   "mixins": [
+    "common.MixinBiome",
+    "common.MixinLevel",
     "common.MixinMinecraftServer",
     "common.MixinPackRepository",
     "common.MixinRegistryAccess",
     "common.MixinRegistryOps",
     "common.MixinRandomState",
+    "common.MixinServerLevel",
     "common.MixinTreeFeature",
     "common.MixinWorldDimensions",
     "common.RegistryLoaderAccessor"

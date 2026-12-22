@@ -80,6 +80,8 @@ public final class StrathfallBiomeClassifier {
     private static final TagKey<Biome> WET = tag("c", "is_wet/overworld"), DRY = tag("c", "is_dry/overworld");
     private static final TagKey<Biome> C_RARE = tag("c", "is_rare");
 
+    /** The game snows in a biome whose own temperature is under this. */
+    private static final float SNOWS_BELOW = 0.15F;
     private static final float ANY_LOW = -1000F, ANY_HIGH = 1000F;
     private static final int ALL_GROUND = (1 << SUBS) - 1;
     private static final int MARSH_GROUND = (1 << SUB_MARSH) | (1 << (SUB_MARSH | SUB_STONY));
@@ -170,7 +172,7 @@ public final class StrathfallBiomeClassifier {
         float degrees = degrees(biome.temperature());
         float minTemperature = degrees - 7F, maxTemperature = degrees + 7F;
         float minMoisture = biome.downfall() - 0.4F, maxMoisture = biome.downfall() + 0.4F;
-        boolean frozen = biome.temperature() < 0.15F || biome.is(SNOWY) || biome.is(ICY);
+        boolean frozen = biome.temperature() < SNOWS_BELOW || biome.is(SNOWY) || biome.is(ICY);
         if (reach != null && reach.maxTemperature - reach.minTemperature < 1.9F) {
             minTemperature = layoutDegrees(reach.minTemperature) - 2F;
             maxTemperature = layoutDegrees(reach.maxTemperature) + 2F;
@@ -187,6 +189,11 @@ public final class StrathfallBiomeClassifier {
         } else {
             if (biome.is(WET)) minMoisture = Math.max(minMoisture, 0.55F);
             if (biome.is(DRY)) maxMoisture = Math.min(maxMoisture, 0.5F);
+        }
+        if (biome.temperature() < SNOWS_BELOW) {
+            // The game lays snow all over such a biome, whatever its maker's layout says of where it lies.
+            maxTemperature = Math.min(maxTemperature, StrathfallBiomes.SNOW_LINE);
+            minTemperature = Math.min(minTemperature, maxTemperature - 2F);
         }
         if (maxTemperature < minTemperature) maxTemperature = minTemperature;
         if (maxMoisture < minMoisture) maxMoisture = minMoisture;

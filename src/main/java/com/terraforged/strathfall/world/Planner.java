@@ -1187,7 +1187,7 @@ public final class Planner {
             plan.habitat[index] = (byte) habitat.ordinal();
         }
 
-        if (!s.far) plan.zone[index] = zone(Habitat.VALUES[plan.habitat[index]], s.arid[index], x, z);
+        if (!s.far) plan.zone[index] = zone(Habitat.VALUES[plan.habitat[index]], temperature, s.arid[index], x, z);
         plan.top[index] = (byte) top.ordinal();
         plan.under[index] = (byte) under.ordinal();
         plan.soilDepth[index] = (byte) depth;
@@ -1991,9 +1991,12 @@ public final class Planner {
     /**
      * The climate of a column's country, for its weather and sounds: that of its habitat where the habitat has one,
      * else hot where the climate is arid, cold where it is cold at sea level, and temperate otherwise. Mountains,
-     * shores and plains thus take the climate of the country they lie in, however cold their tops.
+     * shores and plains thus take the climate of the country they lie in, but for mountains above the snow line,
+     * which are cold country wherever they stand.
      */
-    private byte zone(final Habitat habitat, final double arid, final int x, final int z) {
+    private byte zone(final Habitat habitat, final double temperature, final double arid, final int x, final int z) {
+        if (habitat == Habitat.MOUNTAIN && temperature < SNOW_LINE) return ChunkPlan.COLD;
+
         return switch (habitat) {
             case DESERT, SAVANNA, SCRUB -> ChunkPlan.HOT;
             case TUNDRA, TAIGA, GLACIER -> ChunkPlan.COLD;
@@ -2029,8 +2032,8 @@ public final class Planner {
     private Habitat habitat(final boolean nearCoast, final int aboveSea, final double temperature, final double moisture,
                             final double macroSlope, final double canopy, final double wooded, final Dryland dryland) {
         if (nearCoast && aboveSea < 6) return Habitat.SHORE;
-        if (temperature < -2.0) return Habitat.TUNDRA;
         if (macroSlope > 0.45 || aboveSea > settings.relief() * 0.45) return Habitat.MOUNTAIN;
+        if (temperature < SNOW_LINE) return Habitat.TUNDRA;
         if (moisture < 0.2 && temperature > 10.0) return Habitat.DESERT;
         if (dryland != null) {
             return switch (dryland) {

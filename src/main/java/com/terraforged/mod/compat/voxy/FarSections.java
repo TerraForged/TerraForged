@@ -150,7 +150,7 @@ public final class FarSections implements FarTrees.Planter {
     private StrathfallBiomeSampler sampler;
     private int minY;
     private int maxY;
-    private int seaLevel;
+    private int coolingLevel;
 
     FarSections() {}
 
@@ -160,14 +160,14 @@ public final class FarSections implements FarTrees.Planter {
      * over one after another from the lowest up.
      *
      * @param minY the lowest block of the world, and {@code maxY} the one above its highest
-     * @param seaLevel the level's sea level, above which the air grows colder
+     * @param coolingLevel the level above which the air grows colder
      */
     int build(Sink sink, World world, StrathfallBiomeSampler sampler, FarFlora.Source source, StrathfallNoise noise, int seed, int planX, int planZ,
-              boolean[] skip, int minY, int maxY, int seaLevel) throws Throwable {
+              boolean[] skip, int minY, int maxY, int coolingLevel) throws Throwable {
         this.sink = sink;
         air = sink.compose(SKY_LIGHT, 0, 0);
         data = sink.data();
-        prepare(world, sampler, source, noise, seed, planX, planZ, minY, maxY, seaLevel);
+        prepare(world, sampler, source, noise, seed, planX, planZ, minY, maxY, coolingLevel);
         var plan = columns.plan;
         int originX = planX << 5;
         int originZ = planZ << 5;
@@ -207,7 +207,7 @@ public final class FarSections implements FarTrees.Planter {
      * all that its sections are made from.
      */
     private void prepare(World world, StrathfallBiomeSampler sampler, FarFlora.Source source, StrathfallNoise noise, int seed,
-                         int planX, int planZ, int minY, int maxY, int seaLevel) {
+                         int planX, int planZ, int minY, int maxY, int coolingLevel) {
         if (source != grown) {
             grown = source;
             for (var known : florasOn) known.clear();
@@ -216,7 +216,7 @@ public final class FarSections implements FarTrees.Planter {
         this.sampler = sampler;
         this.minY = minY;
         this.maxY = maxY;
-        this.seaLevel = seaLevel;
+        this.coolingLevel = coolingLevel;
         // Heights reach the game as parts of the world's top, and their gradient is scaled by the world's depth.
         steepness = Surface.gradientNorm(maxY - minY) / maxY;
 
@@ -255,7 +255,7 @@ public final class FarSections implements FarTrees.Planter {
             for (int dz = 0; dz < BIOME_CELL; dz++) {
                 for (int dx = 0; dx < BIOME_CELL; dx++) {
                     int index = ChunkPlan.index(x + dx, z + dz);
-                    cold[index] = holder.value().coldEnoughToSnow(pos.set(originX + x + dx, columns.top[index] + 1, originZ + z + dz), seaLevel);
+                    cold[index] = holder.value().coldEnoughToSnow(pos.set(originX + x + dx, columns.top[index] + 1, originZ + z + dz), coolingLevel);
                 }
             }
         }
@@ -268,11 +268,11 @@ public final class FarSections implements FarTrees.Planter {
      * plans beside it.
      */
     private void growTrees(FarFlora.Source source, StrathfallNoise noise, StrathfallBiomeSampler sampler, int seed,
-                           int planX, int planZ, int minY, int maxY, int seaLevel) {
+                           int planX, int planZ, int minY, int maxY, int coolingLevel) {
         treesOnly = true;
         try {
             var world = noise.region(seed, planX << 5, planZ << 5).world();
-            prepare(world, sampler, source, noise, seed, planX, planZ, minY, maxY, seaLevel);
+            prepare(world, sampler, source, noise, seed, planX, planZ, minY, maxY, coolingLevel);
         } finally {
             treesOnly = false;
         }
@@ -483,7 +483,7 @@ public final class FarSections implements FarTrees.Planter {
                 int blockX = chunkX << 4, blockZ = chunkZ << 4;
                 if (noise.local(blockX) != blockX || noise.local(blockZ) != blockZ) return true;
                 if (beside == null) beside = new FarSections();
-                beside.growTrees(grown, noise, sampler, seed, chunkX >> 1, chunkZ >> 1, minY, maxY, seaLevel);
+                beside.growTrees(grown, noise, sampler, seed, chunkX >> 1, chunkZ >> 1, minY, maxY, coolingLevel);
                 // Taken from what it grew, as another thread may have emptied the kept trees since.
                 known = beside.keptHere[chunk(chunkX, chunkZ)];
             }

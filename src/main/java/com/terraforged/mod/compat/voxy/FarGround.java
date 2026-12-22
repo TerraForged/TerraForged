@@ -2,6 +2,7 @@ package com.terraforged.mod.compat.voxy;
 
 import com.terraforged.mod.worldgen.GeneratorPreset;
 import com.terraforged.mod.worldgen.Seeds;
+import com.terraforged.mod.worldgen.biome.SimulatedClimate;
 import com.terraforged.mod.worldgen.biome.Source;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomeSampler;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
@@ -23,6 +24,8 @@ public final class FarGround {
     public final int minY;
     public final int maxY;
     public final int seaLevel;
+    /** The level above which the game cools the air: see {@link SimulatedClimate}. */
+    private final int coolingLevel;
     private final ThreadLocal<FarSections> builders = ThreadLocal.withInitial(FarSections::new);
 
     private FarGround(ServerLevel level, StrathfallNoise noise, StrathfallBiomeSampler sampler) {
@@ -34,6 +37,7 @@ public final class FarGround {
         this.minY = generator.getLevels().minY;
         this.maxY = generator.getLevels().maxY;
         this.seaLevel = level.getSeaLevel();
+        this.coolingLevel = SimulatedClimate.coolingLevel(level, seaLevel);
     }
 
     /** The far ground of a level, or null where the level is not made by the simulation. */
@@ -61,6 +65,6 @@ public final class FarGround {
     /** As {@link #build(FarSections.Sink, int, int)}, but for the chunks {@code skip} marks, in the order of {@link FarSections#chunk}. */
     int build(FarSections.Sink sink, int planX, int planZ, boolean[] skip) throws Throwable {
         var world = noise.region(seed, planX * PLAN, planZ * PLAN).world();
-        return builders.get().build(sink, world, sampler, flora, noise, seed, planX, planZ, skip, minY, maxY, seaLevel);
+        return builders.get().build(sink, world, sampler, flora, noise, seed, planX, planZ, skip, minY, maxY, coolingLevel);
     }
 }
