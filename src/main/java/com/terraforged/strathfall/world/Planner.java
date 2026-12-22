@@ -522,6 +522,7 @@ public final class Planner {
                 plan.water[index] = column.water;
                 plan.river[index] = column.river;
                 plan.foot[index] = column.foot;
+                plan.spill[index] = column.spill;
                 final double rapids = RAPIDS_SHARE * Noise.smoothstep(RAPIDS_FROM, RAPIDS_FULL, column.riverGradient)
                         * Noise.smoothstep(RAPIDS_NARROWEST, RAPIDS_WIDE, column.riverHalfWidth);
                 plan.rapids[index] = column.river && !column.foot
