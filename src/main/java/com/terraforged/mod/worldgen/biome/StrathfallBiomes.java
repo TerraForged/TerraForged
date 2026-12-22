@@ -26,6 +26,11 @@ public interface StrathfallBiomes {
 
     /** The sea deeper than this many blocks is deep ocean. */
     int DEEP_SEA = 28;
+    /**
+     * The planner lays snow on land colder than this. A biome the game snows in belongs on colder land alone, or the
+     * game lays snow where the simulation has none.
+     */
+    float SNOW_LINE = -2F;
 
     /** True for a column under the sea's own water, whatever the planner calls what lies on it. */
     static boolean sea(ChunkPlan plan, int index, int seaLevel) {
@@ -80,18 +85,18 @@ public interface StrathfallBiomes {
         }
 
         if (water && habitat != Habitat.SWAMP) {
-            return temperature < -2F ? Biomes.FROZEN_RIVER : Biomes.RIVER;
+            return temperature < SNOW_LINE ? Biomes.FROZEN_RIVER : Biomes.RIVER;
         }
 
         switch (habitat) {
             case SHORE, ISLAND_SHORE:
-                if (temperature < -2F) return Biomes.SNOWY_BEACH;
+                if (temperature < SNOW_LINE) return Biomes.SNOWY_BEACH;
                 return stony ? Biomes.STONY_SHORE : Biomes.BEACH;
             case GLACIER:
                 return height > 0.3F ? Biomes.FROZEN_PEAKS : choice > 0.94F ? Biomes.ICE_SPIKES : Biomes.SNOWY_PLAINS;
             case MOUNTAIN:
                 if (temperature < -4F) return moisture > 0.55F ? Biomes.JAGGED_PEAKS : Biomes.FROZEN_PEAKS;
-                if (temperature < 2F) return moisture > 0.6F && height < 0.5F ? Biomes.GROVE : Biomes.SNOWY_SLOPES;
+                if (temperature < SNOW_LINE) return moisture > 0.6F && height < 0.5F ? Biomes.GROVE : Biomes.SNOWY_SLOPES;
                 if (temperature < 11F) {
                     if (moisture < 0.4F) return Biomes.WINDSWEPT_GRAVELLY_HILLS;
                     return moisture > 0.75F ? Biomes.WINDSWEPT_FOREST : Biomes.WINDSWEPT_HILLS;
@@ -99,11 +104,11 @@ public interface StrathfallBiomes {
                 if (temperature > 19F && moisture < 0.5F) return Biomes.WINDSWEPT_SAVANNA;
                 return Biomes.STONY_PEAKS;
             case TUNDRA:
-                if (temperature < -2F) return choice > 0.96F ? Biomes.ICE_SPIKES : Biomes.SNOWY_PLAINS;
+                if (temperature < SNOW_LINE) return choice > 0.96F ? Biomes.ICE_SPIKES : Biomes.SNOWY_PLAINS;
                 if (form == ChunkPlan.FORM_MARSH) return COLD_MARSH;
                 return TUNDRA;
             case TAIGA:
-                if (temperature < -2F) return Biomes.SNOWY_TAIGA;
+                if (temperature < SNOW_LINE) return Biomes.SNOWY_TAIGA;
                 if (moisture > 0.85F) return choice < 0.5F ? Biomes.OLD_GROWTH_SPRUCE_TAIGA : Biomes.OLD_GROWTH_PINE_TAIGA;
                 return Biomes.TAIGA;
             case FOREST:

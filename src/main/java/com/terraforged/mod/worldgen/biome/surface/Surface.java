@@ -176,10 +176,14 @@ public class Surface {
     }
 
     protected static void erodeSnow(BlockPos.MutableBlockPos pos, ChunkAccess chunk) {
-        chunk.setBlockState(pos, Blocks.AIR.defaultBlockState());
+        int y0 = pos.getY();
+        int y1 = Math.max(y0 - SNOW_SCOUR, 0);
 
-        int y0 = pos.getY() - 1;
-        int y1 = Math.max(pos.getY() - SNOW_SCOUR, 0);
+        // A layer lies on the ground, but a full block of snow is the ground and must leave stone in its place.
+        if (chunk.getBlockState(pos).getBlock() instanceof SnowLayerBlock) {
+            chunk.setBlockState(pos, Blocks.AIR.defaultBlockState());
+            y0--;
+        }
 
         for (int y = y0; y > y1; y--) {
             pos.setY(y);

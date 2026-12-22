@@ -311,7 +311,7 @@ public abstract class WorldPreview {
         if (at.volcanic > 0.5) return VOLCANIC;
         if (temperature < -2.0) return at.glacial > 0.5 ? ICE : SNOW;
         if (h < 5.0 && at.coast < 40.0) return SHORE;
-        if (at.steep > 0.45 || h > s.relief() * 0.45) return temperature < 2.0 ? SNOW : ROCK;
+        if (at.steep > 0.45 || h > s.relief() * 0.45) return ROCK;
         if (moisture < 0.2 && temperature > 10.0) return DESERT;
 
         final double hardy = temperature - 9.0 * h / s.relief();
