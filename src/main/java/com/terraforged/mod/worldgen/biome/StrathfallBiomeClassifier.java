@@ -190,11 +190,6 @@ public final class StrathfallBiomeClassifier {
             if (biome.is(WET)) minMoisture = Math.max(minMoisture, 0.55F);
             if (biome.is(DRY)) maxMoisture = Math.min(maxMoisture, 0.5F);
         }
-        if (biome.temperature() < SNOWS_BELOW) {
-            // The game lays snow all over such a biome, whatever its maker's layout says of where it lies.
-            maxTemperature = Math.min(maxTemperature, StrathfallBiomes.SNOW_LINE);
-            minTemperature = Math.min(minTemperature, maxTemperature - 2F);
-        }
         if (maxTemperature < minTemperature) maxTemperature = minTemperature;
         if (maxMoisture < minMoisture) maxMoisture = minMoisture;
 
@@ -362,6 +357,12 @@ public final class StrathfallBiomeClassifier {
                 maxTemperature = ANY_HIGH;
                 minMoisture = ANY_LOW;
                 maxMoisture = ANY_HIGH;
+            }
+            if (biome.temperature() < SNOWS_BELOW && zones != zones(Habitat.GLACIER)) {
+                // The game lays snow all over such a biome, whatever its maker's layout says of where it lies.
+                climate = true;
+                maxTemperature = Math.min(maxTemperature, StrathfallBiomes.SNOW_LINE);
+                minTemperature = Math.min(minTemperature, maxTemperature - 2F);
             }
             if (minHeight > ANY_LOW) country.append(", high ground");
 

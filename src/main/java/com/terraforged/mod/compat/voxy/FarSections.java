@@ -334,7 +334,7 @@ public final class FarSections implements FarTrees.Planter {
                 // below, so the top block of the ground is shown as snow instead, which also keeps the height the same.
                 // On steep ground the game clears the snow away and leaves stone where soil or snow was under it,
                 // by the same measure of steepness as is used here.
-                boolean scoured = cold[index] && bare && columns.slope[index] * steepness >= Surface.SNOW_SLOPE;
+                boolean scoured = (cold[index] || plan.top[index] == Soil.SNOW.ordinal()) && bare && columns.slope[index] * steepness >= Surface.SNOW_SLOPE;
                 boolean snowy = !scoured && cold[index] && bare && plan.top[index] != Soil.ICE.ordinal() && plan.top[index] != Soil.ICE_CLEAR.ordinal();
                 boolean frozen = cold[index] && water != Terrain.NO_WATER && top == water;
 
