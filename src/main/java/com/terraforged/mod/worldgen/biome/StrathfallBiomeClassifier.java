@@ -363,6 +363,11 @@ public final class StrathfallBiomeClassifier {
                 climate = true;
                 maxTemperature = Math.min(maxTemperature, StrathfallBiomes.SNOW_LINE);
                 minTemperature = Math.min(minTemperature, maxTemperature - 2F);
+                // The planner calls all low country above the snow line tundra, its woods and plains among it.
+                if ((zones & zones(Habitat.TAIGA, Habitat.FOREST, Habitat.PLAINS)) != 0) {
+                    zones |= zones(Habitat.TUNDRA);
+                    country.append(" under snow");
+                }
             }
             if (minHeight > ANY_LOW) country.append(", high ground");
 
