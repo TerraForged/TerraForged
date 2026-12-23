@@ -32,8 +32,6 @@ public final class Regions {
     /** Coarse tiles and seams kept at the least. A window may read more; see {@link #tilesAcross}. */
     private static final int TILES = 6;
     private static final int SEAMS = 24;
-    /** Coarse tiles or patches simulated side by side when a window wants several: half the cores, and no more than eight. */
-    private static final int BUILDERS = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() / 2));
 
     public final int seed;
     public final Settings settings;
@@ -399,7 +397,7 @@ public final class Regions {
         }
         if (missing.size() < 2) return;
 
-        final List<Tiles.Coarse> made = Tiles.side(BUILDERS, missing, at -> tiles.coarse((int) at[0], (int) at[1]));
+        final List<Tiles.Coarse> made = Tiles.side(missing, at -> tiles.coarse((int) at[0], (int) at[1]));
         for (int k = 0; k < missing.size(); k++) {
             coarse.put(key((int) missing.get(k)[0], (int) missing.get(k)[1]), made.get(k));
         }
@@ -476,7 +474,7 @@ public final class Regions {
                 }
             }
         };
-        final List<Tiles.Piece> made = Tiles.side(BUILDERS, missing, at -> tiles.patch(shared, (int) at[0], (int) at[1]));
+        final List<Tiles.Piece> made = Tiles.side(missing, at -> tiles.patch(shared, (int) at[0], (int) at[1]));
         for (int k = 0; k < missing.size(); k++) {
             patches.put(key((int) missing.get(k)[0], (int) missing.get(k)[1]), made.get(k));
         }
