@@ -4,6 +4,7 @@ import com.terraforged.strathfall.world.MacroBuilder;
 import com.terraforged.strathfall.world.MacroMap;
 import com.terraforged.strathfall.world.Settings;
 import com.terraforged.strathfall.world.World;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -389,7 +390,7 @@ public final class Regions {
         if (tx1 - tx0 + 1 > tilesAcross || tz1 - tz0 + 1 > tilesAcross) return;
 
         // Those already in memory are read first, so the ones made now push out others and not them.
-        final List<long[]> missing = new ArrayList<>();
+        final var missing = new ObjectArrayList<long[]>();
         for (int tz = tz0; tz <= tz1; tz++) {
             for (int tx = tx0; tx <= tx1; tx++) {
                 if (coarse.get(key(tx, tz)) == null) missing.add(new long[] {tx, tz});
@@ -397,9 +398,10 @@ public final class Regions {
         }
         if (missing.size() < 2) return;
 
-        final List<Tiles.Coarse> made = Tiles.side(missing, at -> tiles.coarse((int) at[0], (int) at[1]));
+        final var made = Tiles.side(missing, Tiles.Coarse[]::new, at -> tiles.coarse((int) at[0], (int) at[1]));
+
         for (int k = 0; k < missing.size(); k++) {
-            coarse.put(key((int) missing.get(k)[0], (int) missing.get(k)[1]), made.get(k));
+            coarse.put(key((int) missing.get(k)[0], (int) missing.get(k)[1]), made[k]);
         }
     }
 
@@ -424,23 +426,27 @@ public final class Regions {
     private void patches(final int i0, final int j0, final int n) {
         final int reach = Math.max(WATER_PASSES, ICE_PASSES);
         final int size = tiles.patch;
-        final List<long[]> missing = new ArrayList<>();
+        final var missing = new ObjectArrayList<long[]>();
         for (int pz = Math.floorDiv(j0, size) - reach; pz <= Math.floorDiv(j0 + n - 1, size) + reach; pz++) {
             for (int px = Math.floorDiv(i0, size) - reach; px <= Math.floorDiv(i0 + n - 1, size) + reach; px++) {
                 if (patches.get(key(px, pz)) == null) missing.add(new long[] {px, pz});
             }
         }
+
         if (missing.size() < 2 || missing.size() > PATCHES) return;
 
-        for (final long[] at : missing) {
+        for (int i = 0; i < missing.size(); i++) {
+            final long[] at = missing.get(i);
             tiles.gather(world, (int) at[0], (int) at[1]);
         }
 
         // Everything the patches read is in memory now, so they read it from maps of their own that no one changes.
         // Anything missing after all is made through the shared caches, under a lock.
-        final Map<Long, Tiles.Coarse> tilesHeld = new HashMap<>(coarse);
-        final Map<String, Tiles.Piece> seamsHeld = new HashMap<>(seams);
+        final var tilesHeld = new HashMap<>(coarse);
+        final var seamsHeld = new HashMap<>(seams);
+
         final Object lock = new Object();
+
         final Tiles.World shared = new Tiles.World() {
             public Tiles.Coarse coarse(final int tx, final int tz) {
                 final Tiles.Coarse held = tilesHeld.get(key(tx, tz));
@@ -474,9 +480,11 @@ public final class Regions {
                 }
             }
         };
-        final List<Tiles.Piece> made = Tiles.side(missing, at -> tiles.patch(shared, (int) at[0], (int) at[1]));
+
+        final var made = Tiles.side(missing, Tiles.Piece[]::new, at -> tiles.patch(shared, (int) at[0], (int) at[1]));
+
         for (int k = 0; k < missing.size(); k++) {
-            patches.put(key((int) missing.get(k)[0], (int) missing.get(k)[1]), made.get(k));
+            patches.put(key((int) missing.get(k)[0], (int) missing.get(k)[1]), made[k]);
         }
     }
 

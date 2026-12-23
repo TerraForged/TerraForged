@@ -1,6 +1,7 @@
 package com.terraforged.strathfall.tiles;
 
 import com.terraforged.strathfall.world.*;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -12,6 +13,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.stream.IntStream;
 
 /**
@@ -176,14 +178,10 @@ public final class Tiles {
     /** Measures the fixed figures off a few tiles simulated the way a finite world is, each on its own measure. */
     public Calibration calibrate(final int[][] tiles) {
         final Calibration result = new Calibration();
-        final Raw[] raws = new Raw[tiles.length];
         float[] heights = new float[0];
         int count = 0;
 
-        final List<Raw> made = side(Arrays.asList(tiles), tile -> nested(tile[0], tile[1], Double.NaN));
-        for (int t = 0; t < tiles.length; t++) {
-            raws[t] = made.get(t);
-        }
+        final var raws = side(tiles, Raw[]::new, tile -> nested(tile[0], tile[1], Double.NaN));
 
         for (int t = 0; t < tiles.length; t++) {
             final Grid grid = raws[t].levels[0];
@@ -256,14 +254,26 @@ public final class Tiles {
      * caller goes on to use. Never call it from inside {@code make}: the outer calls could hold every thread the
      * inner ones wait for.
      */
-    static <P, T> List<T> side(final List<P> places, final Function<P, T> make) {
-        final List<CompletableFuture<T>> work = new ArrayList<>();
-        for (final P place : places) {
-            work.add(CompletableFuture.supplyAsync(() -> make.apply(place), WORKERS));
-        }
-        CompletableFuture.allOf(work.toArray(CompletableFuture[]::new)).join();
+    static <P, T> T[] side(final P[] places, final IntFunction<T[]> array, final Function<P, T> make) {
+        return side(places, places.length, array, make);
+    }
 
-        return work.stream().map(CompletableFuture::join).toList();
+    static <P, T> T[] side(final ObjectArrayList<P> places, final IntFunction<T[]> array, final Function<P, T> make) {
+        return side(places.elements(), places.size(), array, make);
+    }
+
+    private static <P, T> T[] side(final P[] places, final int count, final IntFunction<T[]> array, final Function<P, T> make) {
+        final var work = new CompletableFuture[count];
+        final var results = array.apply(count);
+
+        for (int i = 0; i < count; ++i) {
+            final int index = i;
+            work[i] = CompletableFuture.runAsync(() -> results[index] = make.apply(places[index]), WORKERS);
+        }
+
+        CompletableFuture.allOf(work).join();
+
+        return results;
     }
 
     /** Threads that go once no window has been built for a while, and are made again when one is. */
