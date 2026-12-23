@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
  * Makes a world's table of biomes from those the game holds, and writes to the log where every biome of a mod was
@@ -71,12 +72,20 @@ public final class StrathfallBiomeReport {
 
         for (var candidate : candidates) {
             String unfit = StrathfallBiomeClassifier.unfit(candidate);
+            var regionWeight = points.regionWeight(candidate.biome());
+            if (unfit == null && regionWeight != null && regionWeight <= 0) unfit = "its TerraBlender regions have no weight";
             var verdict = unfit != null
                     ? new Verdict(candidate.biome(), List.of(), "", "", unfit)
                     : classifier.classify(candidate);
             verdicts.add(verdict);
             placements.addAll(verdict.placements());
         }
+        double commonWeight = usualRegionWeight(placements, points, false);
+        double rareWeight = usualRegionWeight(placements, points, true);
+        placements.replaceAll(placement -> {
+            var regionWeight = points.regionWeight(placement.biome());
+            return regionWeight == null ? placement : placement.scaled(regionWeight / (placement.rare() ? rareWeight : commonWeight));
+        });
 
         var table = new StrathfallBiomeTable(placements, moddedShare, rareShare);
 
@@ -87,8 +96,10 @@ public final class StrathfallBiomeReport {
             if (verdict.skipped() != null) continue;
             placed++;
             int kinds = table.kinds(verdict.biome());
-            lines.add(String.format(Locale.ROOT, "  %-40s %s [by %s] -> %.1f%% of biome cells in the %d kinds of country it fits",
-                    verdict.biome().identifier(), verdict.country(), verdict.by(), 100 * table.share(verdict.biome()), kinds)
+            var regionWeight = points.regionWeight(verdict.biome());
+            String region = regionWeight == null ? "" : String.format(Locale.ROOT, ", region weight %.0f", regionWeight);
+            lines.add(String.format(Locale.ROOT, "  %-40s %s%s [by %s] -> %.1f%% of biome cells in the %d kinds of country it fits",
+                    verdict.biome().identifier(), verdict.country(), region, verdict.by(), 100 * table.share(verdict.biome()), kinds)
                     + (kinds == 0 ? (moddedShare <= 0F ? " (modded biomes are turned off)" : " (NOT PLACED: nothing in the world matches)") : ""));
         }
         for (var verdict : verdicts) {
@@ -97,5 +108,15 @@ public final class StrathfallBiomeReport {
         }
         lines.add(String.format(Locale.ROOT, "  %d placed, %d left out", placed, verdicts.size() - placed));
         return table;
+    }
+
+    /**
+     * The mean region weight of a tier's biomes. Weights count against it, so that they set how a tier is shared among
+     * mods and leave the share of mods against the rules to the player's setting. A biome of no region counts as usual.
+     */
+    private static double usualRegionWeight(List<Placement> placements, StrathfallBiomePoints points, boolean rare) {
+        return placements.stream().filter(placement -> placement.rare() == rare)
+                .map(placement -> points.regionWeight(placement.biome())).filter(Objects::nonNull)
+                .mapToDouble(Double::doubleValue).average().orElse(1);
     }
 }

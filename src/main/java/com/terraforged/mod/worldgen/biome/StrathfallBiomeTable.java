@@ -109,6 +109,11 @@ public final class StrathfallBiomeTable {
                     && moisture >= minMoisture && moisture <= maxMoisture
                     && height >= minHeight && height <= maxHeight;
         }
+
+        Placement scaled(double by) {
+            return new Placement(biome, zones, subs, minTemperature, maxTemperature, minMoisture, maxMoisture, minHeight,
+                    maxHeight, rare, (float) (weight * by));
+        }
     }
 
     /** One kind of country: its biomes, by their numbers, and the share of the draw below which each is taken. */
