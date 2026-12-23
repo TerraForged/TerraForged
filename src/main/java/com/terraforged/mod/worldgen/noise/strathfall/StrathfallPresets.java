@@ -22,17 +22,19 @@ import java.util.*;
  * server and the checks have them as well as the settings screen. A player's own are files of the same form in a
  * folder of the config.
  *
- * <p>A preset is {@code {"name": ..., "options": {key: value, ...}}}. An option it leaves out takes what the
- * default preset has: the first the index lists, which must give every option. The name of a built-in preset is a
- * key in the language file; a player's own is shown as written.
+ * <p>A preset is {@code {"name": ..., "description": ..., "options": {key: value, ...}}}. The description may be
+ * left out. An option the preset leaves out takes what the default preset has: the first the index lists, which must give
+ * every option. The name and description of a built-in preset are keys in the language file; a player's own are
+ * shown as written.
  */
 public final class StrathfallPresets {
     /**
      * A preset as read.
      *
-     * @param id its file's name, less ".json"
+     * @param id          its file's name, less ".json"
+     * @param description empty where the file gives none
      */
-    public record Preset(String id, String name, boolean builtIn, StrathfallOptions options) {}
+    public record Preset(String id, String name, String description, boolean builtIn, StrathfallOptions options) {}
 
     /** The built-in presets in the order they are listed; the first is the default, that the rest are filled out from. */
     public record Index(List<String> presets) {
@@ -46,6 +48,7 @@ public final class StrathfallPresets {
     private static final long LARGEST_FILE = 64 * 1024;
     private static final int LONGEST_ID = 48;
     public static final int LONGEST_NAME = 32;
+    private static final int LONGEST_DESCRIPTION = 200;
     // The mod's own log by name: TerraForged.LOG would load the mod's main class, which a check run without the game cannot.
     private static final Logger LOG = LogManager.getLogger(TerraForged.TITLE);
 
@@ -91,7 +94,7 @@ public final class StrathfallPresets {
         var presets = new ArrayList<Preset>();
         for (String id : index().presets()) {
             var json = readResource(id + ".json");
-            presets.add(new Preset(id, name(json, id), true, StrathfallOptions.fromMap(values(json, ROOT + id + ".json"))));
+            presets.add(new Preset(id, name(json, id), description(json), true, StrathfallOptions.fromMap(values(json, ROOT + id + ".json"))));
         }
         return List.copyOf(presets);
     }
@@ -130,17 +133,20 @@ public final class StrathfallPresets {
                     LOG.warn("Passed over {}: it is not a preset file", file);
                     continue;
                 }
-                JsonObject json;
-                try (var reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-                    json = JsonParser.parseReader(reader).getAsJsonObject();
-                }
-                presets.add(new Preset(id, name(json, id), false, StrathfallOptions.fromMap(values(json, file.toString()))));
+                var json = readFile(file);
+                presets.add(new Preset(id, name(json, id), description(json), false, StrathfallOptions.fromMap(values(json, file.toString()))));
             } catch (IOException | RuntimeException e) {
                 LOG.warn("Passed over the preset {}: {}", file, e.getMessage());
             }
         }
         presets.sort(Comparator.comparing(preset -> preset.name().toLowerCase(Locale.ROOT)));
         return presets;
+    }
+
+    private static JsonObject readFile(Path file) throws IOException {
+        try (var reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            return JsonParser.parseReader(reader).getAsJsonObject();
+        }
     }
 
     /**
@@ -163,23 +169,25 @@ public final class StrathfallPresets {
 
     /**
      * Writes a preset of every option into a folder, as the file of the given id, over the one there if there is
-     * one. The id is one {@link #fileId} made or one {@link #user} read.
+     * one, whose description is kept. The id is one {@link #fileId} made or one {@link #user} read.
      */
     public static Preset save(Path dir, String id, String name, StrathfallOptions options) throws IOException {
         if (!isFileId(id)) throw new IllegalArgumentException("Not a preset file name: " + id);
 
+        var file = dir.resolve(id + ".json");
+        String description = descriptionIn(file);
         var json = new JsonObject();
         json.addProperty("name", name.strip());
+        if (!description.isEmpty()) json.addProperty("description", description);
         var values = new JsonObject();
         options.asMap().forEach(values::addProperty);
         json.add("options", values);
 
         Files.createDirectories(dir);
-        var file = dir.resolve(id + ".json");
         var temporary = dir.resolve(id + ".json.tmp");
         Files.writeString(temporary, new GsonBuilder().setPrettyPrinting().create().toJson(json), StandardCharsets.UTF_8);
         Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-        return new Preset(id, name.strip(), false, options.copy());
+        return new Preset(id, name.strip(), description, false, options.copy());
     }
 
     public static void delete(Path dir, Preset preset) throws IOException {
@@ -193,6 +201,22 @@ public final class StrathfallPresets {
         var name = json.get("name");
         String text = name != null && name.isJsonPrimitive() && !name.getAsString().isBlank() ? name.getAsString().strip() : id;
         return text.length() > LONGEST_NAME ? text.substring(0, LONGEST_NAME) : text;
+    }
+
+    private static String description(JsonObject json) {
+        var description = json.get("description");
+        if (description == null || !description.isJsonPrimitive()) return "";
+        String text = description.getAsString().strip();
+        return text.length() > LONGEST_DESCRIPTION ? text.substring(0, LONGEST_DESCRIPTION) : text;
+    }
+
+    /** The description in a player's preset file, empty where there is no file or it cannot be read. */
+    private static String descriptionIn(Path file) {
+        try {
+            return Files.isRegularFile(file) && Files.size(file) <= LARGEST_FILE ? description(readFile(file)) : "";
+        } catch (IOException | RuntimeException e) {
+            return "";
+        }
     }
 
     /** The numbers under "options", by key. Anything there that is not a number is passed over. */

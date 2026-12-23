@@ -32,6 +32,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.levelgen.WorldOptions;
@@ -71,6 +72,7 @@ public class WorldSettingsScreen extends Screen {
     private static final double CLOSEST = 16.0;
     private static final int LARGEST_TEXTURE = 2048;
     private static final int ENTRY = 16;
+    private static final int DESCRIPTION_LINE = 10;
     private static final Path PRESETS = DataPackExporter.CONFIG_DIR.resolve("presets");
 
     private final CreateWorldScreen parent;
@@ -128,8 +130,12 @@ public class WorldSettingsScreen extends Screen {
     /** One slider, or the heading over a group of them when it has none, or the preset's name when it has neither. */
     private record Row(Component heading, OptionSlider slider, int offset) {}
 
-    /** One preset in the list, or a line of text over or among them when it has none. */
-    private record PresetRow(Component text, Preset preset, int offset, boolean note) {}
+    /** One preset in the list with its description under it, or a line of text over or among them when it has none. */
+    private record PresetRow(Component text, Preset preset, List<FormattedCharSequence> description, int offset, boolean note) {
+        int height() {
+            return description.isEmpty() ? ENTRY : ENTRY + description.size() * DESCRIPTION_LINE + 2;
+        }
+    }
 
     /** A drawn piece of the map: what it shows and its pixels, row by row as 0xAARRGGBB. */
     private record Picture(WorldPreview preview, WorldPreview.Layer layer, double west, double north,
@@ -258,17 +264,19 @@ public class WorldSettingsScreen extends Screen {
         presetRows.clear();
         int offset = 0;
         for (boolean builtIn : new boolean[] {true, false}) {
-            presetRows.add(new PresetRow(Component.translatable(builtIn ? "terraforged.settings.preset.builtin" : "terraforged.settings.preset.yours"), null, offset, false));
+            presetRows.add(new PresetRow(Component.translatable(builtIn ? "terraforged.settings.preset.builtin" : "terraforged.settings.preset.yours"), null, List.of(), offset, false));
             offset += HEADING;
             boolean any = false;
             for (Preset preset : presets) {
                 if (preset.builtIn() != builtIn) continue;
-                presetRows.add(new PresetRow(null, preset, offset, false));
-                offset += ENTRY;
+                var lines = preset.description().isEmpty() ? List.<FormattedCharSequence>of() : font.split(description(preset), listWidth - 12);
+                var row = new PresetRow(null, preset, lines, offset, false);
+                presetRows.add(row);
+                offset += row.height();
                 any = true;
             }
             if (!any) {
-                presetRows.add(new PresetRow(Component.translatable("terraforged.settings.preset.none"), null, offset, true));
+                presetRows.add(new PresetRow(Component.translatable("terraforged.settings.preset.none"), null, List.of(), offset, true));
                 offset += ENTRY;
             }
         }
@@ -313,6 +321,10 @@ public class WorldSettingsScreen extends Screen {
 
     private static Component title(Preset preset) {
         return preset.builtIn() ? Component.translatable(preset.name()) : Component.literal(preset.name());
+    }
+
+    private static Component description(Preset preset) {
+        return preset.builtIn() ? Component.translatable(preset.description()) : Component.literal(preset.description());
     }
 
     private boolean modified() {
@@ -732,7 +744,8 @@ public class WorldSettingsScreen extends Screen {
         graphics.enableScissor(listX, listTop, listX + listWidth + 6, listBottom);
         for (PresetRow row : presetRows) {
             int y = listTop + row.offset - (int) presetScroll;
-            if (y + ENTRY <= listTop || y >= listBottom) continue;
+            int rowHeight = row.height();
+            if (y + rowHeight <= listTop || y >= listBottom) continue;
             if (row.preset == null) {
                 graphics.drawString(font, row.text, listX + (row.note ? 6 : 2), y + 4, row.note ? 0xff707070 : 0xffa0a0a0);
                 continue;
@@ -740,12 +753,15 @@ public class WorldSettingsScreen extends Screen {
 
             boolean chosen = row.preset.equals(selected);
             if (chosen) {
-                graphics.fill(listX, y, listX + listWidth, y + ENTRY, 0xff808080);
-                graphics.fill(listX + 1, y + 1, listX + listWidth - 1, y + ENTRY - 1, 0xff202020);
+                graphics.fill(listX, y, listX + listWidth, y + rowHeight, 0xff808080);
+                graphics.fill(listX + 1, y + 1, listX + listWidth - 1, y + rowHeight - 1, 0xff202020);
             } else if (presetAt(mouseX, mouseY) == row.preset) {
-                graphics.fill(listX, y, listX + listWidth, y + ENTRY, 0x40ffffff);
+                graphics.fill(listX, y, listX + listWidth, y + rowHeight, 0x40ffffff);
             }
             graphics.drawString(font, chosen ? presetTitle() : title(row.preset), listX + 6, y + 4, 0xffffffff);
+            for (int i = 0; i < row.description.size(); i++) {
+                graphics.drawString(font, row.description.get(i), listX + 6, y + ENTRY + i * DESCRIPTION_LINE, 0xffa0a0a0);
+            }
         }
         graphics.disableScissor();
         renderScrollBar(graphics, presetHeight, presetScroll);
@@ -767,7 +783,7 @@ public class WorldSettingsScreen extends Screen {
         if (!presetView || !overList(mouseX, mouseY) || mouseX >= listX + listWidth) return null;
         for (PresetRow row : presetRows) {
             int y = listTop + row.offset - (int) presetScroll;
-            if (row.preset != null && mouseY >= y && mouseY < y + ENTRY) return row.preset;
+            if (row.preset != null && mouseY >= y && mouseY < y + row.height()) return row.preset;
         }
         return null;
     }
