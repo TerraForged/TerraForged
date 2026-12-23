@@ -1,3 +1,4 @@
+import com.terraforged.strathfall.tiles.Erosion;
 import com.terraforged.strathfall.tiles.Tiles;
 
 /** Lists the island volcanoes and trenches of the tiles round the origin: {@code IslandFind <seed> <tilesEachWay>}. */
@@ -9,7 +10,7 @@ public final class IslandFind {
         for (final var site : tiles.erosion.islands(-reach * size, -reach * size, (reach + 1) * size, (reach + 1) * size)) {
             System.out.printf("%.0f, %.0f radius %.0f rise %.0f active %b%n", site.x(), site.z(), site.radius(), site.rise(), site.active());
         }
-        final double arc = com.terraforged.strathfall.tiles.Erosion.ARC_CELL;
+        final double arc = Erosion.ARC_CELL;
         for (int cz = (int) Math.floor(-reach * size / arc) - 1; cz <= (int) Math.floor((reach + 1) * size / arc) + 1; cz++) {
             for (int cx = (int) Math.floor(-reach * size / arc) - 1; cx <= (int) Math.floor((reach + 1) * size / arc) + 1; cx++) {
                 for (final double[] hold : tiles.erosion.holds(cx, cz)) {

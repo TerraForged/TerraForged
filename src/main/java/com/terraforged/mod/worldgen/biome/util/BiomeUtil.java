@@ -35,7 +35,9 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BiomeTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -67,7 +69,7 @@ public class BiomeUtil {
      * Whether a biome has a tag. While the registries are still being loaded their tags are not yet bound, and a
      * biome then has none.
      */
-    public static boolean has(Holder<Biome> biome, net.minecraft.tags.TagKey<Biome> tag) {
+    public static boolean has(Holder<Biome> biome, TagKey<Biome> tag) {
         try {
             return biome.is(tag);
         } catch (IllegalStateException unbound) {
@@ -124,7 +126,7 @@ public class BiomeUtil {
     }
 
     private static Set<Holder<Biome>> getVanillaOverworldBiomes(Registry<Biome> biomes) {
-        return net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList.Preset.OVERWORLD.usedBiomes()
+        return MultiNoiseBiomeSourceParameterList.Preset.OVERWORLD.usedBiomes()
                 .map(biomes::getOrThrow)
                 .collect(Collectors.toSet());
     }

@@ -1,5 +1,7 @@
 package com.terraforged.strathfall.world;
 
+import java.util.Arrays;
+
 /**
  * Plant types with the climate each one thrives in. There are no biomes: every site scores every plant against
  * its own temperature and moisture, so communities shift gradually and mix where their ranges overlap.
@@ -396,6 +398,6 @@ public enum Plant {
     }
 
     private static Plant[] of(final Form form) {
-        return java.util.Arrays.stream(values()).filter(plant -> plant.form == form).toArray(Plant[]::new);
+        return Arrays.stream(values()).filter(plant -> plant.form == form).toArray(Plant[]::new);
     }
 }

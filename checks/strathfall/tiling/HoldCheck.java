@@ -3,6 +3,8 @@ import com.terraforged.strathfall.tiles.Regions;
 import com.terraforged.strathfall.world.Terrain;
 import com.terraforged.strathfall.world.World;
 
+import java.util.TreeMap;
+
 /**
  * Measures the building rounds ("holds") on island shelves near a place: {@code HoldCheck <seed> <x> <z>}. For each
  * hold of the arcs round the place that lies in the place's window, prints the lowest and highest ground on it.
@@ -29,7 +31,7 @@ public final class HoldCheck {
                     int columns = 0;
                     int level = 0;
                     int columnar = 0;
-                    final java.util.TreeMap<Integer, Integer> steps = new java.util.TreeMap<>();
+                    final TreeMap<Integer, Integer> steps = new TreeMap<>();
                     final int reach = (int) hold[2] - 20;
                     for (int dz = -reach; dz <= reach; dz++) {
                         for (int dx = -reach; dx <= reach; dx++) {

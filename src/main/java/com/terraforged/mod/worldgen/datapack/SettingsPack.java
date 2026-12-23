@@ -1,11 +1,13 @@
 package com.terraforged.mod.worldgen.datapack;
 
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.worldgen.noise.ContinentMode;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions;
+import net.minecraft.SharedConstants;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -42,11 +44,11 @@ public final class SettingsPack {
 
         var pack = new JsonObject();
         pack.addProperty("description", "TerraForged world settings");
-        var format = new com.google.gson.JsonArray();
-        format.add(net.minecraft.SharedConstants.DATA_PACK_FORMAT_MAJOR);
-        format.add(net.minecraft.SharedConstants.DATA_PACK_FORMAT_MINOR);
+        var format = new JsonArray();
+        format.add(SharedConstants.DATA_PACK_FORMAT_MAJOR);
+        format.add(SharedConstants.DATA_PACK_FORMAT_MINOR);
         pack.add("min_format", format);
-        pack.addProperty("max_format", net.minecraft.SharedConstants.DATA_PACK_FORMAT_MAJOR);
+        pack.addProperty("max_format", SharedConstants.DATA_PACK_FORMAT_MAJOR);
         var meta = new JsonObject();
         meta.add("pack", pack);
 

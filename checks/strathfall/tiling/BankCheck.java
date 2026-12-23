@@ -1,4 +1,5 @@
 import com.terraforged.strathfall.tiles.Regions;
+import com.terraforged.strathfall.world.Settings;
 import com.terraforged.strathfall.world.Terrain;
 import com.terraforged.strathfall.world.World;
 
@@ -6,11 +7,21 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.PrintWriter;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Measures how river banks meet the water, and dumps cross-sections through rivers of several widths:
@@ -80,8 +91,8 @@ public final class BankCheck {
         }
 
         if (dump != null) {
-            try (java.io.DataOutputStream out = new java.io.DataOutputStream(new java.io.BufferedOutputStream(
-                    new java.io.FileOutputStream(dump)))) {
+            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(
+                    new FileOutputStream(dump)))) {
                 out.writeInt(x0);
                 out.writeInt(z0);
                 out.writeInt(size);
@@ -196,8 +207,8 @@ public final class BankCheck {
     }
 
     /** The options of Rob's endless test world, mapped as StrathfallOptions maps them, but without caves. */
-    private static com.terraforged.strathfall.world.Settings robSettings() {
-        final com.terraforged.strathfall.world.Settings settings = TileRender.settings();
+    private static Settings robSettings() {
+        final Settings settings = TileRender.settings();
         settings.worldSize = 8192;
         settings.mapResolution = 8192 / 16;
         settings.landFraction = 0.55;
@@ -223,8 +234,8 @@ public final class BankCheck {
 
     /** Counts the columns whose ground or water differs between two dumps of the same area. */
     private static void diff(final String a, final String b) throws Exception {
-        try (java.io.DataInputStream one = new java.io.DataInputStream(new java.io.BufferedInputStream(new java.io.FileInputStream(a)));
-             java.io.DataInputStream two = new java.io.DataInputStream(new java.io.BufferedInputStream(new java.io.FileInputStream(b)))) {
+        try (DataInputStream one = new DataInputStream(new BufferedInputStream(new FileInputStream(a)));
+             DataInputStream two = new DataInputStream(new BufferedInputStream(new FileInputStream(b)))) {
             final int x0 = one.readInt();
             final int z0 = one.readInt();
             final int size = one.readInt();
@@ -245,7 +256,7 @@ public final class BankCheck {
 
             // Distance from each column to the nearest river water before, out to 64 blocks, by repeated spreading.
             final int[] near = new int[n];
-            java.util.Arrays.fill(near, 99);
+            Arrays.fill(near, 99);
             for (int i = 0; i < n; i++) if (r1[i]) near[i] = 0;
             for (int pass = 0; pass < 64; pass++) {
                 for (int z = 1; z < size - 1; z++) {
@@ -257,7 +268,7 @@ public final class BankCheck {
             }
 
             long changed = 0, flooded = 0, drained = 0, raised = 0, lowered = 0, far = 0;
-            final java.util.TreeMap<Integer, Long> byDistance = new java.util.TreeMap<>();
+            final TreeMap<Integer, Long> byDistance = new TreeMap<>();
             for (int i = 0; i < n; i++) {
                 if (g1[i] == g2[i] && w1[i] == w2[i]) continue;
                 changed++;
@@ -353,7 +364,7 @@ public final class BankCheck {
     /** Keeps one world per window, as building one is slow. */
     private static final class Sampler {
         private final Regions regions;
-        private final java.util.Map<Long, World> worlds = new java.util.HashMap<>();
+        private final Map<Long, World> worlds = new HashMap<>();
 
         Sampler(final Regions regions) {
             this.regions = regions;

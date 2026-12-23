@@ -73,7 +73,7 @@ public class TFCommands {
                         .then(Commands.literal("structures")
                                 .executes(TFCommands::export)))
                 .then(Commands.literal("regen")
-                        .then(net.minecraft.commands.Commands.argument("radius", IntegerArgumentType.integer(1))
+                        .then(Commands.argument("radius", IntegerArgumentType.integer(1))
                                 .executes(TFCommands::regen)));
     }
 

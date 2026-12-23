@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -159,7 +160,7 @@ public class WorldSettingsScreen extends Screen {
         return Long.toString(ThreadLocalRandom.current().nextLong());
     }
 
-    private static java.util.concurrent.ThreadFactory daemon(String name) {
+    private static ThreadFactory daemon(String name) {
         return task -> {
             var thread = new Thread(task, name);
             thread.setDaemon(true);

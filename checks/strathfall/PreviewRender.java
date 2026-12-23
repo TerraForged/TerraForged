@@ -1,4 +1,5 @@
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions;
+import com.terraforged.strathfall.preview.TilePreview;
 import com.terraforged.strathfall.preview.WorldPreview;
 import com.terraforged.strathfall.world.Settings;
 
@@ -38,7 +39,7 @@ public final class PreviewRender {
         if (endless) {
             // An endless world: three tiles a side round the origin, each worked out as the drawing asks for it.
             long start = System.nanoTime();
-            preview = com.terraforged.strathfall.preview.TilePreview.build(seed, settings);
+            preview = TilePreview.build(seed, settings);
             System.out.printf("endless preview set up in %d ms%n", (System.nanoTime() - start) / 1_000_000);
             final int[] scratch = new int[64 * 64];
             do {

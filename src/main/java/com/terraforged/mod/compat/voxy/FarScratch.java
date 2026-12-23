@@ -18,8 +18,10 @@ import net.minecraft.world.attribute.EnvironmentAttributeReader;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlagSet;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ColorResolver;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
@@ -462,7 +464,7 @@ public final class FarScratch implements WorldGenLevel {
     }
 
     @Override
-    public int getBrightness(net.minecraft.world.level.LightLayer layer, BlockPos pos) {
+    public int getBrightness(LightLayer layer, BlockPos pos) {
         return pos.getY() > surface(pos) ? 15 : 0;
     }
 
@@ -506,7 +508,7 @@ public final class FarScratch implements WorldGenLevel {
     }
 
     @Override
-    public net.minecraft.world.level.BlockGetter getChunkForCollisions(int x, int z) {
+    public BlockGetter getChunkForCollisions(int x, int z) {
         return this;
     }
 

@@ -4,8 +4,11 @@ import com.terraforged.engine.world.biome.type.BiomeType;
 import com.terraforged.mod.worldgen.biome.util.BiomeMapManager;
 import com.terraforged.mod.worldgen.noise.climate.ClimateSample;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
+import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions;
+import com.terraforged.mod.worldgen.terrain.TerrainLevels;
 import com.terraforged.strathfall.world.ChunkPlan;
 import com.terraforged.strathfall.world.ChunkPlan.Habitat;
+import com.terraforged.strathfall.world.Terrain;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.biome.Biome;
 
@@ -52,7 +55,7 @@ public class StrathfallBiomeSampler extends BiomeSampler {
         var habitat = Habitat.VALUES[plan.habitat[index]];
         boolean sea = StrathfallBiomes.sea(plan, index, seaLevel);
         boolean deep = sea && (habitat == Habitat.OPEN_OCEAN || seaLevel - plan.ground[index] > StrathfallBiomes.DEEP_SEA);
-        boolean water = plan.water[index] != com.terraforged.strathfall.world.Terrain.NO_WATER;
+        boolean water = plan.water[index] != Terrain.NO_WATER;
 
         int biome = baked.table.pick(
                 StrathfallBiomeTable.zone(habitat, water, sea, deep),
@@ -69,8 +72,8 @@ public class StrathfallBiomeSampler extends BiomeSampler {
         var options = noise.getOptions();
         var registry = biomeMapManager.getBiomes();
         var built = StrathfallBiomeReport.build(registry,
-                (float) options.get(com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions.MODDED_BIOMES),
-                (float) options.get(com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions.RARE_BIOMES));
+                (float) options.get(StrathfallOptions.MODDED_BIOMES),
+                (float) options.get(StrathfallOptions.RARE_BIOMES));
 
         var holders = new Holder[built.biomes().size()];
         for (int i = 0; i < holders.length; i++) {
@@ -133,7 +136,7 @@ public class StrathfallBiomeSampler extends BiomeSampler {
         };
     }
 
-    private com.terraforged.mod.worldgen.terrain.TerrainLevels levels() {
+    private TerrainLevels levels() {
         return noise.getTerrainLevels();
     }
 

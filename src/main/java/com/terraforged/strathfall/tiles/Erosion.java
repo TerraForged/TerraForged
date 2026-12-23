@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
 
 /**
- * The stream-power simulation of {@link com.terraforged.strathfall.world.MacroBuilder}, run on a window of an
+ * The stream-power simulation of {@link MacroBuilder}, run on a window of an
  * endless world instead of on one whole finite one. Everything a cell starts from is read at its place in the
  * world, so two windows agree wherever nothing from beyond either has reached. What lies beyond a window comes in
  * through its pinned nodes: land whose height is given, which water may leave by or enter by.
@@ -1571,7 +1571,7 @@ public final class Erosion {
                     // Where the climate wanders, the dry belt and the wet tropics wander with it.
                     double share = latitude;
                     if (settings.climateWander > 0.0) {
-                        final double local = temperature + com.terraforged.strathfall.world.Climate.wander(settings, seed, grid.x(i), z);
+                        final double local = temperature + Climate.wander(settings, seed, grid.x(i), z);
                         final double dry = Math.exp(-Math.pow((local - 21.5) / 4.5, 2.0));
                         share = (0.82 + 0.4 * Noise.smoothstep(23.0, 30.0, local)) * (1.0 - 0.5 * dry)
                                 * (0.7 + 0.3 * Noise.smoothstep(-8.0, 6.0, local));

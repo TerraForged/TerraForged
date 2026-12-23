@@ -75,7 +75,7 @@ public interface Module extends Noise, SpecName {
      * @return a new Alpha Module
      */
     default Module alpha(double alpha) {
-        return alpha(com.terraforged.noise.Source.constant(alpha));
+        return alpha(Source.constant(alpha));
     }
 
     /**
@@ -145,7 +145,7 @@ public interface Module extends Noise, SpecName {
      * @return a new Bias Module
      */
     default Module bias(double bias) {
-        return bias(com.terraforged.noise.Source.constant(bias));
+        return bias(Source.constant(bias));
     }
 
     /**
@@ -251,7 +251,7 @@ public interface Module extends Noise, SpecName {
      * @return a new Clamp Module
      */
     default Module clamp(double min, double max) {
-        return clamp(com.terraforged.noise.Source.constant(min), Source.constant(max));
+        return clamp(Source.constant(min), Source.constant(max));
     }
 
     /**
@@ -276,7 +276,7 @@ public interface Module extends Noise, SpecName {
     }
 
     default Module freq(double x, double y) {
-        return freq(com.terraforged.noise.Source.constant(x), Source.constant(y));
+        return freq(Source.constant(x), Source.constant(y));
     }
 
     default Module freq(Module x, Module y) {
@@ -296,7 +296,7 @@ public interface Module extends Noise, SpecName {
 
     // TODO
     default Module grad(double lower, double upper, double strength) {
-        return grad(com.terraforged.noise.Source.constant(lower), Source.constant(upper), Source.constant(strength));
+        return grad(Source.constant(lower), Source.constant(upper), Source.constant(strength));
     }
 
     // TODO
@@ -335,7 +335,7 @@ public interface Module extends Noise, SpecName {
      * @return a new Map module
      */
     default Module map(double min, double max) {
-        return map(com.terraforged.noise.Source.constant(min), Source.constant(max));
+        return map(Source.constant(min), Source.constant(max));
     }
 
     /**
@@ -392,7 +392,7 @@ public interface Module extends Noise, SpecName {
 
     default Module pow(Module n) {
         if (n.minValue() == 0 && n.maxValue() == 0) {
-            return com.terraforged.noise.Source.ONE;
+            return Source.ONE;
         }
         if (n.minValue() == 1 && n.maxValue() == 1) {
             return this;
@@ -401,7 +401,7 @@ public interface Module extends Noise, SpecName {
     }
 
     default Module pow(double n) {
-        return pow(com.terraforged.noise.Source.constant(n));
+        return pow(Source.constant(n));
     }
 
     default Module powCurve(double n) {
@@ -416,7 +416,7 @@ public interface Module extends Noise, SpecName {
     }
 
     default Module scale(double scale) {
-        return scale(com.terraforged.noise.Source.constant(scale));
+        return scale(Source.constant(scale));
     }
 
     default Module select(Module lower, Module upper, double lowerBound, double upperBound, double falloff) {
@@ -436,7 +436,7 @@ public interface Module extends Noise, SpecName {
     }
 
     default Module steps(int steps, double slopeMin, double slopeMax, CurveFunc curveFunc) {
-        return steps(com.terraforged.noise.Source.constant(steps), Source.constant(slopeMin), Source.constant(slopeMax), curveFunc);
+        return steps(Source.constant(steps), Source.constant(slopeMin), Source.constant(slopeMax), curveFunc);
     }
 
     default Module steps(Module steps, Module slopeMin, Module slopeMax) {
@@ -508,20 +508,20 @@ public interface Module extends Noise, SpecName {
     }
 
     default Module warp(int seed, int scale, int octaves, double power) {
-        return warp(com.terraforged.noise.Source.PERLIN, seed, scale, octaves, power);
+        return warp(Source.PERLIN, seed, scale, octaves, power);
     }
 
-    default Module warp(com.terraforged.noise.Source source, int seed, int scale, int octaves, double power) {
-        Module x = com.terraforged.noise.Source.build(seed, scale, octaves).build(source);
-        Module y = com.terraforged.noise.Source.build(seed + 1, scale, octaves).build(source);
-        Module p = com.terraforged.noise.Source.constant(power);
+    default Module warp(Source source, int seed, int scale, int octaves, double power) {
+        Module x = Source.build(seed, scale, octaves).build(source);
+        Module y = Source.build(seed + 1, scale, octaves).build(source);
+        Module p = Source.constant(power);
         return warp(x, y, p);
     }
 
     default Module warp(Class<? extends NoiseSource> source, int seed, int scale, int octaves, double power) {
-        Module x = com.terraforged.noise.Source.build(seed, scale, octaves).build(source);
-        Module y = com.terraforged.noise.Source.build(seed + 1, scale, octaves).build(source);
-        Module p = com.terraforged.noise.Source.constant(power);
+        Module x = Source.build(seed, scale, octaves).build(source);
+        Module y = Source.build(seed + 1, scale, octaves).build(source);
+        Module p = Source.constant(power);
         return warp(x, y, p);
     }
 }

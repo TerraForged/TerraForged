@@ -4,6 +4,7 @@ import com.terraforged.strathfall.world.ChunkPlan;
 import com.terraforged.strathfall.world.ChunkPlan.Habitat;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
 
 import java.util.*;
 
@@ -51,9 +52,9 @@ public final class StrathfallBiomeTable {
 
     /** The biomes of the rules that are scarce by design, which share the rare tier with the scarce biomes of mods. */
     private static final Set<ResourceKey<Biome>> RARE_RULES = Set.of(
-            net.minecraft.world.level.biome.Biomes.ICE_SPIKES,
-            net.minecraft.world.level.biome.Biomes.SUNFLOWER_PLAINS,
-            net.minecraft.world.level.biome.Biomes.FLOWER_FOREST);
+            Biomes.ICE_SPIKES,
+            Biomes.SUNFLOWER_PLAINS,
+            Biomes.FLOWER_FOREST);
 
     /**
      * The numbers that part a measure into bands. A value on an edge falls in the band below where the rules ask

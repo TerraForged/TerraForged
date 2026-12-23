@@ -5,6 +5,7 @@ import com.terraforged.strathfall.world.World;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.util.Arrays;
 
 /**
  * Draws the beds of rivers and lakes as depth of water, block by block, to show ridges and troughs under the water:
@@ -51,6 +52,6 @@ public final class BedRender {
             }
         }
         ImageIO.write(image, "png", new File(args[0]));
-        System.out.println("water columns by depth " + java.util.Arrays.toString(depths));
+        System.out.println("water columns by depth " + Arrays.toString(depths));
     }
 }

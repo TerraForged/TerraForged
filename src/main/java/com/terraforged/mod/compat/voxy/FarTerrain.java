@@ -9,6 +9,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.storage.LevelResource;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.IntSupplier;
 
 /**
  * Shows the ground far beyond the chunks the game has made, where Voxy is there to draw it: the simulation's own
@@ -42,7 +44,7 @@ public final class FarTerrain {
      * How many blocks out from the player the ground is shown, which is the player's to set and not the world's:
      * it is asked for again and again, so a change takes hold in a world that is open. Nothing turns the work off.
      */
-    public static volatile java.util.function.IntSupplier distance = () -> DEFAULT_DISTANCE;
+    public static volatile IntSupplier distance = () -> DEFAULT_DISTANCE;
 
     private static Session session;
     private static int refusedRadius;
@@ -141,7 +143,7 @@ public final class FarTerrain {
             this.limit = threads * 256;
         }
 
-        static Session open(Level level, ServerLevel serverLevel, java.nio.file.Path root, int radius) {
+        static Session open(Level level, ServerLevel serverLevel, Path root, int radius) {
             if (radius <= 0) return null;
             var ground = FarGround.of(serverLevel);
             if (ground == null) return null;

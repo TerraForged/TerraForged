@@ -28,6 +28,7 @@ import com.google.common.base.Suppliers;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.contents.PlainTextContents.LiteralContents;
 import net.minecraft.server.level.ChunkMap;
@@ -70,7 +71,7 @@ public class Regenerator {
                 var chunkPos = new ChunkPos(x, z);
                 long chunkIndex = chunkPos.toLong();
 
-                chunkSource.chunkMap.write(chunkPos, (net.minecraft.nbt.CompoundTag) null);
+                chunkSource.chunkMap.write(chunkPos, (CompoundTag) null);
 
                 // Remove ChunkHolder from caches
                 for (var cache : caches) {

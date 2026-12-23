@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -79,7 +80,7 @@ public class GenerationCheck {
         var start = new CountDownLatch(1);
         var expected = new Object();
         try (var executor = Executors.newFixedThreadPool(8)) {
-            var tasks = new ArrayList<java.util.concurrent.Future<Object>>();
+            var tasks = new ArrayList<Future<Object>>();
             for (int i = 0; i < 32; i++) {
                 tasks.add(executor.submit(() -> {
                     start.await();
