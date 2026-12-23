@@ -32,6 +32,7 @@ import com.terraforged.mod.worldgen.biome.Source;
 import com.terraforged.mod.worldgen.noise.ContinentMode;
 import com.terraforged.mod.worldgen.noise.INoiseGenerator;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallOptions;
+import com.terraforged.mod.worldgen.terrain.StructureLevelling;
 import com.terraforged.mod.worldgen.terrain.TerrainCache;
 import com.terraforged.mod.worldgen.terrain.TerrainData;
 import com.terraforged.mod.worldgen.terrain.TerrainLevels;
@@ -40,6 +41,7 @@ import com.terraforged.mod.worldgen.util.ThreadPool;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.biome.BiomeManager;
@@ -54,6 +56,7 @@ import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 
 import java.util.Arrays;
 import java.util.List;
@@ -162,6 +165,25 @@ public class Generator extends ChunkGenerator implements IGenerator {
     @Override
     public Source getBiomeSource() {
         return biomeSource;
+    }
+
+    @Override
+    public void createStructures(RegistryAccess registries, ChunkGeneratorStructureState state, StructureManager structures, ChunkAccess chunk, StructureTemplateManager templates, ResourceKey<Level> level) {
+        // Starts already here were levelled when they were made
+        var existing = List.copyOf(chunk.getAllStarts().values());
+        super.createStructures(registries, state, structures, chunk, templates, level);
+
+        int seed = Seeds.get(state.randomState());
+        for (var start : chunk.getAllStarts().values()) {
+            if (existing.contains(start)) continue;
+            StructureLevelling.apply(start, (x, z) -> getFirstFree(seed, x, z), levels.maxY - 1);
+        }
+    }
+
+    /** The first free height above the ground or water a chunk will have at a column, making its terrain if need be. */
+    private int getFirstFree(int seed, int x, int z) {
+        var data = getChunkData(seed, new ChunkPos(x >> 4, z >> 4));
+        return Math.max(data.getHeight(x & 15, z & 15), TerrainLevels.getWaterLevel(x & 15, z & 15, levels.seaLevel, data)) + 1;
     }
 
     @Override

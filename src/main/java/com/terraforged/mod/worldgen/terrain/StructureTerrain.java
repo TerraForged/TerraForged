@@ -25,9 +25,6 @@
 package com.terraforged.mod.worldgen.terrain;
 
 import com.terraforged.noise.util.NoiseUtil;
-import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import it.unimi.dsi.fastutil.objects.ObjectList;
-import it.unimi.dsi.fastutil.objects.ObjectListIterator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.block.Blocks;
@@ -37,24 +34,24 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.*;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 
-import java.util.Comparator;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Predicate;
 
+/**
+ * Shapes a chunk's ground to the structures standing on it: ground is built up to the level of each rigid piece, falls
+ * away as a bank round it, and is cleared from the space the piece takes up. {@link StructureLevelling} has already
+ * lifted the pieces of surface structures onto the ground, so little is left to clear there.
+ */
 public class StructureTerrain {
-    private static final int RADIUS = 20;
-    private static final Comparator<StructurePiece> PIECE_SORTER = Comparator
-            .comparingInt((StructurePiece piece) -> piece.getBoundingBox().minY())
-            .thenComparingInt(piece -> piece.getBoundingBox().minX())
-            .thenComparingInt(piece -> piece.getBoundingBox().minZ())
-            .thenComparingInt(piece -> piece.getBoundingBox().maxY())
-            .thenComparingInt(piece -> piece.getBoundingBox().maxX())
-            .thenComparingInt(piece -> piece.getBoundingBox().maxZ())
-            .thenComparingInt(StructureTerrain::getPieceY);
+    /** How far a bank reaches. The game tells a chunk of structures no further off than 12 blocks. */
+    private static final int BANK = 12;
+    /** Where a bank too tall to have met the ground starts to be brought down to it. */
+    private static final int BANK_FADE = 8;
 
     private static final Predicate<Structure> TERRAIN_MODIFIED = f -> f.terrainAdaptation() == TerrainAdjustment.BEARD_BOX || f.terrainAdaptation() == TerrainAdjustment.BEARD_THIN;
 
-    protected final ObjectList<StructurePiece> rigids = new ObjectArrayList<>(10);
-    protected final ObjectListIterator<StructurePiece> pieceIterator;
+    protected final List<StructurePiece> rigids = new ArrayList<>();
 
     protected final BlockState air = Blocks.AIR.defaultBlockState();
     protected final BlockState solid = Blocks.STONE.defaultBlockState();
@@ -65,99 +62,80 @@ public class StructureTerrain {
 
         manager.startsForStructure(chunkPos, TERRAIN_MODIFIED).forEach(start -> {
             for (var piece : start.getPieces()) {
-                if (!piece.isCloseToChunk(chunkPos, RADIUS)) continue;
+                if (!piece.isCloseToChunk(chunkPos, BANK)) continue;
 
-                if (piece instanceof PoolElementStructurePiece element) {
-                    var projection = element.getElement().getProjection();
-                    if (projection == StructureTemplatePool.Projection.RIGID) {
-                        this.rigids.add(element);
-                    }
-                } else {
+                if (!(piece instanceof PoolElementStructurePiece element) || isRigid(element)) {
                     this.rigids.add(piece);
                 }
             }
         });
-
-        this.rigids.sort(PIECE_SORTER);
-        this.pieceIterator = rigids.iterator();
     }
 
     public void modify(int x, int z, ChunkAccess chunk) {
-        int y = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+        if (rigids.isEmpty()) return;
 
-        float maxY = y;
-        int maxPosY = y;
-        StructurePiece highest = null;
-
-        while (pieceIterator.hasNext()) {
-            var piece = pieceIterator.next();
-            var bounds = piece.getBoundingBox();
-            int length = Math.max(bounds.getXSpan(), bounds.getZSpan());
-            float radius = Math.max(4, RADIUS - length);
-
-            int posY = getPieceY(piece);
-            maxPosY = Math.max(maxPosY, posY);
-
-            if (highest == null && posY > y) {
-                maxY = raise(x, z, bounds, posY, maxY, radius);
-            }
-
-            if (x >= bounds.minX() && x <= bounds.maxX() && z >= bounds.minZ() && z <= bounds.maxZ()) {
-                if (highest == null || bounds.minY() > highest.getBoundingBox().minY()) {
-                    highest = piece;
-                }
-            }
-        }
-
-        raiseTerrain(x, y, z, maxY, chunk);
-        carveTerrain(x, maxPosY, z, chunk, highest);
-
-        reset();
-    }
-
-    protected boolean raiseTerrain(int x, int y, int z, float maxY, ChunkAccess chunk) {
-        int max = (int) maxY;
-        if (y + 1 >= max) return false;
-
-        for (int py = y; py < max; py++) {
+        int firstFree = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z) + 1;
+        int raised = raisedGround(x, z, firstFree, rigids);
+        for (int py = firstFree; py < raised; py++) {
             chunk.setBlockState(pos.set(x, py, z), solid);
         }
 
-        return true;
+        for (var piece : rigids) {
+            if (covers(piece.getBoundingBox(), x, z)) {
+                carveTerrain(x, z, raised - 1, chunk, piece);
+            }
+        }
     }
 
-    protected boolean carveTerrain(int x, int y, int z, ChunkAccess chunk, StructurePiece piece) {
-        if (piece == null) return false;
+    /**
+     * The first free height of a column once the ground is built up for the given pieces. Under a piece that is the
+     * piece's own level, the lowest where several overlap; elsewhere it is the highest bank of those that reach it.
+     */
+    static int raisedGround(int x, int z, int firstFree, List<StructurePiece> pieces) {
+        int under = Integer.MAX_VALUE;
+        float bank = firstFree;
 
-        int surface = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
-        int ceiling = Math.max(y, surface);
+        for (var piece : pieces) {
+            var bounds = piece.getBoundingBox();
+            int dx = getDist(x, bounds.minX(), bounds.maxX());
+            int dz = getDist(z, bounds.minZ(), bounds.maxZ());
+            int distance2 = dx * dx + dz * dz;
+            if (distance2 >= BANK * BANK) continue;
 
+            int level = getPieceY(piece);
+            if (distance2 == 0) {
+                under = Math.min(under, level);
+            } else if (level > firstFree) {
+                bank = Math.max(bank, bank(level, firstFree, NoiseUtil.sqrt(distance2)));
+            }
+        }
+
+        return under == Integer.MAX_VALUE ? NoiseUtil.round(bank) : Math.max(firstFree, under);
+    }
+
+    /** A shoulder that starts gently, so paths can climb it, and steepens until it meets the ground. */
+    private static float bank(int level, int ground, float distance) {
+        float height = level - distance * (0.5F + distance / 8F);
+        if (height <= ground) return ground;
+
+        float fade = NoiseUtil.clamp((distance - BANK_FADE) / (BANK - BANK_FADE), 0, 1);
+        return NoiseUtil.lerp(height, ground, fade * fade * (3 - 2 * fade));
+    }
+
+    protected void carveTerrain(int x, int z, int surface, ChunkAccess chunk, StructurePiece piece) {
         var bounds = piece.getBoundingBox();
         int minY = getPieceY(piece);
         int maxY = bounds.maxY();
 
-        if (ceiling > maxY + 5) {
+        if (surface > maxY + 5) {
             float alpha = getEllipseDistAlpha(x, z, bounds);
-            float depth = (ceiling - maxY) * 0.5F;
+            float depth = (surface - maxY) * 0.5F;
             maxY += NoiseUtil.round(depth * alpha);
         }
 
-        for (int py = minY; py <= maxY; py++) {
+        for (int py = minY; py <= Math.min(maxY, surface); py++) {
             chunk.setBlockState(pos.set(x, py, z), air);
         }
-
-        return true;
-    }
-
-    protected void reset() {
-        pieceIterator.back(rigids.size());
-    }
-
-    private static float raise(int x, int z, BoundingBox bounds, float level, float surface, float borderRadius) {
-        float radius2 = Math.max(1, borderRadius * borderRadius);
-        float distAlpha = 1 - getDistAlpha(x, z, bounds, radius2);
-        float alpha = NoiseUtil.pow(distAlpha, 2F - distAlpha);
-        return NoiseUtil.lerp(surface, level, alpha);
     }
 
     protected static float getEllipseDistAlpha(int x, int z, BoundingBox bounds) {
@@ -172,20 +150,21 @@ public class StructureTerrain {
         return NoiseUtil.clamp(1 - qx - qz, 0, 1);
     }
 
-    protected static float getDistAlpha(int x, int z, BoundingBox box, float radius2) {
-        int dx = getDist(x, box.minX(), box.maxX());
-        int dz = getDist(z, box.minZ(), box.maxZ());
-        return getDistAlpha(dx, dz, radius2);
+    static boolean isRigid(PoolElementStructurePiece piece) {
+        return piece.getElement().getProjection() == StructureTemplatePool.Projection.RIGID;
     }
 
-    protected static float getDistAlpha(int dx, int dz, float radius2) {
-        int d2 = dx * dx + dz * dz;
-        if (d2 == 0)  return 0F;
-        if (d2 >= radius2) return 1F;
-        return NoiseUtil.sqrt(d2 / radius2);
+    /** Whether a bank round one piece can come under the other. */
+    static boolean inReach(BoundingBox a, BoundingBox b) {
+        return b.intersects(a.minX() - BANK, a.minZ() - BANK, a.maxX() + BANK, a.maxZ() + BANK);
     }
 
-    protected static int getPieceY(StructurePiece piece) {
+    static boolean covers(BoundingBox bounds, int x, int z) {
+        return x >= bounds.minX() && x <= bounds.maxX() && z >= bounds.minZ() && z <= bounds.maxZ();
+    }
+
+    /** The first free height of the ground a piece is made to stand on. */
+    static int getPieceY(StructurePiece piece) {
         int y = piece.getBoundingBox().minY();
         if (piece instanceof PoolElementStructurePiece element) {
             y += element.getGroundLevelDelta();
@@ -193,7 +172,7 @@ public class StructureTerrain {
         return y;
     }
 
-    protected static int getDist(int pos, int min, int max) {
+    private static int getDist(int pos, int min, int max) {
         return Math.max(0, Math.max(min - pos, pos - max));
     }
 }
