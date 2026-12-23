@@ -46,6 +46,8 @@ import java.util.function.Predicate;
 public class StructureTerrain {
     /** How far a bank reaches. The game tells a chunk of structures no further off than 12 blocks. */
     private static final int BANK = 12;
+    /** How far a bank keeps to a slope that can be walked. */
+    private static final int BANK_WALK = 4;
     /** Where a bank too tall to have met the ground starts to be brought down to it. */
     private static final int BANK_FADE = 8;
 
@@ -113,9 +115,10 @@ public class StructureTerrain {
         return under == Integer.MAX_VALUE ? NoiseUtil.round(bank) : Math.max(firstFree, under);
     }
 
-    /** A shoulder that starts gently, so paths can climb it, and steepens until it meets the ground. */
+    /** Falls a block at a time near the piece, so paths can climb it, and steepens further out to meet the ground. */
     private static float bank(int level, int ground, float distance) {
-        float height = level - distance * (0.5F + distance / 8F);
+        float steepening = Math.max(0F, distance - BANK_WALK);
+        float height = level - distance - steepening * steepening / 8F;
         if (height <= ground) return ground;
 
         float fade = NoiseUtil.clamp((distance - BANK_FADE) / (BANK - BANK_FADE), 0, 1);
