@@ -5,6 +5,7 @@ import com.terraforged.strathfall.world.ChunkPlan.Habitat;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.util.stream.IntStream;
 
 /**
  * Where the warm wet country lies and what the planner makes of it: seed [out.png]. Counts the habitats of land over
@@ -26,7 +27,7 @@ public final class FindJungle {
         final float[] ts = new float[size * size], ms = new float[size * size];
         final int[] hs = new int[size * size];
         final boolean[] ds = new boolean[size * size];
-        java.util.stream.IntStream.range(0, size).parallel().forEach(row -> {
+        IntStream.range(0, size).parallel().forEach(row -> {
             for (int col = 0; col < size; col++) {
                 final int x = -half + col * step, z = -half + row * step;
                 final ChunkPlan plan = noise.plan(seed, x, z);

@@ -24,6 +24,7 @@
 
 package com.terraforged.mod.worldgen.biome;
 
+import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.MapCodec;
 import com.terraforged.engine.util.pos.PosUtil;
 import com.terraforged.mod.data.codec.WorldGenCodec;
@@ -33,14 +34,18 @@ import com.terraforged.mod.worldgen.biome.util.BiomeMapManager;
 import com.terraforged.mod.worldgen.noise.INoiseGenerator;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
 
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 public class Source extends BiomeSource {
     public static final MapCodec<Source> CODEC = WorldGenCodec.CODEC.xmap(access -> new Source(null, access), Source::getRegistries);
@@ -84,7 +89,7 @@ public class Source extends BiomeSource {
     }
 
     @Override
-    protected java.util.stream.Stream<Holder<Biome>> collectPossibleBiomes() {
+    protected Stream<Holder<Biome>> collectPossibleBiomes() {
         return possibleBiomes.stream();
     }
 
@@ -99,9 +104,9 @@ public class Source extends BiomeSource {
      * hold up the chunks players are waiting for.
      */
     @Override
-    public com.mojang.datafixers.util.Pair<net.minecraft.core.BlockPos, Holder<Biome>> findBiomeHorizontal(
-            int x, int y, int z, int radius, int interval, java.util.function.Predicate<Holder<Biome>> predicate,
-            net.minecraft.util.RandomSource random, boolean closest, Climate.Sampler sampler) {
+    public Pair<BlockPos, Holder<Biome>> findBiomeHorizontal(
+            int x, int y, int z, int radius, int interval, Predicate<Holder<Biome>> predicate,
+            RandomSource random, boolean closest, Climate.Sampler sampler) {
         if (noise instanceof StrathfallNoise strathfall && !strathfall.ready(seed, x, z)) return null;
 
         return super.findBiomeHorizontal(x, y, z, radius, interval, predicate, random, closest, sampler);

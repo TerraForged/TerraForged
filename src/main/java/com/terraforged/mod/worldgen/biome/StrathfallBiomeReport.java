@@ -7,6 +7,8 @@ import com.terraforged.mod.worldgen.biome.StrathfallBiomeClassifier.Verdict;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomeTable.Placement;
 import com.terraforged.mod.worldgen.biome.util.BiomeUtil;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.biome.Biome;
 
 import java.util.ArrayList;
@@ -57,7 +59,7 @@ public final class StrathfallBiomeReport {
 
     private static boolean forced(Candidate candidate) {
         for (var name : StrathfallBiomeClassifier.ZONE_NAMES) {
-            var tag = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BIOME, TerraForged.location("habitat/" + name));
+            var tag = TagKey.create(Registries.BIOME, TerraForged.location("habitat/" + name));
             if (candidate.is(tag)) return true;
         }
         return false;

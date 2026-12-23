@@ -2,6 +2,10 @@ import com.terraforged.strathfall.tiles.Regions;
 import com.terraforged.strathfall.world.Terrain;
 import com.terraforged.strathfall.world.World;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /**
  * How steep the high ground is: {@code SlopeCheck <seed> <westBlock> <northBlock> <windowsAcross>}. Samples every
  * 8 blocks and prints, for land and for ground over 80 blocks above the sea, the mean and the 90th percentile of
@@ -17,8 +21,8 @@ public final class SlopeCheck {
         final int wx0 = regions.windowOf(Integer.parseInt(args[1]));
         final int wz0 = regions.windowOf(Integer.parseInt(args[2]));
         final Terrain.Column column = new Terrain.Column();
-        final java.util.List<Double> all = new java.util.ArrayList<>();
-        final java.util.List<Double> high = new java.util.ArrayList<>();
+        final List<Double> all = new ArrayList<>();
+        final List<Double> high = new ArrayList<>();
         double top = 0.0;
         for (int wz = wz0; wz < wz0 + across; wz++) {
             for (int wx = wx0; wx < wx0 + across; wx++) {
@@ -44,8 +48,8 @@ public final class SlopeCheck {
                 }
             }
         }
-        java.util.Collections.sort(all);
-        java.util.Collections.sort(high);
+        Collections.sort(all);
+        Collections.sort(high);
         System.out.printf("slope: land mean %.3f p90 %.3f; over 80 above the sea (%.1f%% of land) mean %.3f p50 %.3f p90 %.3f; highest %.0f above the sea%n",
                 all.stream().mapToDouble(d -> d).average().orElse(0), all.get(all.size() * 9 / 10), 100.0 * high.size() / all.size(),
                 high.stream().mapToDouble(d -> d).average().orElse(0), high.isEmpty() ? 0 : high.get(high.size() / 2),

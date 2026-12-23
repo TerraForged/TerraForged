@@ -26,6 +26,7 @@ import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 
+import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -161,7 +162,7 @@ final class FarTrees {
         originZ = planZ << 5;
         quartX = (originX >> 2) + FIRST_QUART;
         quartZ = (originZ >> 2) + FIRST_QUART;
-        java.util.Arrays.fill(quarts, null);
+        Arrays.fill(quarts, null);
         if (zoom == null || zoomFor != levelSeed) {
             zoom = new BiomeManager((x, y, z) -> quart(x, z), BiomeManager.obfuscateSeed(levelSeed));
             zoomFor = levelSeed;
@@ -275,7 +276,7 @@ final class FarTrees {
         for (int i = 0; i < listedCount; i++) {
             if (listed[i] == found) return;
         }
-        if (listedCount == listed.length) listed = java.util.Arrays.copyOf(listed, listedCount * 2);
+        if (listedCount == listed.length) listed = Arrays.copyOf(listed, listedCount * 2);
         listed[listedCount++] = found;
     }
 

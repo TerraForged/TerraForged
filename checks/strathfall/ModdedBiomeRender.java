@@ -1,13 +1,16 @@
 import com.google.gson.JsonParser;
+import com.terraforged.mod.worldgen.biome.IBiomeSampler;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomeClassifier.Candidate;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomePoints;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomeReport;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomeTable;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomes;
+import com.terraforged.mod.worldgen.noise.climate.ClimateSample;
 import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
 import com.terraforged.mod.worldgen.terrain.TerrainLevels;
 import com.terraforged.strathfall.world.ChunkPlan;
 import com.terraforged.strathfall.world.ChunkPlan.Habitat;
+import com.terraforged.strathfall.world.Soil;
 import com.terraforged.strathfall.world.Terrain;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -62,10 +65,9 @@ public final class ModdedBiomeRender {
         final double step = (double) span / pixels;
         noise.region(seed, centreX, centreZ);
         // The game's own biome cells, which give each tract its draw.
-        final var climate = com.terraforged.mod.worldgen.biome.IBiomeSampler.createClimate(noise);
+        final var climate = IBiomeSampler.createClimate(noise);
         final float frequency = noise.getLevels().frequency;
-        final ThreadLocal<com.terraforged.mod.worldgen.noise.climate.ClimateSample> samples =
-                ThreadLocal.withInitial(com.terraforged.mod.worldgen.noise.climate.ClimateSample::new);
+        final ThreadLocal<ClimateSample> samples = ThreadLocal.withInitial(ClimateSample::new);
 
         final int[] ground = new int[pixels * pixels];
         final boolean[] wet = new boolean[pixels * pixels];
@@ -186,9 +188,8 @@ public final class ModdedBiomeRender {
     }
 
     private static boolean stony(final byte top) {
-        final var soil = com.terraforged.strathfall.world.Soil.VALUES[top];
-        return soil == com.terraforged.strathfall.world.Soil.ROCK || soil == com.terraforged.strathfall.world.Soil.SCREE
-                || soil == com.terraforged.strathfall.world.Soil.GRAVEL || soil == com.terraforged.strathfall.world.Soil.PEBBLES;
+        final var soil = Soil.VALUES[top];
+        return soil == Soil.ROCK || soil == Soil.SCREE || soil == Soil.GRAVEL || soil == Soil.PEBBLES;
     }
 
     /** A colour washed toward grey, so that the loud ones stand out. */

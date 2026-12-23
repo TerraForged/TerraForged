@@ -5,6 +5,12 @@ import com.terraforged.strathfall.world.*;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.stream.IntStream;
 
 /**
@@ -241,38 +247,39 @@ public final class Tiles {
      * threads are their own: a pool worker waiting on the simulation's parallel streams could take up another
      * place's work, and these wait on nothing but their own. If one fails, the rest are waited for before the
      * failure is passed on, since they may still be reading caches the caller goes on to use.
+     * <p>The pool lasts for one call: making it costs under a millisecond, and a call simulates for about a second.
      */
-    static <P, T> List<T> side(final int threads, final List<P> places, final java.util.function.Function<P, T> make) {
-        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(
+    static <P, T> List<T> side(final int threads, final List<P> places, final Function<P, T> make) {
+        final ExecutorService pool = Executors.newFixedThreadPool(
                 Math.max(1, Math.min(threads, places.size())), runnable -> {
                     final Thread thread = new Thread(runnable, "TerraForged-Tiles");
                     thread.setDaemon(true);
                     return thread;
                 });
-        final List<java.util.concurrent.Future<T>> futures = new ArrayList<>();
+        final List<Future<T>> futures = new ArrayList<>();
         try {
             for (final P place : places) {
                 futures.add(pool.submit(() -> make.apply(place)));
             }
             final List<T> made = new ArrayList<>();
-            for (final java.util.concurrent.Future<T> future : futures) {
+            for (final Future<T> future : futures) {
                 made.add(future.get());
             }
             return made;
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
-        } catch (final java.util.concurrent.ExecutionException e) {
+        } catch (final ExecutionException e) {
             throw new IllegalStateException(e.getCause());
         } finally {
-            for (final java.util.concurrent.Future<T> future : futures) {
+            for (final Future<T> future : futures) {
                 future.cancel(false);
             }
             pool.shutdown();
             boolean interrupted = Thread.interrupted();
             while (true) {
                 try {
-                    if (pool.awaitTermination(1, java.util.concurrent.TimeUnit.MINUTES)) break;
+                    if (pool.awaitTermination(1, TimeUnit.MINUTES)) break;
                 } catch (final InterruptedException e) {
                     interrupted = true;
                 }
@@ -1011,7 +1018,7 @@ public final class Tiles {
 
         final double at = (along + 0.5) * erosion.cell(seamLevel) / WANDER_LENGTH;
 
-        return Math.max(-1.0, Math.min(1.0, 1.6 * com.terraforged.strathfall.world.Noise.simplex(
+        return Math.max(-1.0, Math.min(1.0, 1.6 * Noise.simplex(
                 erosion.seed + 7001 + axis * 131, at, border * 37.7)));
     }
 

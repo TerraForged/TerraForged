@@ -26,24 +26,31 @@ package com.terraforged.mod.data.gen;
 
 import com.google.common.hash.Hashing;
 import com.google.common.hash.HashingOutputStream;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import com.terraforged.mod.CommonAPI;
 import com.terraforged.mod.TerraForged;
+import com.terraforged.mod.data.VanillaFeatureOrder;
 import com.terraforged.mod.data.codec.Codecs;
 import com.terraforged.mod.data.util.JsonFormatter;
+import com.terraforged.mod.hooks.BuiltinBiomes;
 import com.terraforged.mod.registry.DataRegistry;
 import com.terraforged.mod.util.FileUtil;
 import com.terraforged.mod.util.TagLoader;
 import com.terraforged.mod.worldgen.GeneratorPreset;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeGenerationSettings;
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.dimension.LevelStem;
@@ -71,7 +78,7 @@ public class DataGen {
     protected CompletableFuture<?> doExport(Path dir) {
         FileUtil.delete(dir);
 
-        var registries = com.terraforged.mod.hooks.BuiltinBiomes.builtinCopy();
+        var registries = BuiltinBiomes.builtinCopy();
         var writeOps = RegistryOps.create(JsonOps.INSTANCE, registries);
 
         TagLoader.bindTags(registries);
@@ -109,7 +116,7 @@ public class DataGen {
         var json = Codecs.encode(overworld.value(), DimensionType.DIRECT_CODEC, writeOps).getAsJsonObject();
         json.addProperty("height", 1024);
         json.addProperty("logical_height", 1024);
-        json.getAsJsonObject("attributes").addProperty(net.minecraft.core.registries.BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.getKey(net.minecraft.world.attribute.EnvironmentAttributes.CLOUD_HEIGHT).toString(), CLOUD_HEIGHT);
+        json.getAsJsonObject("attributes").addProperty(BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.getKey(EnvironmentAttributes.CLOUD_HEIGHT).toString(), CLOUD_HEIGHT);
 
         export(dir, Registries.DIMENSION_TYPE, TerraForged.location("overworld"), json);
     }
@@ -131,7 +138,7 @@ public class DataGen {
         for (var entry : builtin) {
             try {
                 var value = registry.getOptional(entry.getKey()).orElseGet(entry::getValue);
-                var json = value instanceof net.minecraft.world.level.biome.Biome biome
+                var json = value instanceof Biome biome
                         ? encodeBiome(biome, ops)
                         : builtin.codec().encodeStart(ops, value).getOrThrow();
 
@@ -146,23 +153,23 @@ public class DataGen {
      * Writes a biome. One defined in code takes its features and carvers from another set of registries than the one
      * being written, so they are written by name.
      */
-    private static JsonElement encodeBiome(net.minecraft.world.level.biome.Biome biome, DynamicOps<JsonElement> ops) {
-        var bare = new net.minecraft.world.level.biome.Biome.BiomeBuilder()
+    private static JsonElement encodeBiome(Biome biome, DynamicOps<JsonElement> ops) {
+        var bare = new Biome.BiomeBuilder()
                 .temperature(biome.getBaseTemperature())
                 .downfall(CommonAPI.get().getDownfall(biome))
                 .hasPrecipitation(biome.hasPrecipitation())
                 .specialEffects(biome.getSpecialEffects())
                 .putAttributes(biome.getAttributes())
                 .mobSpawnSettings(biome.getMobSettings())
-                .generationSettings(net.minecraft.world.level.biome.BiomeGenerationSettings.EMPTY)
+                .generationSettings(BiomeGenerationSettings.EMPTY)
                 .build();
 
-        var json = net.minecraft.world.level.biome.Biome.DIRECT_CODEC.encodeStart(ops, bare).getOrThrow().getAsJsonObject();
-        var source = com.terraforged.mod.data.VanillaFeatureOrder.sort(biome.getGenerationSettings());
+        var json = Biome.DIRECT_CODEC.encodeStart(ops, bare).getOrThrow().getAsJsonObject();
+        var source = VanillaFeatureOrder.sort(biome.getGenerationSettings());
 
-        var features = new com.google.gson.JsonArray();
+        var features = new JsonArray();
         for (var step : source.features()) {
-            var names = new com.google.gson.JsonArray();
+            var names = new JsonArray();
             for (var feature : step) {
                 names.add(feature.unwrapKey().orElseThrow().identifier().toString());
             }
@@ -170,7 +177,7 @@ public class DataGen {
         }
         json.add("features", features);
 
-        var carvers = new com.google.gson.JsonArray();
+        var carvers = new JsonArray();
         for (var carver : source.getCarvers()) {
             carvers.add(carver.unwrapKey().orElseThrow().identifier().toString());
         }

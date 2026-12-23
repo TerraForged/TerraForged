@@ -1,6 +1,5 @@
 package com.terraforged.mod.worldgen.noise.strathfall;
 
-import com.terraforged.engine.world.terrain.Terrain;
 import com.terraforged.engine.world.terrain.TerrainType;
 import com.terraforged.mod.worldgen.biome.StrathfallBiomes;
 import com.terraforged.mod.worldgen.noise.*;
@@ -9,8 +8,11 @@ import com.terraforged.mod.worldgen.terrain.TerrainLevels;
 import com.terraforged.strathfall.atlas.WorldAtlas;
 import com.terraforged.strathfall.world.ChunkPlan;
 import com.terraforged.strathfall.world.ChunkPlan.Habitat;
+import com.terraforged.strathfall.world.Noise;
 import com.terraforged.strathfall.world.Settings;
+import com.terraforged.strathfall.world.Terrain;
 
+import java.util.Arrays;
 import java.util.function.Consumer;
 
 /**
@@ -31,8 +33,7 @@ public class StrathfallNoise implements INoiseGenerator {
     private final StrathfallContinent continent;
     private final ThreadLocal<NoiseData> localChunk = ThreadLocal.withInitial(NoiseData::new);
     private final ThreadLocal<NoiseSample> localSample = ThreadLocal.withInitial(NoiseSample::new);
-    private final ThreadLocal<com.terraforged.strathfall.world.Terrain.Column> localColumn =
-            ThreadLocal.withInitial(com.terraforged.strathfall.world.Terrain.Column::new);
+    private final ThreadLocal<Terrain.Column> localColumn = ThreadLocal.withInitial(Terrain.Column::new);
     private volatile Seeded seeded;
 
     /**
@@ -181,7 +182,7 @@ public class StrathfallNoise implements INoiseGenerator {
     }
 
     @Override
-    public long find(int seed, int x, int z, int minRadius, int maxRadius, Terrain terrain) {
+    public long find(int seed, int x, int z, int minRadius, int maxRadius, com.terraforged.engine.world.terrain.Terrain terrain) {
         return 0L;
     }
 
@@ -274,8 +275,8 @@ public class StrathfallNoise implements INoiseGenerator {
                 var plan = plans[((z >> 5) - planMinZ) * planSpanX + (x >> 5) - planMinX];
                 int index = ChunkPlan.index(x & 31, z & 31);
                 int tile = (dz - min) * GULLY_LENGTH + dx - min;
-                boolean wet = plan.water[index] != com.terraforged.strathfall.world.Terrain.NO_WATER
-                        || plan.lava[index] != com.terraforged.strathfall.world.Terrain.NO_WATER;
+                boolean wet = plan.water[index] != Terrain.NO_WATER
+                        || plan.lava[index] != Terrain.NO_WATER;
                 height[tile] = plan.ground[index] + plan.fraction[index];
                 distance[tile] = wet ? 0F : Float.MAX_VALUE;
             }
@@ -342,7 +343,7 @@ public class StrathfallNoise implements INoiseGenerator {
      * @param cut      where each column's cut is written
      */
     public void gullies(int seed, int originX, int originZ, int length, float[] height, float[] distance, float[] cut) {
-        java.util.Arrays.fill(cut, 0, length * length, 0F);
+        Arrays.fill(cut, 0, length * length, 0F);
         if (gullies <= 0F) return;
 
         for (int i = 0; i < length * length; i++) {
@@ -409,7 +410,7 @@ public class StrathfallNoise implements INoiseGenerator {
             float weights = 0F;
             for (int cz = cellZ - 1; cz <= cellZ + 1; cz++) {
                 for (int cx = cellX - 1; cx <= cellX + 1; cx++) {
-                    int hash = com.terraforged.strathfall.world.Noise.hash(seed + 7919 * (octave + 1), cx, cz);
+                    int hash = Noise.hash(seed + 7919 * (octave + 1), cx, cz);
                     float pivotX = cx + ((hash & 1023) / 1023F);
                     float pivotZ = cz + (((hash >> 10) & 1023) / 1023F);
                     float offX = px - pivotX;
@@ -466,7 +467,7 @@ public class StrathfallNoise implements INoiseGenerator {
         int ground = plan.ground[index];
         int water = plan.water[index];
         var habitat = Habitat.VALUES[plan.habitat[index]];
-        boolean wet = water != com.terraforged.strathfall.world.Terrain.NO_WATER;
+        boolean wet = water != Terrain.NO_WATER;
         boolean sea = StrathfallBiomes.sea(plan, index, levels.seaLevel);
 
         sample.heightNoise = toHeightNoise(ground + plan.fraction[index]);

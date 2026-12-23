@@ -11,6 +11,8 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
 /**
  * The few calls made into Voxy, the mod that draws distant ground, to hand it ground it has not seen. Voxy has no
@@ -40,7 +42,7 @@ public final class VoxyBridge {
     private static MethodHandle live;
     private static MethodHandle identifierOf;
     private static MethodHandle ingest;
-    private static final java.util.concurrent.atomic.AtomicBoolean INGEST_WARNED = new java.util.concurrent.atomic.AtomicBoolean();
+    private static final AtomicBoolean INGEST_WARNED = new AtomicBoolean();
     private static Field sectionData;
     private static Field sectionCount;
     private static Field limiter;
@@ -127,7 +129,7 @@ public final class VoxyBridge {
             Object voxy = instance.invokeExact();
             if (voxy == null || limiter == null) return false;
 
-            return limiter.get(voxy) instanceof java.util.function.BooleanSupplier free && !free.getAsBoolean();
+            return limiter.get(voxy) instanceof BooleanSupplier free && !free.getAsBoolean();
         } catch (Throwable failed) {
             return false;
         }

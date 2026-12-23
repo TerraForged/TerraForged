@@ -5,6 +5,7 @@ import com.terraforged.strathfall.world.Geology;
 import com.terraforged.strathfall.world.Rock;
 
 import java.util.concurrent.atomic.AtomicIntegerArray;
+import java.util.stream.IntStream;
 
 /**
  * Counts, by habitat, the land columns whose rock within 12 blocks of the ground is a sandstone or a coloured clay
@@ -19,7 +20,7 @@ public final class FindSandstone {
         final int size = 2 * half / step;
         final int kinds = Habitat.VALUES.length;
         final AtomicIntegerArray land = new AtomicIntegerArray(kinds), bedded = new AtomicIntegerArray(kinds), laid = new AtomicIntegerArray(kinds), before = new AtomicIntegerArray(kinds);
-        java.util.stream.IntStream.range(0, size).parallel().forEach(row -> {
+        IntStream.range(0, size).parallel().forEach(row -> {
             final Geology.Strata strata = new Geology.Strata();
             for (int col = 0; col < size; col++) {
                 final int x = -half + col * step, z = -half + row * step;

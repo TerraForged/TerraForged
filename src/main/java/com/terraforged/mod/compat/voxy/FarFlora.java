@@ -16,6 +16,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.levelgen.placement.PlacementContext;
 
@@ -47,7 +48,7 @@ final class FarFlora {
     static final int TURF = 0, SNOW = 1, SAND = 2, GROUNDS = 3;
     private static final String[] GROUND_NAMES = {"turf", "snow", "sand"};
 
-    private static final int STAGE = net.minecraft.world.level.levelgen.GenerationStep.Decoration.VEGETAL_DECORATION.ordinal();
+    private static final int STAGE = GenerationStep.Decoration.VEGETAL_DECORATION.ordinal();
     /** How many times a feature is grown, and how many chunks its placement is counted over. */
     private static final int GROWN = 8;
     private static final int COUNTED = 24;

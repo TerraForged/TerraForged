@@ -12,6 +12,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 /**
@@ -135,7 +137,7 @@ public final class TileRender {
         int stranded = 0;
 
         // Tiles and seams are made the first time a patch asks for them, as they would be in a world.
-        final java.util.Map<String, Object> made = new java.util.HashMap<>();
+        final Map<String, Object> made = new HashMap<>();
         final long[] time = new long[2];
         final int[] counts = new int[2];
         tiles.seamLevel = 1;

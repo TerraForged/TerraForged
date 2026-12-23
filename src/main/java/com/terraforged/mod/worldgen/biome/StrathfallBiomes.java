@@ -4,6 +4,7 @@ import com.terraforged.mod.TerraForged;
 import com.terraforged.strathfall.world.ChunkPlan;
 import com.terraforged.strathfall.world.ChunkPlan.Habitat;
 import com.terraforged.strathfall.world.Soil;
+import com.terraforged.strathfall.world.Terrain;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
@@ -35,7 +36,7 @@ public interface StrathfallBiomes {
     /** True for a column under the sea's own water, whatever the planner calls what lies on it. */
     static boolean sea(ChunkPlan plan, int index, int seaLevel) {
         int water = plan.water[index];
-        return water != com.terraforged.strathfall.world.Terrain.NO_WATER && water <= seaLevel && !plan.river[index];
+        return water != Terrain.NO_WATER && water <= seaLevel && !plan.river[index];
     }
 
     private static ResourceKey<Biome> key(String name) {
@@ -52,7 +53,7 @@ public interface StrathfallBiomes {
         var habitat = Habitat.VALUES[plan.habitat[index]];
         return pick(habitat, plan.temperature[index], plan.moisture[index], plan.form[index],
                 (plan.ground[index] - seaLevel) / relief,
-                plan.water[index] != com.terraforged.strathfall.world.Terrain.NO_WATER, sea,
+                plan.water[index] != Terrain.NO_WATER, sea,
                 sea && (habitat == Habitat.OPEN_OCEAN || seaLevel - plan.ground[index] > DEEP_SEA),
                 stony(plan.top[index]), choice);
     }

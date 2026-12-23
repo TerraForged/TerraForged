@@ -1,6 +1,9 @@
 import com.terraforged.engine.concurrent.cache.Cache;
 import com.terraforged.engine.concurrent.cache.SafeCloseable;
 import com.terraforged.engine.concurrent.cache.map.GenerationalLongMap;
+
+import java.util.concurrent.atomic.AtomicInteger;
+
 public class GenerationCheck {
     public static void main(String[] args) throws Exception {
         var map = new GenerationalLongMap<Object>(4);
@@ -15,7 +18,7 @@ public class GenerationCheck {
             map.put(i, new Object());
             if (map.size() > 4) throw new AssertionError("capacity");
         }
-        var creates = new java.util.concurrent.atomic.AtomicInteger();
+        var creates = new AtomicInteger();
         var threads = new Thread[8];
         for (int i = 0; i < threads.length; i++) {
             threads[i] = new Thread(() -> map.computeIfAbsent(1000, key -> { creates.incrementAndGet(); return new Object(); }));
@@ -23,7 +26,7 @@ public class GenerationCheck {
         }
         for (var thread : threads) thread.join();
         if (creates.get() != 1) throw new AssertionError("duplicate factory");
-        var closes = new java.util.concurrent.atomic.AtomicInteger();
+        var closes = new AtomicInteger();
         var cache = new Cache<SafeCloseable>("check", 2);
         cache.computeIfAbsent(1, key -> closes::incrementAndGet);
         cache.computeIfAbsent(2, key -> closes::incrementAndGet);
@@ -31,8 +34,8 @@ public class GenerationCheck {
         if (closes.get() != 0) throw new AssertionError("eviction closed borrowed value");
         cache.remove(3);
         if (closes.get() != 1) throw new AssertionError("explicit close");
-        var originalCloses = new java.util.concurrent.atomic.AtomicInteger();
-        var replacementCloses = new java.util.concurrent.atomic.AtomicInteger();
+        var originalCloses = new AtomicInteger();
+        var replacementCloses = new AtomicInteger();
         SafeCloseable original = originalCloses::incrementAndGet;
         SafeCloseable replacement = replacementCloses::incrementAndGet;
         cache.computeIfAbsent(10, key -> original);

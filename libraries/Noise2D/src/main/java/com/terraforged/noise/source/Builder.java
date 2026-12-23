@@ -26,6 +26,7 @@
 package com.terraforged.noise.source;
 
 import com.terraforged.noise.Module;
+import com.terraforged.noise.Source;
 import com.terraforged.noise.func.CellFunc;
 import com.terraforged.noise.func.DistanceFunc;
 import com.terraforged.noise.func.EdgeFunc;
@@ -57,7 +58,7 @@ public class Builder {
     private float lacunarity = DEFAULT_LACUNARITY;
     private float frequency = DEFAULT_FREQUENCY;
     private float displacement = DEFAULT_DISTANCE;
-    private Module source = com.terraforged.noise.Source.ZERO;
+    private Module source = Source.ZERO;
     private CellFunc cellFunc = DEFAULT_CELL_FUNC;
     private EdgeFunc edgeFunc = DEFAULT_EDGE_FUNC;
     private DistanceFunc distFunc = DEFAULT_DIST_FUNC;
@@ -231,7 +232,7 @@ public class Builder {
         return new Rand(this);
     }
 
-    public Module build(com.terraforged.noise.Source source) {
+    public Module build(Source source) {
         return source.build(this);
     }
 

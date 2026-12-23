@@ -1,5 +1,6 @@
 import com.terraforged.mod.util.FileUtil;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -27,9 +28,9 @@ public class Check {
         boolean propagated = false;
         try {
             FileUtil.walkDir(root.resolve("source"), ".", (fs, base, file) -> {
-                throw new java.io.IOException("expected");
+                throw new IOException("expected");
             });
-        } catch (java.io.IOException expected) {
+        } catch (IOException expected) {
             propagated = true;
         }
         if (!propagated) throw new AssertionError("Missing IOException");

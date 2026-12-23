@@ -28,11 +28,17 @@ import com.terraforged.mod.worldgen.Generator;
 import com.terraforged.mod.worldgen.Seeds;
 import com.terraforged.mod.worldgen.biome.decorator.FeatureDecorator;
 import com.terraforged.mod.worldgen.biome.decorator.SurfaceDecorator;
+import com.terraforged.mod.worldgen.biome.surface.StructureClearance;
 import com.terraforged.mod.worldgen.biome.surface.Surface;
+import com.terraforged.mod.worldgen.biome.vegetation.BiomeVegetation;
+import com.terraforged.mod.worldgen.cave.StrathfallCaves;
+import com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise;
+import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -40,7 +46,7 @@ import net.minecraft.world.level.levelgen.RandomState;
 public class BiomeGenerator {
     private final SurfaceDecorator surfaceDecorator;
     private final FeatureDecorator featureDecorator;
-    private final com.terraforged.mod.worldgen.cave.StrathfallCaves strathfallCaves = new com.terraforged.mod.worldgen.cave.StrathfallCaves();
+    private final StrathfallCaves strathfallCaves = new StrathfallCaves();
 
     public BiomeGenerator(RegistryAccess access) {
         this.surfaceDecorator = new SurfaceDecorator();
@@ -48,7 +54,7 @@ public class BiomeGenerator {
     }
 
     /** What a biome grows, and how the mod sets it out, as the chunks of a world are given it. */
-    public com.terraforged.mod.worldgen.biome.vegetation.BiomeVegetation getVegetation(net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> biome) {
+    public BiomeVegetation getVegetation(Holder<Biome> biome) {
         return featureDecorator.getVegetationManager().getVegetation(biome);
     }
 
@@ -68,7 +74,7 @@ public class BiomeGenerator {
                       BiomeManager biomes,
                       Generator generator) {
 
-        var noise = (com.terraforged.mod.worldgen.noise.strathfall.StrathfallNoise) generator.getNoiseGenerator();
+        var noise = (StrathfallNoise) generator.getNoiseGenerator();
         strathfallCaves.carve(Seeds.get(seed), chunk, generator, noise);
     }
 
@@ -80,7 +86,7 @@ public class BiomeGenerator {
         strathfallCaves.decorate(chunk, region, generator);
 
         Surface.smoothWater(chunk, region, terrain.join());
-        var clearance = com.terraforged.mod.worldgen.biome.surface.StructureClearance.of(chunk.getPos(), region, structures);
+        var clearance = StructureClearance.of(chunk.getPos(), region, structures);
         Surface.applyPost(chunk, terrain.join(), generator, clearance);
     }
 }

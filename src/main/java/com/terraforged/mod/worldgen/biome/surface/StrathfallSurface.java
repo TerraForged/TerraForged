@@ -115,7 +115,7 @@ public final class StrathfallSurface {
                 BlockState[] rocks = hot(plan, index) ? ROCK : COOL_ROCK;
                 boolean muddy = miry(plan, index);
                 // A bank is mostly dirt, with gravel in patches a few blocks across.
-                boolean gravelly = !muddy && (com.terraforged.strathfall.world.Noise.hash(7331, x >> 1, z >> 1) & 7) < 3;
+                boolean gravelly = !muddy && (Noise.hash(7331, x >> 1, z >> 1) & 7) < 3;
 
                 int depth = plan.soilDepth[index];
                 int soilFloor = ground - depth;
@@ -172,9 +172,9 @@ public final class StrathfallSurface {
         if (brink < top + FALL_MIN) return;
 
         // As the game itself would leave them: water running off the river at the top, and falling below it.
-        var falling = net.minecraft.world.level.material.Fluids.FLOWING_WATER.getFlowing(8, true).createLegacyBlock();
+        var falling = Fluids.FLOWING_WATER.getFlowing(8, true).createLegacyBlock();
         int steps = stepsFromRiver(seed, noise, x, z, brink);
-        var running = net.minecraft.world.level.material.Fluids.FLOWING_WATER.getFlowing(8 - steps, false).createLegacyBlock();
+        var running = Fluids.FLOWING_WATER.getFlowing(8 - steps, false).createLegacyBlock();
         for (int y = top + 1; y <= brink; y++) {
             chunk.setBlockState(pos.set(dx, y, dz), y == brink ? running : falling);
         }
@@ -224,7 +224,7 @@ public final class StrathfallSurface {
     public static BlockState ground(ChunkPlan plan, int index, int x, int z, int y, Geology.Strata strata) {
         int ground = plan.ground[index];
         boolean muddy = miry(plan, index);
-        boolean gravelly = !muddy && (com.terraforged.strathfall.world.Noise.hash(7331, x >> 1, z >> 1) & 7) < 3;
+        boolean gravelly = !muddy && (Noise.hash(7331, x >> 1, z >> 1) & 7) < 3;
         var state = solid(plan, index, strata, hot(plan, index) ? ROCK : COOL_ROCK, muddy, gravelly,
                 y > ground - plan.soilDepth[index], y == ground, y);
 

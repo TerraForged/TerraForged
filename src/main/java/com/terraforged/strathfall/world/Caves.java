@@ -1,6 +1,7 @@
 package com.terraforged.strathfall.world;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -1296,7 +1297,7 @@ public final class Caves {
                 }
             }
         }
-        found.sort(java.util.Comparator.comparingDouble(n -> (n[0] - x) * (n[0] - x) + (n[1] - y) * (n[1] - y)
+        found.sort(Comparator.comparingDouble(n -> (n[0] - x) * (n[0] - x) + (n[1] - y) * (n[1] - y)
                 + (n[2] - z) * (n[2] - z)));
 
         // 2. The first that can be walked to, under the ground all the way.

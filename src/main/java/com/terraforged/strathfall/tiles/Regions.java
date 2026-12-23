@@ -7,6 +7,7 @@ import com.terraforged.strathfall.world.World;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -299,7 +300,7 @@ public final class Regions {
         final float[] basalt = new float[n * n];
         final boolean[] cone = new boolean[n * n];
         final double wide = 2600.0;
-        final java.util.List<MacroMap.Volcano> islands = tiles.erosion.islands(i0 * cell - wide, j0 * cell - wide,
+        final List<MacroMap.Volcano> islands = tiles.erosion.islands(i0 * cell - wide, j0 * cell - wide,
                 (i0 + n) * cell + wide, (j0 + n) * cell + wide);
         // A cone is no shelf, whichever island of the arc it belongs to.
         for (final MacroMap.Volcano island : islands) {
@@ -348,9 +349,9 @@ public final class Regions {
 
         // The seamounts and canyons likewise, from the tiles that planned them.
         final double far = 1600.0;
-        final java.util.List<MacroMap.Seamount> seamounts = new java.util.ArrayList<>();
-        final java.util.List<MacroMap.Canyon> canyons = new java.util.ArrayList<>();
-        final java.util.List<MacroMap.Trench> trenches = tiles.erosion.trenches(i0 * cell, j0 * cell, (i0 + n) * cell, (j0 + n) * cell);
+        final List<MacroMap.Seamount> seamounts = new ArrayList<>();
+        final List<MacroMap.Canyon> canyons = new ArrayList<>();
+        final List<MacroMap.Trench> trenches = tiles.erosion.trenches(i0 * cell, j0 * cell, (i0 + n) * cell, (j0 + n) * cell);
         for (int tz = (int) Math.floor((j0 * cell - far) / tile); tz <= (int) Math.floor(((j0 + n) * cell + far) / tile); tz++) {
             for (int tx = (int) Math.floor((i0 * cell - far) / tile); tx <= (int) Math.floor(((i0 + n) * cell + far) / tile); tx++) {
                 final MacroBuilder.SeaPlan sea = world.coarse(tx, tz).sea;
@@ -439,8 +440,8 @@ public final class Regions {
 
         // Everything the patches read is in memory now, so they read it from maps of their own that no one changes.
         // Anything missing after all is made through the shared caches, under a lock.
-        final Map<Long, Tiles.Coarse> tilesHeld = new java.util.HashMap<>(coarse);
-        final Map<String, Tiles.Piece> seamsHeld = new java.util.HashMap<>(seams);
+        final Map<Long, Tiles.Coarse> tilesHeld = new HashMap<>(coarse);
+        final Map<String, Tiles.Piece> seamsHeld = new HashMap<>(seams);
         final Object lock = new Object();
         final Tiles.World shared = new Tiles.World() {
             public Tiles.Coarse coarse(final int tx, final int tz) {
