@@ -5,11 +5,12 @@ import com.terraforged.strathfall.world.*;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.ExecutionException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 
@@ -20,6 +21,13 @@ import java.util.stream.IntStream;
 public final class Tiles {
     /** Coarsest level simulated: cells eight times the map's own. */
     public static final int TOP = 3;
+    /** Tiles or patches simulated side by side: half the cores, and no more than eight. */
+    private static final int BUILDERS = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() / 2));
+    /**
+     * Threads of their own: a pool worker waiting on the simulation's parallel streams could take up another place's
+     * work, and the game's workers may all be waiting for the window these are building.
+     */
+    private static final ExecutorService WORKERS = workers();
 
     /** What an endless world has to hold fixed that a finite one measures off itself. */
     public static final class Calibration {
@@ -172,7 +180,7 @@ public final class Tiles {
         float[] heights = new float[0];
         int count = 0;
 
-        final List<Raw> made = side(tiles.length, Arrays.asList(tiles), tile -> nested(tile[0], tile[1], Double.NaN));
+        final List<Raw> made = side(Arrays.asList(tiles), tile -> nested(tile[0], tile[1], Double.NaN));
         for (int t = 0; t < tiles.length; t++) {
             raws[t] = made.get(t);
         }
@@ -243,49 +251,33 @@ public final class Tiles {
     }
 
     /**
-     * Makes one thing for each place, up to {@code threads} at once, and gives them back in the same order. The
-     * threads are their own: a pool worker waiting on the simulation's parallel streams could take up another
-     * place's work, and these wait on nothing but their own. If one fails, the rest are waited for before the
-     * failure is passed on, since they may still be reading caches the caller goes on to use.
-     * <p>The pool lasts for one call: making it costs under a millisecond, and a call simulates for about a second.
+     * Makes one thing for each place, up to {@link #BUILDERS} at once, and gives them back in the same order. If one
+     * fails, the rest are waited for before the failure is passed on, since they may still be reading caches the
+     * caller goes on to use. Never call it from inside {@code make}: the outer calls could hold every thread the
+     * inner ones wait for.
      */
-    static <P, T> List<T> side(final int threads, final List<P> places, final Function<P, T> make) {
-        final ExecutorService pool = Executors.newFixedThreadPool(
-                Math.max(1, Math.min(threads, places.size())), runnable -> {
-                    final Thread thread = new Thread(runnable, "TerraForged-Tiles");
-                    thread.setDaemon(true);
-                    return thread;
-                });
-        final List<Future<T>> futures = new ArrayList<>();
-        try {
-            for (final P place : places) {
-                futures.add(pool.submit(() -> make.apply(place)));
-            }
-            final List<T> made = new ArrayList<>();
-            for (final Future<T> future : futures) {
-                made.add(future.get());
-            }
-            return made;
-        } catch (final InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        } catch (final ExecutionException e) {
-            throw new IllegalStateException(e.getCause());
-        } finally {
-            for (final Future<T> future : futures) {
-                future.cancel(false);
-            }
-            pool.shutdown();
-            boolean interrupted = Thread.interrupted();
-            while (true) {
-                try {
-                    if (pool.awaitTermination(1, TimeUnit.MINUTES)) break;
-                } catch (final InterruptedException e) {
-                    interrupted = true;
-                }
-            }
-            if (interrupted) Thread.currentThread().interrupt();
+    static <P, T> List<T> side(final List<P> places, final Function<P, T> make) {
+        final List<CompletableFuture<T>> work = new ArrayList<>();
+        for (final P place : places) {
+            work.add(CompletableFuture.supplyAsync(() -> make.apply(place), WORKERS));
         }
+        CompletableFuture.allOf(work.toArray(CompletableFuture[]::new)).join();
+
+        return work.stream().map(CompletableFuture::join).toList();
+    }
+
+    /** Threads that go once no window has been built for a while, and are made again when one is. */
+    private static ExecutorService workers() {
+        final AtomicInteger count = new AtomicInteger();
+        final ThreadPoolExecutor pool = new ThreadPoolExecutor(BUILDERS, BUILDERS, 30, TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(), task -> {
+            final Thread thread = new Thread(task, "TerraForged-Tiles-" + count.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        });
+        pool.allowCoreThreadTimeOut(true);
+
+        return pool;
     }
 
     /**
