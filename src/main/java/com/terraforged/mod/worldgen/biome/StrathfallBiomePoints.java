@@ -10,6 +10,7 @@ import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -33,7 +34,7 @@ public final class StrathfallBiomePoints {
         public float minErosion = 2, maxErosion = -2;
         public float minWeirdness = 2, maxWeirdness = -2;
         public float minDepth = 2;
-        /** The share of all the game's layout that is the biome's. */
+        /** The share of a layout that is the biome's; of those that hold it, on the whole, where there are several. */
         public double volume;
 
         /**
@@ -87,13 +88,17 @@ public final class StrathfallBiomePoints {
         }
     }
 
+    private static final String TERRABLENDER_PLACEHOLDER = "terrablender:deferred_placeholder";
+
     private final Map<ResourceKey<Biome>, Reach> reaches = new HashMap<>();
+    private final Map<ResourceKey<Biome>, Double> regionWeights = new HashMap<>();
     private final String source;
     private final double usual;
 
-    private StrathfallBiomePoints(String source, Map<ResourceKey<Biome>, Reach> reaches) {
+    private StrathfallBiomePoints(String source, Map<ResourceKey<Biome>, Reach> reaches, Map<ResourceKey<Biome>, Double> regionWeights) {
         this.source = source;
         this.reaches.putAll(reaches);
+        this.regionWeights.putAll(regionWeights);
 
         var volumes = new ArrayList<Double>();
         for (var reach : reaches.values()) {
@@ -110,6 +115,11 @@ public final class StrathfallBiomePoints {
 
     public Reach get(ResourceKey<Biome> biome) {
         return reaches.get(biome);
+    }
+
+    /** The weights of the TerraBlender regions that hold a biome, added up, or null where none does. */
+    public Double regionWeight(ResourceKey<Biome> biome) {
+        return regionWeights.get(biome);
     }
 
     public Map<ResourceKey<Biome>, Reach> all() {
@@ -152,12 +162,15 @@ public final class StrathfallBiomePoints {
         } catch (Throwable t) {
             TerraForged.LOG.warn("Could not read the game's overworld biome layout: {}", t.toString());
         }
-        return new StrathfallBiomePoints("the game's overworld layout", reaches);
+        return new StrathfallBiomePoints("the game's overworld layout", reaches, Map.of());
     }
 
     /**
-     * The reaches of TerraBlender's overworld regions, each counted by its weight among them, or nothing where the
-     * mod is not installed or does not answer as expected. It is asked by name so that nothing here needs it.
+     * The reaches and weights of TerraBlender's overworld regions, or nothing where the mod is not installed or does
+     * not answer as expected. It is asked by name so that nothing here needs it.
+     *
+     * <p>A reach says what a biome fills within the regions that hold it, whatever they weigh, so that a biome of a
+     * light region is not taken for one of a small climate.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static StrathfallBiomePoints terraBlender(Registry<Biome> biomes) {
@@ -173,22 +186,27 @@ public final class StrathfallBiomePoints {
             var weight = regionClass.getMethod("getWeight");
             var add = regionClass.getMethod("addBiomes", Registry.class, Consumer.class);
 
-            double total = 0;
-            for (Object region : regions) {
-                total += Math.max(0, ((Number) weight.invoke(region)).doubleValue());
-            }
-            if (total <= 0) return null;
-
             var reaches = new HashMap<ResourceKey<Biome>, Reach>();
+            var weights = new HashMap<ResourceKey<Biome>, Double>();
             for (Object region : regions) {
-                double share = Math.max(0, ((Number) weight.invoke(region)).doubleValue()) / total;
-                Consumer<Pair<Climate.ParameterPoint, ResourceKey<Biome>>> mapper = pair ->
-                        reaches.computeIfAbsent(pair.getSecond(), key -> new Reach()).add(pair.getFirst(), share);
+                double regionWeight = Math.max(0, ((Number) weight.invoke(region)).doubleValue());
+                var held = new HashSet<ResourceKey<Biome>>();
+                Consumer<Pair<Climate.ParameterPoint, ResourceKey<Biome>>> mapper = pair -> {
+                    var biome = pair.getSecond();
+                    if (biome.identifier().toString().equals(TERRABLENDER_PLACEHOLDER)) return;
+
+                    held.add(biome);
+                    if (regionWeight > 0) reaches.computeIfAbsent(biome, key -> new Reach()).add(pair.getFirst(), regionWeight);
+                };
                 add.invoke(region, biomes, mapper);
+                for (var biome : held) {
+                    weights.merge(biome, regionWeight, Double::sum);
+                }
             }
             if (reaches.isEmpty()) return null;
+            reaches.forEach((biome, reach) -> reach.volume /= weights.get(biome));
 
-            return new StrathfallBiomePoints("TerraBlender's " + regions.size() + " overworld regions", reaches);
+            return new StrathfallBiomePoints("TerraBlender's " + regions.size() + " overworld regions", reaches, weights);
         } catch (ClassNotFoundException e) {
             return null;
         } catch (Throwable t) {
