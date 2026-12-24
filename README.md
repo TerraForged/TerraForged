@@ -10,16 +10,16 @@ Use the checked-in Gradle wrapper with JDK 21 and JDK 25 installed. `gradle/grad
 
 | Task | Command |
 | --- | --- |
-| Both loaders | `bash gradlew build` |
-| NeoForge build | `bash gradlew buildNeoForge` |
-| Fabric build | `bash gradlew buildFabric` |
+| One jar for both loaders | `bash gradlew build` |
+| NeoForge jar alone | `bash gradlew buildNeoForge` |
+| Fabric jar alone | `bash gradlew buildFabric` |
 | Manual NeoForge data generation | `bash gradlew :NeoForge:runData -PdataOutput=/absolute/output/path` |
 | NeoForge client | `bash gradlew :NeoForge:runClient` |
 | NeoForge server | `bash gradlew :NeoForge:runServer` |
 | Fabric client | `bash gradlew :Fabric:runClient` |
 | Fabric server | `bash gradlew :Fabric:runServer` |
 
-The root project is one Gradle build with a `NeoForge` and a `Fabric` subproject; shared code lives in the root `src`. Both loader jars are written to `build/libs`. Install the artifact matching your loader. Fabric also requires Fabric API (built against 0.141.7+1.21.11). Development runs use `run/neoforge-1.21.11` and `run/fabric-1.21.11`. For a new dedicated-server world, set `level-type=terraforged:normal` in `server.properties`; in the client, select the TerraForged world preset. Accept Minecraft's EULA before starting a server.
+The root project is one Gradle build with a `NeoForge` and a `Fabric` subproject; shared code lives in the root `src`. `build` writes one jar to `build/libs` that runs on either loader; see [packaging](docs/packaging.md). Fabric also requires Fabric API (built against 0.141.7+1.21.11). Development runs use `run/neoforge-1.21.11` and `run/fabric-1.21.11`. For a new dedicated-server world, set `level-type=terraforged:normal` in `server.properties`; in the client, select the TerraForged world preset. Accept Minecraft's EULA before starting a server.
 
 ## Manual checks
 
