@@ -1,5 +1,13 @@
 {
   "generator.terraforged.normal": "TerraForged",
+  "biome.terraforged.cave": "Cave",
+  "biome.terraforged.cold_marsh": "Cold Marsh",
+  "biome.terraforged.marsh": "Marsh",
+  "biome.terraforged.oak_forest": "Oak Forest",
+  "biome.terraforged.scrubland": "Scrubland",
+  "biome.terraforged.steppe": "Steppe",
+  "biome.terraforged.tundra": "Tundra",
+  "biome.terraforged.volcanic_wastes": "Volcanic Wastes",
   "terraforged.settings.title": "TerraForged World Settings",
   "terraforged.settings.seed": "Seed",
   "terraforged.settings.random": "Random",

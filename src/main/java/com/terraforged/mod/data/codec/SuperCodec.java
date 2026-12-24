@@ -33,6 +33,7 @@ import com.mojang.serialization.JsonOps;
 import com.terraforged.cereal.Cereal;
 import com.terraforged.cereal.spec.Context;
 import com.terraforged.cereal.spec.DataSpecs;
+import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.data.util.DataUtil;
 
 import java.util.function.Supplier;
@@ -47,7 +48,7 @@ public record SuperCodec<V>(Class<V> type, Supplier<Void> validator) implements 
             V result = Cereal.deserialize(data.asObj(), type, Context.NONE);
             return DataResult.success(Pair.of(result, input));
         } catch (Throwable t) {
-            t.printStackTrace();
+            TerraForged.LOG.error("Could not read a {}", type.getSimpleName(), t);
             return DataResult.error(() -> t.getMessage());
         }
     }
@@ -61,7 +62,7 @@ public record SuperCodec<V>(Class<V> type, Supplier<Void> validator) implements 
             var output = JsonOps.INSTANCE.convertTo(ops, json);
             return DataResult.success(output);
         } catch (Throwable t) {
-            t.printStackTrace();
+            TerraForged.LOG.error("Could not write a {}", type.getSimpleName(), t);
             return DataResult.error(() -> t.getMessage());
         }
     }

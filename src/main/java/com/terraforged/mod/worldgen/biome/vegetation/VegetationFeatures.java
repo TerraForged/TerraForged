@@ -25,6 +25,7 @@
 package com.terraforged.mod.worldgen.biome.vegetation;
 
 import com.google.common.collect.ImmutableSet;
+import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.worldgen.asset.VegetationConfig;
 import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
@@ -141,7 +142,7 @@ public class VegetationFeatures {
 
             return new PlacedFeature(feature, placements);
         } catch (Throwable t) {
-            t.printStackTrace();
+            TerraForged.LOG.error("Could not read a placed feature", t);
             return supplier.value();
         }
     }

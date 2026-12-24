@@ -34,6 +34,8 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.terraforged.engine.util.pos.PosUtil;
 import com.terraforged.engine.world.terrain.Terrain;
 import com.terraforged.engine.world.terrain.TerrainType;
+import com.terraforged.mod.Environment;
+import com.terraforged.mod.TerraForged;
 import com.terraforged.mod.worldgen.GeneratorPreset;
 import com.terraforged.mod.worldgen.Regenerator;
 import com.terraforged.mod.worldgen.Seeds;
@@ -51,6 +53,9 @@ import net.minecraft.world.level.levelgen.Heightmap;
 
 public class TFCommands {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        // Tools for working on the mod: regen deletes chunks for good, and the simulation cannot search for terrain yet.
+        if (!Environment.DEV_ENV) return;
+
         dispatcher.register(getLocateTerrainCommand());
         dispatcher.register(getTFCommand());
     }
@@ -69,9 +74,6 @@ public class TFCommands {
 
     private static LiteralArgumentBuilder<CommandSourceStack> getTFCommand() {
         return root("tf")
-                .then(Commands.literal("export")
-                        .then(Commands.literal("structures")
-                                .executes(TFCommands::export)))
                 .then(Commands.literal("regen")
                         .then(Commands.argument("radius", IntegerArgumentType.integer(1))
                                 .executes(TFCommands::regen)));
@@ -86,22 +88,9 @@ public class TFCommands {
 
             return Command.SINGLE_SUCCESS;
         } catch (Throwable t) {
-            t.printStackTrace();
+            TerraForged.LOG.error("Could not regenerate chunks", t);
             return Command.SINGLE_SUCCESS;
         }
-    }
-
-    private static int export(CommandContext<CommandSourceStack> context) {
-        var access = context.getSource().registryAccess();
-//        var structures = context.getSource().getLevel().getChunkSource().getGenerator().getSettings();
-//        DataGen.exportStructureConfigs(DataPackExporter.DEFAULT_PACK_DIR, structures, access);
-
-        var result = MutableComponent.create(new LiteralContents("Exported structure settings"))
-                .withStyle(s -> s.withColor(ChatFormatting.GREEN));
-
-        context.getSource().sendSuccess(() -> result, false);
-
-        return Command.SINGLE_SUCCESS;
     }
 
     private static int locate(CommandContext<CommandSourceStack> context, boolean withRadius) throws CommandSyntaxException {
