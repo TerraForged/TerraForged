@@ -60,15 +60,18 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 public class Generator extends ChunkGenerator implements IGenerator {
     public static final MapCodec<Generator> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             TerrainLevels.CODEC.optionalFieldOf("levels", TerrainLevels.DEFAULT.get()).forGetter(g -> g.levels),
             ContinentMode.CODEC.optionalFieldOf("continent", ContinentMode.STRATHFALL).forGetter(g -> g.continentMode),
-            StrathfallOptions.CODEC.optionalFieldOf("strathfall", StrathfallOptions.DEFAULT).forGetter(g -> g.strathfallOptions),
+            // Always written, the default's values too: a world saved without them would change with the default preset.
+            StrathfallOptions.CODEC.optionalFieldOf("strathfall").forGetter(g -> Optional.of(g.strathfallOptions)),
             WorldGenCodec.CODEC.forGetter(Generator::getRegistries)
-    ).apply(instance, instance.stable(GeneratorPreset::build)));
+    ).apply(instance, instance.stable((levels, continent, options, registries) ->
+            GeneratorPreset.build(levels, continent, options.orElse(StrathfallOptions.DEFAULT), registries))));
 
     protected final Source biomeSource;
     protected final TerrainLevels levels;

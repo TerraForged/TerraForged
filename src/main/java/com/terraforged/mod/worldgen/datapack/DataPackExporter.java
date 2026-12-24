@@ -48,7 +48,7 @@ public class DataPackExporter {
             var root = CommonAPI.get().getContainer();
             FileUtil.createDirCopy(root, "default", DEFAULT_PACK_DIR);
         } catch (IOException e) {
-            e.printStackTrace();
+            TerraForged.LOG.error("Could not extract the default datapack to {}", DEFAULT_PACK_DIR, e);
         }
     }
 
@@ -71,7 +71,7 @@ public class DataPackExporter {
             var dest = dir.resolve(PACK_FILE_NAME);
             FileUtil.createZipCopy(src.getLeft(), src.getRight(), dest);
         } catch (IOException e) {
-            e.printStackTrace();
+            TerraForged.LOG.error("Could not copy the datapack to {}", dir, e);
         }
     }
 }

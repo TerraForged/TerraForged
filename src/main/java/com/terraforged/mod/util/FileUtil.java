@@ -24,6 +24,8 @@
 
 package com.terraforged.mod.util;
 
+import com.terraforged.mod.TerraForged;
+
 import java.io.BufferedOutputStream;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -48,7 +50,7 @@ public class FileUtil {
             try {
                 Files.createDirectories(parent);
             } catch (IOException e) {
-                e.printStackTrace();
+                TerraForged.LOG.error("Could not make the folder {}", parent, e);
                 return;
             }
         }
@@ -56,7 +58,7 @@ public class FileUtil {
         try (var writer = Files.newBufferedWriter(path)) {
             consumer.accept(writer, context);
         } catch (IOException e) {
-            e.printStackTrace();
+            TerraForged.LOG.error("Could not write {}", path, e);
         }
     }
 
@@ -144,7 +146,7 @@ public class FileUtil {
             try {
                 Files.deleteIfExists(file);
             } catch (IOException e) {
-                e.printStackTrace();
+                TerraForged.LOG.error("Could not delete {}", file, e);
             }
         });
     }
@@ -154,7 +156,7 @@ public class FileUtil {
             try (var files = Files.list(path)) {
                 files.forEach(file -> iterate(file, consumer));
             } catch (IOException e) {
-                e.printStackTrace();
+                TerraForged.LOG.error("Could not list {}", path, e);
             }
         }
 

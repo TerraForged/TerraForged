@@ -25,6 +25,7 @@
 package com.terraforged.mod.worldgen;
 
 import com.google.common.base.Suppliers;
+import com.terraforged.mod.TerraForged;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
@@ -102,7 +103,7 @@ public class Regenerator {
                 return type.cast(t);
             }
         } catch (IllegalAccessException e) {
-            e.printStackTrace();
+            TerraForged.LOG.error("Could not read {}", field, e);
         }
         return defaultSupplier.get();
     }
