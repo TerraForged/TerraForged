@@ -14,10 +14,8 @@ tasks.register("buildFabric", Copy) {
     into layout.buildDirectory.dir("libs")
 }
 
-apply from: "gradle/bundle.gradle"
-
 tasks.named("assemble") {
-    dependsOn "buildBundle"
+    dependsOn "buildNeoForge", "buildFabric"
 }
 
 tasks.named("build") {
